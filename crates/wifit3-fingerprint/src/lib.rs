@@ -173,7 +173,7 @@ pub fn canonical_vendor(name: &str) -> Option<&str> {
     let lower = cleaned.to_ascii_lowercase();
     for rule in CANONICAL_RULES {
         let (words, subs, canonical) = *rule;
-        let word_hit = words.iter().any(|needle| contains_word(&lower, *needle));
+        let word_hit = words.iter().any(|needle| contains_word(&lower, needle));
         let sub_hit = subs.iter().any(|needle| lower.contains(*needle));
         if word_hit || sub_hit {
             return Some(canonical);
