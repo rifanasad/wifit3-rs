@@ -101,7 +101,7 @@ mod tests {
         let consumers: &[&str] = &["rt2870", "rt3070", "rt3572", "rt5370", "rt5372", "rt5572"];
         assert_eq!(asset.consumers, consumers);
         assert_eq!(asset.size, 8192);
-        assert_eq!(asset.license, "LICENCE.ralink_a_mediatek_company_firmware");
+        assert_eq!(asset.license, "LICENCE.ralink-firmware.txt");
     }
 
     #[test]

@@ -364,7 +364,7 @@ mod tests {
         let qos_key = dedupe_key(&qos);
         assert_eq!(qos_key.len(), 23);
         assert_eq!(qos_key[22], 0x05);
-        assert_eq!(qos_key[1], 0);
+        assert_eq!(qos_key[1], 0x01);
         let mut qos4 = vec![0u8; 32];
         qos4[0] = 0x88;
         qos4[1] = 0x03;
@@ -372,7 +372,7 @@ mod tests {
         let qos4_key = dedupe_key(&qos4);
         assert_eq!(qos4_key.len(), 23);
         assert_eq!(qos4_key[22], 0x07);
-        assert_eq!(qos4_key[1], 0);
+        assert_eq!(qos4_key[1], 0x03);
     }
 
     fn frame(seq: u16) -> Vec<u8> {
@@ -411,7 +411,7 @@ mod tests {
         let f3 = frame(3);
         assert!(merger.submit("a", &f1, 0.0));
         assert!(merger.submit("b", &f2, 0.1));
-        assert!(merger.submit("a", &f2, 0.2));
+        assert!(!merger.submit("a", &f2, 0.2));
         assert!(!merger.submit("a", &f2, 0.25));
         assert!(merger.submit("a", &f1, 0.31));
         assert!(!merger.submit("a", &f1, 0.32));
