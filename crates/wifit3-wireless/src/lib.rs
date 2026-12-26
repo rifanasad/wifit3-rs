@@ -15,9 +15,8 @@ pub const CHANNELS_2G: &[u8] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 pub const CHANNELS_5G: &[u8] = &[36, 40, 44, 48, 149, 153, 157, 161, 165];
 
 /// 5 GHz DFS channels (UNII-2 52-64, UNII-2e 100-144).
-pub const CHANNELS_DFS: &[u8] = &[
-    52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144,
-];
+pub const CHANNELS_DFS: &[u8] =
+    &[52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144];
 
 /// The non-overlapping 2.4 GHz trio visited first by scan hopping.
 pub const PRIORITY_2G: [u8; 3] = [1, 6, 11];

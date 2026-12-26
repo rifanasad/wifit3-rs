@@ -127,7 +127,8 @@ impl<'a> JsonParser<'a> {
                     b't' => out.push('\t'),
                     b'u' => {
                         let code = self.take_hex4()?;
-                        let ch = char::from_u32(code).ok_or_else(|| "bad \\u escape".to_string())?;
+                        let ch =
+                            char::from_u32(code).ok_or_else(|| "bad \\u escape".to_string())?;
                         out.push(ch);
                     }
                     _ => return Err("unsupported JSON escape".to_string()),
@@ -149,8 +150,7 @@ impl<'a> JsonParser<'a> {
         }
         let slice = &self.bytes[self.pos..self.pos + 4];
         let text = std::str::from_utf8(slice).map_err(|_| "bad \\u escape".to_string())?;
-        let value =
-            u32::from_str_radix(text, 16).map_err(|_| "bad \\u escape".to_string())?;
+        let value = u32::from_str_radix(text, 16).map_err(|_| "bad \\u escape".to_string())?;
         self.pos += 4;
         Ok(value)
     }
@@ -310,11 +310,8 @@ fn remove_field(root: &mut BTreeMap<String, Json>, key: &str) -> Result<Json, St
 }
 
 fn normalize_oui(oui: &str) -> Option<String> {
-    let hex: String = oui
-        .chars()
-        .filter(|c| *c != ':' && *c != '-')
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
+    let hex: String =
+        oui.chars().filter(|c| *c != ':' && *c != '-').map(|c| c.to_ascii_uppercase()).collect();
     if hex.len() < 6 || !hex.bytes().take(6).all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -391,26 +388,14 @@ mod tests {
     #[test]
     fn wps_lookups_match_baseline_tables() {
         let db = wps_pindb();
-        let dir615: Vec<&str> = db
-            .model_pins("DIR-615")
-            .expect("DIR-615")
-            .iter()
-            .map(String::as_str)
-            .collect();
+        let dir615: Vec<&str> =
+            db.model_pins("DIR-615").expect("DIR-615").iter().map(String::as_str).collect();
         assert_eq!(dir615, vec!["12345670", "68175542"]);
-        let zhao: Vec<&str> = db
-            .oui_algos("00:0A:52:11:22:33")
-            .expect("000A52")
-            .iter()
-            .map(String::as_str)
-            .collect();
+        let zhao: Vec<&str> =
+            db.oui_algos("00:0A:52:11:22:33").expect("000A52").iter().map(String::as_str).collect();
         assert_eq!(zhao, vec!["zhao"]);
-        let pins: Vec<&str> = db
-            .oui_pins("00-01-23")
-            .expect("000123")
-            .iter()
-            .map(String::as_str)
-            .collect();
+        let pins: Vec<&str> =
+            db.oui_pins("00-01-23").expect("000123").iter().map(String::as_str).collect();
         assert_eq!(pins, vec!["69848454", "45484896"]);
         assert!(db.oui_pins("zz").is_none());
         assert!(db.oui_algos("FFFFFF").is_none());

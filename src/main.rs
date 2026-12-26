@@ -204,7 +204,10 @@ fn run_smoke() -> Result<(), String> {
     }
     let expected_assets = if cfg!(target_os = "windows") { 88 } else { 86 };
     if tally.count != expected_assets {
-        return Err(format!("verified {} embedded assets, expected {expected_assets}", tally.count));
+        return Err(format!(
+            "verified {} embedded assets, expected {expected_assets}",
+            tally.count
+        ));
     }
     println!(
         "[ok] embedded assets: {} verified (SHA-256 + length), {} bytes",

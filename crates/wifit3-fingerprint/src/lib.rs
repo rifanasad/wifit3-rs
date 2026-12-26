@@ -220,10 +220,7 @@ mod tests {
     fn real_dataset_lookups_cover_6_7_and_9_hex_keys() {
         assert_eq!(lookup_oui("00:00:0C:11:22:33"), Some("Cisco"));
         assert_eq!(lookup_oui("00-1a-2b-00-00-00"), Some("Ayecom Technology"));
-        assert_eq!(
-            lookup_oui("fc:61:79:00:00:00"),
-            Some("Zhuhai Anjubao Electronics Technology")
-        );
+        assert_eq!(lookup_oui("fc:61:79:00:00:00"), Some("Zhuhai Anjubao Electronics Technology"));
         assert_eq!(lookup_oui("001BC5000000"), Some("Converging"));
         assert_eq!(lookup_oui("de:ad:be:ef:00:00"), None);
         assert_eq!(lookup_oui("aa:bb"), None);

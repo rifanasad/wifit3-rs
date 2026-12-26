@@ -4,7 +4,8 @@
 use wifit3_types::EmbeddedAsset;
 
 pub const OUI_ENTRY_COUNT: usize = 58688;
-pub const OUI_LICENSE: &str = "Wireshark manuf dataset (GPLv2); converted under project GPL-2.0-only";
+pub const OUI_LICENSE: &str =
+    "Wireshark manuf dataset (GPLv2); converted under project GPL-2.0-only";
 
 #[rustfmt::skip]
 pub static OUI_ASSET: EmbeddedAsset = EmbeddedAsset {

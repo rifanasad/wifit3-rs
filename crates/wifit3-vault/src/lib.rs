@@ -126,12 +126,8 @@ pub enum ToolName {
 }
 
 impl ToolName {
-    pub const ALL: &'static [ToolName] = &[
-        ToolName::CpuCrack,
-        ToolName::SaeCpuCrack,
-        ToolName::Hashcat,
-        ToolName::Hashtopolis,
-    ];
+    pub const ALL: &'static [ToolName] =
+        &[ToolName::CpuCrack, ToolName::SaeCpuCrack, ToolName::Hashcat, ToolName::Hashtopolis];
 
     pub fn as_str(self) -> &'static str {
         match self {

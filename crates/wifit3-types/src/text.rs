@@ -10,13 +10,7 @@ pub fn safe_ssid(ssid: Option<&str>) -> String {
     let base: String = ssid
         .unwrap_or("")
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .take(SSID_MAX)
         .collect();
     if base.is_empty() { "hidden".to_string() } else { base }

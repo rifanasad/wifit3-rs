@@ -28,10 +28,7 @@ pub const PRISM_MSGCODE_MAC_TIME: u32 = 0x44;
 
 /// True when `linktype` is one of the link types the capture reader understands.
 pub const fn is_supported_linktype(linktype: u32) -> bool {
-    matches!(
-        linktype,
-        LINKTYPE_IEEE802_11 | LINKTYPE_PRISM_HEADER | LINKTYPE_IEEE802_11_RADIOTAP
-    )
+    matches!(linktype, LINKTYPE_IEEE802_11 | LINKTYPE_PRISM_HEADER | LINKTYPE_IEEE802_11_RADIOTAP)
 }
 
 pub fn self_check() -> Result<(), String> {

@@ -37,10 +37,7 @@ pub fn supported_ids_for(driver: DriverId) -> impl Iterator<Item = &'static Supp
 
 /// Rows claiming a USB VID/PID pair, in registry order.
 pub fn ids_for_usb(vid: u16, pid: u16) -> Vec<&'static SupportedId> {
-    SUPPORTED_IDS
-        .iter()
-        .filter(|row| row.vid == vid && row.pid == pid)
-        .collect()
+    SUPPORTED_IDS.iter().filter(|row| row.vid == vid && row.pid == pid).collect()
 }
 
 /// Driver IDs claiming a USB VID/PID pair, in registry order.
@@ -55,16 +52,12 @@ pub fn drivers_for(id: UsbId) -> Vec<DriverId> {
 
 /// The duplicate-claim record for a USB VID/PID, when more than one driver claims it.
 pub fn duplicate_claim(vid: u16, pid: u16) -> Option<&'static DuplicateClaim> {
-    DUPLICATE_CLAIMS
-        .iter()
-        .find(|claim| claim.vid == vid && claim.pid == pid)
+    DUPLICATE_CLAIMS.iter().find(|claim| claim.vid == vid && claim.pid == pid)
 }
 
 /// The family resolver for a shared USB VID/PID, when one exists.
 pub fn family_resolver(vid: u16, pid: u16) -> Option<&'static FamilyResolver> {
-    FAMILY_RESOLVERS
-        .iter()
-        .find(|resolver| resolver.vid == vid && resolver.pid == pid)
+    FAMILY_RESOLVERS.iter().find(|resolver| resolver.vid == vid && resolver.pid == pid)
 }
 
 /// Apply the baseline family-resolution rule to one probe outcome.
@@ -118,26 +111,17 @@ pub fn resolve_usb_family(vid: u16, pid: u16, outcome: ProbeOutcome) -> Option<D
 
 /// Claim count for one USB ID, used by the smoke self-test.
 pub fn claim_count(vid: u16, pid: u16) -> usize {
-    SUPPORTED_IDS
-        .iter()
-        .filter(|row| row.vid == vid && row.pid == pid)
-        .count()
+    SUPPORTED_IDS.iter().filter(|row| row.vid == vid && row.pid == pid).count()
 }
 
 /// All driver IDs that ship a setup script (`device/manager.py` `_SETUP_KEY_BY_DIR`).
 pub fn setup_key(driver: DriverId) -> Option<&'static str> {
-    SETUP_KEYS
-        .iter()
-        .find(|entry| entry.driver == driver)
-        .map(|entry| entry.key)
+    SETUP_KEYS.iter().find(|entry| entry.driver == driver).map(|entry| entry.key)
 }
 
 /// Reverse lookup for a setup key under `src/wifit3/setup/`.
 pub fn driver_by_setup_key(key: &str) -> Option<DriverId> {
-    SETUP_KEYS
-        .iter()
-        .find(|entry| entry.key == key)
-        .map(|entry| entry.driver)
+    SETUP_KEYS.iter().find(|entry| entry.key == key).map(|entry| entry.driver)
 }
 
 /// Shared base module by directory name.
@@ -147,10 +131,7 @@ pub fn shared_base(name: &str) -> Option<&'static SharedBase> {
 
 /// Look up a driver by its baseline directory name (e.g. `rtl8821au_dkms`).
 pub fn driver_by_name(name: &str) -> Option<DriverId> {
-    DriverId::ALL
-        .iter()
-        .copied()
-        .find(|driver| driver.as_str() == name)
+    DriverId::ALL.iter().copied().find(|driver| driver.as_str() == name)
 }
 
 /// Structural verification of the generated registry against its frozen invariants.
@@ -256,7 +237,9 @@ pub fn self_check() -> Result<(), String> {
         if actual != claim.claimants.len() || actual < 2 {
             return Err(format!(
                 "duplicate claim {:04x}:{:04x} lists {} claimants but the table has {actual}",
-                claim.vid, claim.pid, claim.claimants.len()
+                claim.vid,
+                claim.pid,
+                claim.claimants.len()
             ));
         }
         extra_claims += actual - 1;
@@ -362,10 +345,7 @@ mod tests {
             expected.sort();
             assert_eq!(actual, expected);
         }
-        assert!(
-            duplicate_claim(0x0bda, 0x8812).is_none(),
-            "only three VID/PID pairs are shared"
-        );
+        assert!(duplicate_claim(0x0bda, 0x8812).is_none(), "only three VID/PID pairs are shared");
     }
 
     #[test]
@@ -412,14 +392,8 @@ mod tests {
         let resolver = family_resolver(0x2357, 0x0137).expect("resolver");
         assert_eq!(resolver.probe, FamilyProbe::EndpointScanBulkIn85);
         assert_eq!(resolver.default_driver, DriverId::Mt76x2u);
-        assert_eq!(
-            resolve_family(&resolver, ProbeOutcome::BulkIn85(true)),
-            DriverId::Mt76x2u
-        );
-        assert_eq!(
-            resolve_family(&resolver, ProbeOutcome::BulkIn85(false)),
-            DriverId::Rtl8822cu
-        );
+        assert_eq!(resolve_family(&resolver, ProbeOutcome::BulkIn85(true)), DriverId::Mt76x2u);
+        assert_eq!(resolve_family(&resolver, ProbeOutcome::BulkIn85(false)), DriverId::Rtl8822cu);
         assert_eq!(resolve_family(&resolver, ProbeOutcome::Error), DriverId::Mt76x2u);
         assert_eq!(
             resolve_usb_family(0x2357, 0x0137, ProbeOutcome::BulkIn85(false)),
@@ -439,9 +413,7 @@ mod tests {
         assert_eq!(ZEROCD_IDS.len(), expected.len());
         for (driver, vid, pid) in expected {
             assert!(
-                ZEROCD_IDS
-                    .iter()
-                    .any(|z| z.driver == driver && z.vid == vid && z.pid == pid),
+                ZEROCD_IDS.iter().any(|z| z.driver == driver && z.vid == vid && z.pid == pid),
                 "missing zero-CD entry {driver:?} {vid:04x}:{pid:04x}"
             );
         }
@@ -486,10 +458,7 @@ mod tests {
         assert_eq!(claim_count(id.vid, id.pid), 1);
         assert!(ids_for_usb(0xdead, 0xbeef).is_empty());
         assert!(drivers_for_usb(0xdead, 0xbeef).is_empty());
-        assert_eq!(
-            driver_by_name("rtl8821au_dkms"),
-            Some(DriverId::Rtl8821auDkms)
-        );
+        assert_eq!(driver_by_name("rtl8821au_dkms"), Some(DriverId::Rtl8821auDkms));
         assert_eq!(driver_by_name("no_such_driver"), None);
         let mut total = 0usize;
         for driver in DriverId::ALL {

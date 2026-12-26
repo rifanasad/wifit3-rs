@@ -23,20 +23,16 @@ impl MacAddr {
     /// Accepts colon-separated, dash-separated or plain 12-hex-digit forms.
     pub fn parse(input: &str) -> Result<Self> {
         let mut bytes = [0u8; 6];
-        let mut count = 0usize;
         let chars: Vec<char> = input.chars().filter(|c| *c != ':' && *c != '-').collect();
         if chars.len() != 12 {
             return Err(Wifit3Error::InvalidMac(input.to_string()));
         }
-        for pair in chars.chunks_exact(2) {
-            let hi = pair[0]
-                .to_digit(16)
-                .ok_or_else(|| Wifit3Error::InvalidMac(input.to_string()))?;
-            let lo = pair[1]
-                .to_digit(16)
-                .ok_or_else(|| Wifit3Error::InvalidMac(input.to_string()))?;
-            bytes[count] = ((hi << 4) | lo) as u8;
-            count += 1;
+        for (index, pair) in chars.chunks_exact(2).enumerate() {
+            let hi =
+                pair[0].to_digit(16).ok_or_else(|| Wifit3Error::InvalidMac(input.to_string()))?;
+            let lo =
+                pair[1].to_digit(16).ok_or_else(|| Wifit3Error::InvalidMac(input.to_string()))?;
+            bytes[index] = ((hi << 4) | lo) as u8;
         }
         Ok(Self(bytes))
     }
@@ -106,9 +102,8 @@ impl FromStr for UsbId {
     type Err = Wifit3Error;
 
     fn from_str(s: &str) -> Result<Self> {
-        let (vid, pid) = s
-            .split_once(':')
-            .ok_or_else(|| Wifit3Error::InvalidUsbId(s.to_string()))?;
+        let (vid, pid) =
+            s.split_once(':').ok_or_else(|| Wifit3Error::InvalidUsbId(s.to_string()))?;
         let parse = |part: &str| -> Result<u16> {
             let trimmed = part.trim().trim_start_matches("0x").trim_start_matches("0X");
             u16::from_str_radix(trimmed, 16).map_err(|_| Wifit3Error::InvalidUsbId(s.to_string()))

@@ -21,31 +21,20 @@ pub const META_EXTENSION: &str = "meta";
 pub const TEMP_SUFFIX: &str = ".tmp";
 
 /// Capture kinds accepted by `LEGACY_CAPTURE_RE` in the baseline.
-pub const CAPTURE_KINDS: &[&str] = &[
-    "handshake",
-    "pmkid",
-    "wep_key",
-    "wps_pin",
-    "wps_pbc",
-    "wpa_psk",
-    "sae",
-];
+pub const CAPTURE_KINDS: &[&str] =
+    &["handshake", "pmkid", "wep_key", "wps_pin", "wps_pbc", "wpa_psk", "sae"];
 
 /// Extensions accepted after a capture kind.
 pub const CAPTURE_EXTENSIONS: &[&str] = &["pcap", "hc22000", "txt", "json"];
 
 /// Extensions accepted by capture import (`persist.capture_import`).
-pub const IMPORT_EXTENSIONS: &[&str] = &[
-    "hc22000", "pcap", "cap", "pcapng", "txt", "meta", "potfile",
-];
+pub const IMPORT_EXTENSIONS: &[&str] =
+    &["hc22000", "pcap", "cap", "pcapng", "txt", "meta", "potfile"];
 
 /// Resolve `user_config_dir("wifit3", appauthor=False) / "config.toml"` on
 /// Linux/Termux: `$XDG_CONFIG_HOME/wifit3/config.toml` when the variable holds an
 /// absolute path, otherwise `$HOME/.config/wifit3/config.toml`.
-pub fn config_file_path_from(
-    xdg_config_home: Option<&str>,
-    home: Option<&str>,
-) -> Option<PathBuf> {
+pub fn config_file_path_from(xdg_config_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
     let base = match xdg_config_home {
         Some(xdg) if !xdg.is_empty() && Path::new(xdg).is_absolute() => PathBuf::from(xdg),
         _ => PathBuf::from(home?).join(".config"),
@@ -130,9 +119,9 @@ fn valid_dashed_bssid(text: &str) -> bool {
     if text.len() != 17 {
         return false;
     }
-    text.bytes().enumerate().all(|(index, byte)| {
-        if index % 3 == 2 { byte == b'-' } else { byte.is_ascii_hexdigit() }
-    })
+    text.bytes()
+        .enumerate()
+        .all(|(index, byte)| if index % 3 == 2 { byte == b'-' } else { byte.is_ascii_hexdigit() })
 }
 
 /// Parse a capture filename using the baseline `LEGACY_CAPTURE_RE` grammar.

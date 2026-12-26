@@ -149,7 +149,7 @@ jobs:
               sudo apt-get install -y musl-tools
               ;;
             aarch64-unknown-linux-musl)
-              sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user-static
+              sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
               ;;
             aarch64-linux-android)
               sudo apt-get install -y file
@@ -216,7 +216,7 @@ jobs:
           file "dist/${{ matrix.artifact }}"
           case "${{ matrix.target }}" in
             *-musl)
-              file "dist/${{ matrix.artifact }}" | grep -q "statically linked"
+              file "dist/${{ matrix.artifact }}" | grep -Eq "statically linked|static-pie linked"
               ;;
             aarch64-linux-android)
               file "dist/${{ matrix.artifact }}" | grep -q "ARM aarch64"
@@ -252,11 +252,16 @@ jobs:
         run: |
           set -euo pipefail
           BIN="dist/wifit3-linux-arm64"
+          QEMU="$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)"
+          if [ -z "$QEMU" ]; then
+            echo "no aarch64 user-mode emulator found" >&2
+            exit 1
+          fi
           EXPECTED_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          VERSION_OUT="$(env -i qemu-aarch64-static "$BIN" --version)"
+          VERSION_OUT="$(env -i "$QEMU" "$BIN" --version)"
           echo "$VERSION_OUT"
           test "$VERSION_OUT" = "wifit3 $EXPECTED_VERSION"
-          env -i qemu-aarch64-static "$BIN" --smoke | tee smoke.log
+          env -i "$QEMU" "$BIN" --smoke | tee smoke.log
           grep -qx "smoke: PASS" smoke.log
 
       - uses: actions/upload-artifact@v4

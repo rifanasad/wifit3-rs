@@ -352,7 +352,8 @@ def build_data_rust(records: list[dict[str, object]], crate_name: str) -> bytes:
         r = next(x for x in selected if x["id"] == "data:oui-vendors.tsv")
         out += [
             "pub const OUI_ENTRY_COUNT: usize = 58688;",
-            "pub const OUI_LICENSE: &str = \"Wireshark manuf dataset (GPLv2); converted under project GPL-2.0-only\";",
+            "pub const OUI_LICENSE: &str =",
+            "    \"Wireshark manuf dataset (GPLv2); converted under project GPL-2.0-only\";",
             "",
             "#[rustfmt::skip]",
             "pub static OUI_ASSET: EmbeddedAsset = EmbeddedAsset {",
