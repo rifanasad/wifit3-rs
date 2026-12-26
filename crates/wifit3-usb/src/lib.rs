@@ -23,6 +23,14 @@ use wifit3_types::{Result, Wifit3Error};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
+/// Serializes tests that open pipes and inspect raw descriptor numbers, because a
+/// concurrently opened descriptor can reuse a just-closed number before it is checked.
+#[cfg(test)]
+pub(crate) fn fd_test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Result of probing the compiled-in USB backend at startup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackendProbe {
@@ -276,6 +284,7 @@ mod tests {
     fn mock_context_observes_granted_fd_hangup() {
         use std::os::fd::{FromRawFd, OwnedFd};
 
+        let _guard = fd_test_lock();
         let mut fds = [0 as libc::c_int; 2];
         // SAFETY: fds points at two valid integers for the pipe pair.
         assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);

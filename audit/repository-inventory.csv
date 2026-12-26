@@ -1109,52 +1109,52 @@ src/wifit3/device/windows_pnp.py,file,runtime-python,wifit3-usb,keep-in-app,1323
 src/wifit3/device/zerocd.py,file,runtime-python,wifit3-usb,keep-in-app,10006,346a7c7721b2abc0094d3b537f4c64133ed4889f039df4c3a650059ace88063f,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
 src/wifit3/device/zerocd_windows.py,file,runtime-python,wifit3-usb,keep-in-app,4628,25de6b6c59583ddd9362b0c294f587357bba4cf69d0af1bc2c4f231bd4de0cfe,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
 src/wifit3/dot11,dir,source-directory,wifit3-protocol,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
-src/wifit3/dot11/__init__.py,file,runtime-python,wifit3-protocol,keep-in-app,545,ed94b8d443d5a4a62e657bb74b66fafc16c35c66f122d3a22b68ce0d539297d9,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/aes_cmac.py,file,runtime-python,wifit3-protocol,keep-in-app,3826,ad0351dea9ab9fee87ecaada1772691fae9eb8654636986ca2764734e3b3cbb8,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/ap.py,file,runtime-python,wifit3-protocol,keep-in-app,6743,8aeb49d7dd4a0a6a6fa5e9186ae4e57c60a4c047ebf1d80580f6b9f3b0fe6f9c,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/auth_assoc.py,file,runtime-python,wifit3-protocol,keep-in-app,3905,7555ab66922108a0ee3a2d7fc1161642646ca6654a31e7f77c9d255ed23ef9d3,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/btm.py,file,runtime-python,wifit3-protocol,keep-in-app,3321,3c2116ccd6ae79c4934536f6d3c3fdfd0c31d14a5046bcfe1efec274c3ef4bf1,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/chan.py,file,runtime-python,wifit3-protocol,keep-in-app,1121,f0e117eaee161fe3faf37dd9d25ba9124fd39839b55b1798efc2c942bf258c9f,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/csa.py,file,runtime-python,wifit3-protocol,keep-in-app,1601,df3c7827e632259bca06cf65537199a874723abce36f208a6959e09e730abaef,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/deauth.py,file,runtime-python,wifit3-protocol,keep-in-app,2788,94611b969478a10a6178ada535a8bb31fa3cf58dde6ce7f0332e5a2bfa9a1cae,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/eap.py,file,runtime-python,wifit3-protocol,keep-in-app,960,4e3fdd9fea2d75d59eb882ef1b6476e57446a480700921bc17a956941efbc7ba,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/eapol.py,file,runtime-python,wifit3-protocol,keep-in-app,2558,9ef0c932bb34d3ce13ffccc4a86c94870bd26afb15da24dc13ee90ca56c3d199,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/ie.py,file,runtime-python,wifit3-protocol,keep-in-app,19803,ea05be4aae840eecb0721c54c33012be063b2cdcecf53ba1e54b5816687652bf,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/mac.py,file,runtime-python,wifit3-protocol,keep-in-app,1150,742878ab4c007c8e4e45cd6d785bff6343d5b4abe9007793b322d8e378e8b6a3,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/packet.py,file,runtime-python,wifit3-protocol,keep-in-app,5084,7502cbc80316e87cde1c16a792e3fe000191732043d9740dd6bc13143d269184,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/parser.py,file,runtime-python,wifit3-protocol,keep-in-app,19862,e866f00ef5cb2fc552fd35be99f23ebba24acbed1e8e0ac62c2107c3be75620f,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/pmf.py,file,runtime-python,wifit3-protocol,keep-in-app,541,475ae26a1971bb7925be540d5ae793166f20ee74b8a070c07bde4809512d2537,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/probe.py,file,runtime-python,wifit3-protocol,keep-in-app,604,53070f2e35c55d8fa748d0a8a5d861e35c5c573096adde0d257bd5aa713074c3,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/rsn.py,file,runtime-python,wifit3-protocol,keep-in-app,11674,d02ec74b071e77c408e5e7119fcb56f4e69e5ee552a1f9c4270c906edbecbf96,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/sae.py,file,runtime-python,wifit3-protocol,keep-in-app,5354,554fc9cbfdbf53a5047efef2ca93b7a2ac827d7386eeb2b40a54483840b76933,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/dot11/__init__.py,file,runtime-python,wifit3-protocol,keep-in-app,545,ed94b8d443d5a4a62e657bb74b66fafc16c35c66f122d3a22b68ce0d539297d9,Ported protocol module surface and re-exports.
+src/wifit3/dot11/aes_cmac.py,file,runtime-python,wifit3-crypto,keep-in-app,3826,ad0351dea9ab9fee87ecaada1772691fae9eb8654636986ca2764734e3b3cbb8,Ported AES-128/CBC/CMAC primitives with RFC 4493 vectors.
+src/wifit3/dot11/ap.py,file,runtime-python,wifit3-protocol,keep-in-app,6743,8aeb49d7dd4a0a6a6fa5e9186ae4e57c60a4c047ebf1d80580f6b9f3b0fe6f9c,Ported AP-side frame builders and BSS config parser.
+src/wifit3/dot11/auth_assoc.py,file,runtime-python,wifit3-protocol,keep-in-app,3905,7555ab66922108a0ee3a2d7fc1161642646ca6654a31e7f77c9d255ed23ef9d3,Ported Open-System auth/association builders and status text.
+src/wifit3/dot11/btm.py,file,runtime-python,wifit3-protocol,keep-in-app,3321,3c2116ccd6ae79c4934536f6d3c3fdfd0c31d14a5046bcfe1efec274c3ef4bf1,Ported BTM request builder and parser.
+src/wifit3/dot11/chan.py,file,runtime-python,wifit3-protocol,keep-in-app,1121,f0e117eaee161fe3faf37dd9d25ba9124fd39839b55b1798efc2c942bf258c9f,Ported channel/operating-class helpers.
+src/wifit3/dot11/csa.py,file,runtime-python,wifit3-protocol,keep-in-app,1601,df3c7827e632259bca06cf65537199a874723abce36f208a6959e09e730abaef,Ported CSA beacon/action builders.
+src/wifit3/dot11/deauth.py,file,runtime-python,wifit3-protocol,keep-in-app,2788,94611b969478a10a6178ada535a8bb31fa3cf58dde6ce7f0332e5a2bfa9a1cae,Ported deauth/disassoc builders and reason text.
+src/wifit3/dot11/eap.py,file,runtime-python,wifit3-protocol,keep-in-app,960,4e3fdd9fea2d75d59eb882ef1b6476e57446a480700921bc17a956941efbc7ba,Ported EAP packet parsing/classification.
+src/wifit3/dot11/eapol.py,file,runtime-python,wifit3-protocol,keep-in-app,2558,9ef0c932bb34d3ce13ffccc4a86c94870bd26afb15da24dc13ee90ca56c3d199,Ported EAPOL-Key framing and MIC helpers.
+src/wifit3/dot11/ie.py,file,runtime-python,wifit3-protocol,keep-in-app,19803,ea05be4aae840eecb0721c54c33012be063b2cdcecf53ba1e54b5816687652bf,"Ported IE walkers/builders; Elements parser in elements.rs, SSID text in wifit3-types/src/text.rs."
+src/wifit3/dot11/mac.py,file,runtime-python,wifit3-protocol,keep-in-app,1150,742878ab4c007c8e4e45cd6d785bff6343d5b4abe9007793b322d8e378e8b6a3,Ported MAC conversion and header helpers.
+src/wifit3/dot11/packet.py,file,runtime-python,wifit3-protocol,keep-in-app,5084,7502cbc80316e87cde1c16a792e3fe000191732043d9740dd6bc13143d269184,Ported packet model and EAPOL view.
+src/wifit3/dot11/parser.py,file,runtime-python,wifit3-protocol,keep-in-app,19862,e866f00ef5cb2fc552fd35be99f23ebba24acbed1e8e0ac62c2107c3be75620f,Ported 802.11 frame parser.
+src/wifit3/dot11/pmf.py,file,runtime-python,wifit3-types,keep-in-app,541,475ae26a1971bb7925be540d5ae793166f20ee74b8a070c07bde4809512d2537,Ported PMF posture classification; exposed on AccessPoint.
+src/wifit3/dot11/probe.py,file,runtime-python,wifit3-protocol,keep-in-app,604,53070f2e35c55d8fa748d0a8a5d861e35c5c573096adde0d257bd5aa713074c3,Ported probe request/response builders.
+src/wifit3/dot11/rsn.py,file,runtime-python,wifit3-protocol,keep-in-app,11674,d02ec74b071e77c408e5e7119fcb56f4e69e5ee552a1f9c4270c906edbecbf96,Ported RSN/WPA element parsers.
+src/wifit3/dot11/sae.py,file,runtime-python,wifit3-protocol,keep-in-app,5354,554fc9cbfdbf53a5047efef2ca93b7a2ac827d7386eeb2b40a54483840b76933,Ported SAE Commit/Confirm framing and status handling.
 src/wifit3/dot11/wep,dir,source-directory,wifit3-protocol,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
-src/wifit3/dot11/wep/__init__.py,file,runtime-python,wifit3-protocol,keep-in-app,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wep/crypto.py,file,runtime-python,wifit3-protocol,keep-in-app,6740,874bceb4dd44b638b20657f5f1907516c33038991523364cd7396f8c59c08995,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wpa.py,file,runtime-python,wifit3-protocol,keep-in-app,6293,f90b5bec324a8144d24f03090ab28a5274323db26cd39e651610f8c29aa43714,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/dot11/wep/__init__.py,file,runtime-python,wifit3-protocol,keep-in-app,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,Ported WEP module surface.
+src/wifit3/dot11/wep/crypto.py,file,runtime-python,wifit3-protocol,keep-in-app,6740,874bceb4dd44b638b20657f5f1907516c33038991523364cd7396f8c59c08995,Ported WEP ICV/ChopChop/ARP forge logic.
+src/wifit3/dot11/wpa.py,file,runtime-python,wifit3-protocol,keep-in-app,6293,f90b5bec324a8144d24f03090ab28a5274323db26cd39e651610f8c29aa43714,Ported WPA handshake/key-info classification.
 src/wifit3/dot11/wsc,dir,source-directory,wifit3-protocol,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
-src/wifit3/dot11/wsc/__init__.py,file,runtime-python,wifit3-protocol,keep-in-app,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/assoc_ie.py,file,runtime-python,wifit3-protocol,keep-in-app,998,c0c7c3cbd0a155536029c40e57b151148768450b21763639b8bcdc7c1bf8179f,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/crypto.py,file,runtime-python,wifit3-protocol,keep-in-app,13393,b61aebac4fdbabe29a55edb21fdcb9654c880174b7a69318a19c62a7ce2b15f2,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/element.py,file,runtime-python,wifit3-protocol,keep-in-app,4449,c1179e1e01e770cbdb1d7d2576cfcbfaf024165154f90eaeaf5069831f3aaffe,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/identity.py,file,runtime-python,wifit3-protocol,keep-in-app,1802,ed196f98ff1dd65d1cb8fe6c9e62b31ba74585c3efdd565979a581d5fce5408c,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/messages.py,file,runtime-python,wifit3-protocol,keep-in-app,19129,2bce561b3ecf7f052dc6f28bb6a6d5858fec810324102928e35080280043bba5,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/dot11/wsc/__init__.py,file,runtime-python,wifit3-protocol,keep-in-app,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,Ported WSC module surface and re-exports.
+src/wifit3/dot11/wsc/assoc_ie.py,file,runtime-python,wifit3-protocol,keep-in-app,998,c0c7c3cbd0a155536029c40e57b151148768450b21763639b8bcdc7c1bf8179f,Ported WPS association vendor IE builder.
+src/wifit3/dot11/wsc/crypto.py,file,runtime-python,wifit3-crypto,keep-in-app,13393,b61aebac4fdbabe29a55edb21fdcb9654c880174b7a69318a19c62a7ce2b15f2,"Ported WSC KDF, PIN and authenticator primitives."
+src/wifit3/dot11/wsc/element.py,file,runtime-python,wifit3-protocol,keep-in-app,4449,c1179e1e01e770cbdb1d7d2576cfcbfaf024165154f90eaeaf5069831f3aaffe,Ported WPS vendor element parser.
+src/wifit3/dot11/wsc/identity.py,file,runtime-python,wifit3-protocol,keep-in-app,1802,ed196f98ff1dd65d1cb8fe6c9e62b31ba74585c3efdd565979a581d5fce5408c,Ported WSC text/device-type/identity extraction.
+src/wifit3/dot11/wsc/messages.py,file,runtime-python,wifit3-protocol,keep-in-app,19129,2bce561b3ecf7f052dc6f28bb6a6d5858fec810324102928e35080280043bba5,"Ported message builders; TLV/EAP framing in wsc/{tlv,eap,attrs}.rs."
 src/wifit3/errors.py,file,runtime-python,wifit3-types,keep-in-app,4820,91a38908a6c839633c63b3674a6a8dffee1fc126cfc216fb8c6bc94f988f83ab,Typed error skeleton exists; taxonomy port pending.
 src/wifit3/host.py,file,runtime-python,wifit3-platform,keep-in-app,459,b08566ba5e34c2622ad7577e077f7b885144688ec689a7aef9a4f98625999546,Termux detection mirrored in wifit3-platform.
 src/wifit3/id,dir,source-directory,wifit3-fingerprint,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
-src/wifit3/id/__init__.py,file,runtime-python,wifit3-fingerprint,keep-in-app,446,6b4d44379d70589652b57e8f92295434ed5f811c831df5ed3de840467eab5166,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/client.py,file,runtime-python,wifit3-fingerprint,keep-in-app,5071,735e4b441ed36d249704059dac3621c5842bd07a327f291b8cabcf6e95ed4684,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/common.py,file,runtime-python,wifit3-fingerprint,keep-in-app,737,6617544fd7eabacf3f69a62f1b855294d8518a7136c069b3625ac0286326cff7,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/product.py,file,runtime-python,wifit3-fingerprint,keep-in-app,1545,42b22b88e0a123e0122f60316be8a3158f8eb2f43e2ab0eb60a31790dbc7594e,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/ssid.py,file,runtime-python,wifit3-fingerprint,keep-in-app,480,36a8420ab2f5fe69e1eb4e667468861d403be6815b5ae2a57e1318108e6cca59,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/id/__init__.py,file,runtime-python,wifit3-fingerprint,keep-in-app,446,6b4d44379d70589652b57e8f92295434ed5f811c831df5ed3de840467eab5166,Ported fingerprint module surface and re-exports.
+src/wifit3/id/client.py,file,runtime-python,wifit3-fingerprint,keep-in-app,5071,735e4b441ed36d249704059dac3621c5842bd07a327f291b8cabcf6e95ed4684,Ported client category fingerprint rules.
+src/wifit3/id/common.py,file,runtime-python,wifit3-fingerprint,keep-in-app,737,6617544fd7eabacf3f69a62f1b855294d8518a7136c069b3625ac0286326cff7,Ported OUI lookup and canonical vendor helpers.
+src/wifit3/id/product.py,file,runtime-python,wifit3-fingerprint,keep-in-app,1545,42b22b88e0a123e0122f60316be8a3158f8eb2f43e2ab0eb60a31790dbc7594e,Ported product/router fingerprint resolution.
+src/wifit3/id/ssid.py,file,runtime-python,wifit3-fingerprint,keep-in-app,480,36a8420ab2f5fe69e1eb4e667468861d403be6815b5ae2a57e1318108e6cca59,Ported SSID suffix stripping.
 src/wifit3/id/vendors.py,file,generated-dataset-source,wifit3-fingerprint,generate-from-provenance,2059964,1993b36f4f9135d4b39d47d3503fe325dc2c4f0e80946daf753ea12141fcae1e,Converted to embedded TSV assets/data/oui-vendors.tsv.
 src/wifit3/models,dir,source-directory,wifit3-types,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
-src/wifit3/models/__init__.py,file,runtime-python,wifit3-types,keep-in-app,1068,f3367209dd9102167e022a6bb527327b850c942059d8d6bee3fe286b7da7eb26,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/access_point.py,file,runtime-python,wifit3-types,keep-in-app,9236,8e7b2baefdbda38d9892857aa96e82b8da66fccf45aaed59bf84bbc1c661026a,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/client.py,file,runtime-python,wifit3-types,keep-in-app,1323,b47fe922656b346f5103c37a93bcc337c1b73b4d024f6cac485d556d837fed04,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/device_id.py,file,runtime-python,wifit3-types,keep-in-app,1922,d452de2e921bb351cce83c7fc3de2f2f0ee13e87b7edfc696877a4f26b9a4a2e,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/handshake.py,file,runtime-python,wifit3-types,keep-in-app,7517,af48d7c222cdae0d290031e06ac54b8d7fd67772ba8bc0926c2ed6adc6fa216d,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/identity.py,file,runtime-python,wifit3-types,keep-in-app,9114,db07bdd3f76d393f6fb077d9465fdf10f938bfc200d855d27336e605fc1bb679,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/jobs.py,file,runtime-python,wifit3-types,keep-in-app,3700,4a743484588eae940519594aaa3bf4b1b2767582f91564a312b806d44596e342,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/models/__init__.py,file,runtime-python,wifit3-types,keep-in-app,1068,f3367209dd9102167e022a6bb527327b850c942059d8d6bee3fe286b7da7eb26,Ported model module surface and re-exports.
+src/wifit3/models/access_point.py,file,runtime-python,wifit3-types,keep-in-app,9236,8e7b2baefdbda38d9892857aa96e82b8da66fccf45aaed59bf84bbc1c661026a,Ported AccessPoint model and capture helpers.
+src/wifit3/models/client.py,file,runtime-python,wifit3-types,keep-in-app,1323,b47fe922656b346f5103c37a93bcc337c1b73b4d024f6cac485d556d837fed04,Ported Client model.
+src/wifit3/models/device_id.py,file,runtime-python,wifit3-types,keep-in-app,1922,d452de2e921bb351cce83c7fc3de2f2f0ee13e87b7edfc696877a4f26b9a4a2e,Ported device identity/product models.
+src/wifit3/models/handshake.py,file,runtime-python,wifit3-types,keep-in-app,7517,af48d7c222cdae0d290031e06ac54b8d7fd67772ba8bc0926c2ed6adc6fa216d,Ported handshake capture model and EAPOL packet view.
+src/wifit3/models/identity.py,file,runtime-python,wifit3-types,keep-in-app,9114,db07bdd3f76d393f6fb077d9465fdf10f938bfc200d855d27336e605fc1bb679,Ported AP/client identity evidence resolution.
+src/wifit3/models/jobs.py,file,runtime-python,wifit3-types,keep-in-app,3700,4a743484588eae940519594aaa3bf4b1b2767582f91564a312b806d44596e342,Ported job/tool result models.
 src/wifit3/persist,dir,source-directory,wifit3-storage,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
 src/wifit3/persist/__init__.py,file,runtime-python,wifit3-storage,keep-in-app,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/persist/ap_state.py,file,runtime-python,wifit3-storage,keep-in-app,23201,10fba605e0e3e719796bac7cd70c1c71fc0d0d3323a125066d3af5a442ec3c48,Planned Rust destination from the ownership map (plan section 22).
@@ -1186,7 +1186,7 @@ src/wifit3/setup/linux.py,file,runtime-python,wifit3-platform,keep-in-app,33468,
 src/wifit3/setup/macos.py,file,runtime-python,wifit3-platform,keep-in-app,962,4b4a9cbf4ce06e7a6ca33c6b6b78f073e63a270e16065ab6cb8a932506733e7a,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/setup/termux.py,file,runtime-python,wifit3-platform,keep-in-app,984,8279dd846291e885303cb2bc8b7a539008cdbe98f8261e6828d7e75423af7c54,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/setup/windows.py,file,runtime-python,wifit3-platform,keep-in-app,29410,d3b5b864ba7d1b91d336378e4939848e6730bde337077d6a3826070ca2becde6,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/text.py,file,runtime-python,wifit3-types,keep-in-app,1380,66c23e3364796c4c5717f0fa794e502cd851ac09bba490e25b49ab4976c3b753,Shared text rules pending.
+src/wifit3/text.py,file,runtime-python,wifit3-types,keep-in-app,1380,66c23e3364796c4c5717f0fa794e502cd851ac09bba490e25b49ab4976c3b753,Ported with SSID sanitization/display helpers and golden tests.
 src/wifit3/ui,dir,source-directory,wifit3-tui,keep-in-app,,,Runtime source directory mapped to the Rust workspace.
 src/wifit3/ui/__init__.py,file,runtime-python,wifit3-tui,keep-in-app,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/ui/ansi_art.py,file,runtime-python,wifit3-tui,keep-in-app,2557,727788da1d4c71e7d457fb8ddc6ee83fddc3af87e96a10febfb9f3ee2fb902db,Planned Rust destination from the ownership map (plan section 22).

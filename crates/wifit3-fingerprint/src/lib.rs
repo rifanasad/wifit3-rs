@@ -3,9 +3,17 @@
 //! Mirrors `wifit3.id.common` / `wifit3.id.vendors` / `wifit3.models.identity`:
 //! longest-prefix lookup (9, 7, 6 hex chars) and canonical vendor normalisation.
 
+pub mod client;
 mod generated_data;
+pub mod product;
+pub mod ssid;
 
+pub use client::{fingerprint, fingerprint_client};
 pub use generated_data::*;
+pub use product::{
+    CHIP_MAKER_VIDS, OUI_VENDOR_PATTERNS, display_name, oui_vendor_pattern, resolve_product,
+};
+pub use ssid::strip_suffix;
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -96,6 +104,10 @@ impl OuiIndex {
         self.entries.get(key).copied()
     }
 
+    pub fn values(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.entries.values().copied()
+    }
+
     /// Longest-prefix-first lookup: 9 hex chars (MA-S), then 7 (MA-M), then 6 (OUI).
     pub fn lookup_mac(&self, mac: &str) -> Option<&'static str> {
         let hex: Vec<u8> = mac
@@ -127,9 +139,19 @@ pub fn oui_index() -> &'static OuiIndex {
     })
 }
 
+/// Strip colons/hyphens and uppercase, matching `wifit3.id.common.hex_mac`.
+pub fn hex_mac(mac: &str) -> String {
+    mac.chars().filter(|c| *c != ':' && *c != '-').collect::<String>().to_uppercase()
+}
+
 /// Raw vendor name from the IEEE OUI registry, or `None` when unknown.
 pub fn lookup_oui(mac: &str) -> Option<&'static str> {
     oui_index().lookup_mac(mac)
+}
+
+/// Every vendor name in the embedded table.
+pub fn oui_vendors() -> impl Iterator<Item = &'static str> + 'static {
+    oui_index().values()
 }
 
 fn is_word_byte(b: u8) -> bool {

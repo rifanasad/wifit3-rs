@@ -207,6 +207,123 @@ fn job_record_roundtrip_and_legacy_field() {
     assert!(migrated.config.is_empty());
 }
 
+struct FixturePacket {
+    raw: Vec<u8>,
+    msg_num: u8,
+    replay: Option<Vec<u8>>,
+    nonce: Vec<u8>,
+    mic: Vec<u8>,
+    payload: Vec<u8>,
+    rejected: bool,
+    mdid: Vec<u8>,
+    r0khid: Vec<u8>,
+    r1khid: Vec<u8>,
+}
+
+impl EapolPacketView for FixturePacket {
+    fn raw_bytes(&self) -> &[u8] {
+        &self.raw
+    }
+
+    fn msg_num(&self) -> u8 {
+        self.msg_num
+    }
+
+    fn replay_counter(&self) -> Option<&[u8]> {
+        self.replay.as_deref()
+    }
+
+    fn nonce_bytes(&self) -> &[u8] {
+        &self.nonce
+    }
+
+    fn mic_bytes(&self) -> &[u8] {
+        &self.mic
+    }
+
+    fn payload_bytes(&self) -> &[u8] {
+        &self.payload
+    }
+
+    fn akm_selection_rejected_flag(&self) -> bool {
+        self.rejected
+    }
+
+    fn mdid_bytes(&self) -> &[u8] {
+        &self.mdid
+    }
+
+    fn r0khid_bytes(&self) -> &[u8] {
+        &self.r0khid
+    }
+
+    fn r1khid_bytes(&self) -> &[u8] {
+        &self.r1khid
+    }
+}
+
+#[test]
+fn handshake_index_tracks_direct_fixture_mutations() {
+    let mut hs = handshake();
+    let message = eapol(1, 5);
+    assert!(!hs.has_message(&message.raw));
+    hs.messages.push(message.clone());
+    assert!(hs.has_message(&message.raw));
+    assert!(!hs.add_message(message));
+    assert_eq!(hs.total_messages(), 1);
+}
+
+#[test]
+fn handshake_message_from_packet_copies_every_field() {
+    let packet = FixturePacket {
+        raw: b"frame".to_vec(),
+        msg_num: 2,
+        replay: Some(vec![0, 0, 0, 0, 0, 0, 0, 5]),
+        nonce: vec![0x22; 32],
+        mic: vec![0x11; 16],
+        payload: b"payload".to_vec(),
+        rejected: true,
+        mdid: b"md".to_vec(),
+        r0khid: b"r0".to_vec(),
+        r1khid: b"r1".to_vec(),
+    };
+    let message = HandshakeMessage::from_packet(&packet, Some(2), 100.25).expect("message");
+    assert_eq!(message.raw, b"frame".to_vec());
+    assert_eq!(message.msg_num, 2);
+    assert_eq!(message.replay_hex, "0000000000000005");
+    assert_eq!(message.nonce, vec![0x22; 32]);
+    assert_eq!(message.mic, vec![0x11; 16]);
+    assert_eq!(message.eapol_payload, b"payload".to_vec());
+    assert_eq!(message.timestamp, 100.25);
+    assert_eq!(message.akm, Some(2));
+    assert!(message.akm_selection_rejected);
+    assert_eq!(message.mdid, b"md".to_vec());
+    assert_eq!(message.r0khid, b"r0".to_vec());
+    assert_eq!(message.r1khid, b"r1".to_vec());
+}
+
+#[test]
+fn handshake_message_from_packet_requires_replay_counter() {
+    let packet = FixturePacket {
+        raw: Vec::new(),
+        msg_num: 0,
+        replay: None,
+        nonce: Vec::new(),
+        mic: Vec::new(),
+        payload: Vec::new(),
+        rejected: false,
+        mdid: Vec::new(),
+        r0khid: Vec::new(),
+        r1khid: Vec::new(),
+    };
+    let error = HandshakeMessage::from_packet(&packet, None, 0.0).expect_err("missing replay");
+    assert!(matches!(
+        error,
+        crate::error::Wifit3Error::Message(message)
+            if message == "EAPOL frame has no replay counter"
+    ));
+}
+
 #[test]
 fn handshake_add_deduplicates_and_bounds_history() {
     let mut hs = handshake();

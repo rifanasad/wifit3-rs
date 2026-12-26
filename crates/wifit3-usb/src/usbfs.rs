@@ -355,6 +355,7 @@ mod tests {
 
     #[test]
     fn usbfs_context_rejects_non_usbfs_fd_and_closes_it() {
+        let _guard = crate::fd_test_lock();
         let mut fds = [0 as libc::c_int; 2];
         // SAFETY: fds points at two valid integers for the pipe pair.
         assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
@@ -371,6 +372,7 @@ mod tests {
 
     #[test]
     fn usbfs_ioctl_on_non_usbfs_fd_maps_to_io_error() {
+        let _guard = crate::fd_test_lock();
         let mut fds = [0 as libc::c_int; 2];
         // SAFETY: fds points at two valid integers for the pipe pair.
         assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);

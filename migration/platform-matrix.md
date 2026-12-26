@@ -4,7 +4,9 @@ Baseline reference: `wifit3-termux` @ `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`
 Phase 1 ships the CLI, embedded assets and static registry. Phase 2 adds the Termux
 FD permission bridge and pure-Rust usbfs context (ADR-0001 Option A) with mock/fault
 tests and a same-binary callback smoke; G2 hardware validation remains open and no
-driver bring-up or TUI rendering exists yet.
+driver bring-up or TUI rendering exists yet. Phase 3 adds domain models, 802.11
+protocol parsing/builders and fingerprint rules in library crates without changing
+platform or CLI behavior.
 
 ## 1. Build targets
 

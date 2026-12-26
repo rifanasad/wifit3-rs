@@ -619,6 +619,51 @@ def tool_disposition(path: str) -> str:
     return "keep-as-host-script"
 
 
+PHASE3_PORTED = {
+    "text.py": ("wifit3-types", "crates/wifit3-types/src/text.rs", "Ported with SSID sanitization/display helpers and golden tests."),
+    "dot11/__init__.py": ("wifit3-protocol", "crates/wifit3-protocol/src/lib.rs", "Ported protocol module surface and re-exports."),
+    "dot11/aes_cmac.py": ("wifit3-crypto", "crates/wifit3-crypto/src/aes.rs", "Ported AES-128/CBC/CMAC primitives with RFC 4493 vectors."),
+    "dot11/ap.py": ("wifit3-protocol", "crates/wifit3-protocol/src/ap.rs", "Ported AP-side frame builders and BSS config parser."),
+    "dot11/auth_assoc.py": ("wifit3-protocol", "crates/wifit3-protocol/src/auth_assoc.rs", "Ported Open-System auth/association builders and status text."),
+    "dot11/btm.py": ("wifit3-protocol", "crates/wifit3-protocol/src/btm.rs", "Ported BTM request builder and parser."),
+    "dot11/chan.py": ("wifit3-protocol", "crates/wifit3-protocol/src/chan.rs", "Ported channel/operating-class helpers."),
+    "dot11/csa.py": ("wifit3-protocol", "crates/wifit3-protocol/src/csa.rs", "Ported CSA beacon/action builders."),
+    "dot11/deauth.py": ("wifit3-protocol", "crates/wifit3-protocol/src/deauth.rs", "Ported deauth/disassoc builders and reason text."),
+    "dot11/eap.py": ("wifit3-protocol", "crates/wifit3-protocol/src/eap.rs", "Ported EAP packet parsing/classification."),
+    "dot11/eapol.py": ("wifit3-protocol", "crates/wifit3-protocol/src/eapol.rs", "Ported EAPOL-Key framing and MIC helpers."),
+    "dot11/ie.py": ("wifit3-protocol", "crates/wifit3-protocol/src/ie.rs", "Ported IE walkers/builders; Elements parser in elements.rs, SSID text in wifit3-types/src/text.rs."),
+    "dot11/mac.py": ("wifit3-protocol", "crates/wifit3-protocol/src/mac.rs", "Ported MAC conversion and header helpers."),
+    "dot11/packet.py": ("wifit3-protocol", "crates/wifit3-protocol/src/packet.rs", "Ported packet model and EAPOL view."),
+    "dot11/parser.py": ("wifit3-protocol", "crates/wifit3-protocol/src/parser.rs", "Ported 802.11 frame parser."),
+    "dot11/pmf.py": ("wifit3-types", "crates/wifit3-types/src/dot11.rs", "Ported PMF posture classification; exposed on AccessPoint."),
+    "dot11/probe.py": ("wifit3-protocol", "crates/wifit3-protocol/src/probe.rs", "Ported probe request/response builders."),
+    "dot11/rsn.py": ("wifit3-protocol", "crates/wifit3-protocol/src/rsn.rs", "Ported RSN/WPA element parsers."),
+    "dot11/sae.py": ("wifit3-protocol", "crates/wifit3-protocol/src/sae.rs", "Ported SAE Commit/Confirm framing and status handling."),
+    "dot11/wep/__init__.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wep.rs", "Ported WEP module surface."),
+    "dot11/wep/crypto.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wep.rs", "Ported WEP ICV/ChopChop/ARP forge logic."),
+    "dot11/wpa.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wpa.rs", "Ported WPA handshake/key-info classification."),
+    "dot11/wsc/__init__.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wsc/mod.rs", "Ported WSC module surface and re-exports."),
+    "dot11/wsc/assoc_ie.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wsc/assoc_ie.rs", "Ported WPS association vendor IE builder."),
+    "dot11/wsc/crypto.py": ("wifit3-crypto", "crates/wifit3-crypto/src/wsc.rs", "Ported WSC KDF, PIN and authenticator primitives."),
+    "dot11/wsc/element.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wsc/element.rs", "Ported WPS vendor element parser."),
+    "dot11/wsc/identity.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wsc/identity.rs", "Ported WSC text/device-type/identity extraction."),
+    "dot11/wsc/messages.py": ("wifit3-protocol", "crates/wifit3-protocol/src/wsc/build.rs", "Ported message builders; TLV/EAP framing in wsc/{tlv,eap,attrs}.rs."),
+    "models/__init__.py": ("wifit3-types", "crates/wifit3-types/src/models/mod.rs", "Ported model module surface and re-exports."),
+    "models/access_point.py": ("wifit3-types", "crates/wifit3-types/src/models/access_point.rs", "Ported AccessPoint model and capture helpers."),
+    "models/client.py": ("wifit3-types", "crates/wifit3-types/src/models/client.rs", "Ported Client model."),
+    "models/device_id.py": ("wifit3-types", "crates/wifit3-types/src/models/device_id.rs", "Ported device identity/product models."),
+    "models/handshake.py": ("wifit3-types", "crates/wifit3-types/src/models/handshake.rs", "Ported handshake capture model and EAPOL packet view."),
+    "models/identity.py": ("wifit3-types", "crates/wifit3-types/src/models/identity.rs", "Ported AP/client identity evidence resolution."),
+    "models/jobs.py": ("wifit3-types", "crates/wifit3-types/src/models/jobs.rs", "Ported job/tool result models."),
+    "id/__init__.py": ("wifit3-fingerprint", "crates/wifit3-fingerprint/src/lib.rs", "Ported fingerprint module surface and re-exports."),
+    "id/client.py": ("wifit3-fingerprint", "crates/wifit3-fingerprint/src/client.rs", "Ported client category fingerprint rules."),
+    "id/common.py": ("wifit3-fingerprint", "crates/wifit3-fingerprint/src/lib.rs", "Ported OUI lookup and canonical vendor helpers."),
+    "id/product.py": ("wifit3-fingerprint", "crates/wifit3-fingerprint/src/product.rs", "Ported product/router fingerprint resolution."),
+    "id/ssid.py": ("wifit3-fingerprint", "crates/wifit3-fingerprint/src/ssid.rs", "Ported SSID suffix stripping."),
+    "id/vendors.py": ("wifit3-fingerprint", "crates/wifit3-fingerprint/src/generated_data.rs", "Generated embedded OUI dataset; lookup parity tests in wifit3-fingerprint."),
+}
+
+
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
     rel = path[len("src/wifit3/"):] if path.startswith("src/wifit3/") else path
@@ -629,8 +674,9 @@ def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
         return "wifit3-platform", "wifit3-platform", "crates/wifit3-platform/src/lib.rs", "skeleton-partial", "Termux detection mirrored in wifit3-platform."
     if rel == "errors.py":
         return "wifit3-types", "wifit3-types", "crates/wifit3-types/src/error.rs", "skeleton-partial", "Typed error skeleton exists; taxonomy port pending."
-    if rel == "text.py":
-        return "wifit3-types", "wifit3-types", "crates/wifit3-types/src/text.rs", "pending", "Shared text rules pending."
+    if rel in PHASE3_PORTED:
+        crate, rust_path, note = PHASE3_PORTED[rel]
+        return crate, crate, rust_path, "ported", note
 
     top = parts[0]
     rest = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
@@ -707,7 +753,17 @@ def load_driver_modules(baseline: pathlib.Path) -> dict[str, dict]:
                 cls = type(p).__name__
                 member = getattr(p, "name", "")
                 brand = _brand_of(p, cls, model)
-                products.append({"brand": brand, "model": str(model), "class": cls, "member": str(member)})
+                oui_re = getattr(type(p), "oui_vendor", None)
+                oui_vendor = oui_re.pattern if oui_re is not None else None
+                products.append(
+                    {
+                        "brand": brand,
+                        "model": str(model),
+                        "class": cls,
+                        "member": str(member),
+                        "oui_vendor": oui_vendor,
+                    }
+                )
             rows.append({"vid": vid, "pid": pid, "chipset": chipset, "products": products})
         out[d] = {"ids": rows, "zerocd": zerocd}
     if inserted:
@@ -718,16 +774,10 @@ def load_driver_modules(baseline: pathlib.Path) -> dict[str, dict]:
 
 
 def _brand_of(p: object, cls: str, model: str) -> str:
-    # Product enums are named after the vendor class (e.g. TPLink, Netgear, ALFA).
-    brand_map = {
-        "TPLink": "TP-Link",
-        "DLink": "D-Link",
-        "Mercusys": "Mercusys",
-        "Buffalo": "Buffalo",
-    }
-    if cls in brand_map:
-        return brand_map[cls]
-    # The class name is the closest stable vendor label available in the source enum.
+    # ProductName subclasses carry the display brand from `__init_subclass__`.
+    brand = getattr(p, "brand", None)
+    if brand:
+        return str(brand)
     return cls or "Unknown"
 
 

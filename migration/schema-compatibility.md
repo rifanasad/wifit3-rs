@@ -94,7 +94,8 @@ One JSON array of job objects, field-compatible with the baseline `JobState`
   orders. PCAPNG: SHB `0x0A0D0D0A`, IDB type 1, EPB type 6, byte-order magic `0x1A2B3C4D`.
 - Link types 105 (raw 802.11), 119 (Prism, 144-byte header), 127 (radiotap); AVS
   cookies `0x80211001` (64-byte header) and `0x80211002` (80-byte header). Constants
-  are frozen in `wifit3_protocol` with unit tests; parsers arrive in Phase 3.
+  are frozen in `wifit3_protocol` with unit tests; frame/element parsing is Phase 3,
+  while capture-file parsers and radiotap/Prism/AVS header wrappers remain Phase 7/9.
 - Radiotap FCS flags (`0x10` present, `0x40` bad FCS) and Prism msgcodes `0x41` /
   `0x44` are part of the same constant table.
 
@@ -107,6 +108,7 @@ One JSON array of job objects, field-compatible with the baseline `JobState`
 | Atomic temp+rename write | `crates/wifit3-storage` unit tests | implemented (Phase 1) |
 | Job/tool/status/capture-type enums and defaults | `crates/wifit3-vault` unit tests | implemented (Phase 1) |
 | Protocol constants | `crates/wifit3-protocol` unit tests | implemented (Phase 1) |
+| 802.11 frame/element golden fixtures | `crates/wifit3-protocol/tests/phase3_*.rs` | implemented (Phase 3) |
 | `.meta` / `jobs.json` read-old/write-same fixtures | `crates/wifit3-storage/tests`, `crates/wifit3-vault/tests` | planned Phase 7/8 |
-| PCAP/PCAPNG/HC22000 golden files (malformed included) | `crates/wifit3-protocol/tests` | planned Phase 3/7 |
+| PCAP/PCAPNG/HC22000 golden files (malformed included) | `crates/wifit3-protocol/tests` | planned Phase 7 |
 | Real credential fixtures | — | **never committed**; use synthetic values only |

@@ -1,0 +1,107 @@
+//! WSC attribute IDs, message types, opcodes and framing constants.
+
+pub const ATTR_AP_CHANNEL: u16 = 0x1001;
+pub const ATTR_ASSOC_STATE: u16 = 0x1002;
+pub const ATTR_AUTH_TYPE: u16 = 0x1003;
+pub const ATTR_AUTH_TYPE_FLAGS: u16 = 0x1004;
+pub const ATTR_AUTHENTICATOR: u16 = 0x1005;
+pub const ATTR_CONFIG_METHODS: u16 = 0x1008;
+pub const ATTR_CONFIG_ERROR: u16 = 0x1009;
+pub const ATTR_CONN_TYPE_FLAGS: u16 = 0x100d;
+pub const ATTR_ENCR_TYPE: u16 = 0x100f;
+pub const ATTR_ENCR_TYPE_FLAGS: u16 = 0x1010;
+pub const ATTR_DEV_NAME: u16 = 0x1011;
+pub const ATTR_DEV_PASSWORD_ID: u16 = 0x1012;
+pub const ATTR_E_HASH1: u16 = 0x1014;
+pub const ATTR_E_HASH2: u16 = 0x1015;
+pub const ATTR_E_SNONCE1: u16 = 0x1016;
+pub const ATTR_E_SNONCE2: u16 = 0x1017;
+pub const ATTR_ENCR_SETTINGS: u16 = 0x1018;
+pub const ATTR_ENROLLEE_NONCE: u16 = 0x101a;
+pub const ATTR_KEY_WRAP_AUTH: u16 = 0x101e;
+pub const ATTR_MAC_ADDR: u16 = 0x1020;
+pub const ATTR_MANUFACTURER: u16 = 0x1021;
+pub const ATTR_MSG_TYPE: u16 = 0x1022;
+pub const ATTR_MODEL_NAME: u16 = 0x1023;
+pub const ATTR_MODEL_NUMBER: u16 = 0x1024;
+pub const ATTR_NETWORK_INDEX: u16 = 0x1026;
+pub const ATTR_NETWORK_KEY: u16 = 0x1027;
+pub const ATTR_NETWORK_KEY_INDEX: u16 = 0x1028;
+pub const ATTR_PUBLIC_KEY: u16 = 0x1032;
+pub const ATTR_REGISTRAR_NONCE: u16 = 0x1039;
+pub const ATTR_RF_BANDS: u16 = 0x103c;
+pub const ATTR_R_HASH1: u16 = 0x103d;
+pub const ATTR_R_HASH2: u16 = 0x103e;
+pub const ATTR_R_SNONCE1: u16 = 0x103f;
+pub const ATTR_R_SNONCE2: u16 = 0x1040;
+pub const ATTR_SERIAL_NUMBER: u16 = 0x1042;
+pub const ATTR_SSID: u16 = 0x1045;
+pub const ATTR_UUID_R: u16 = 0x1048;
+pub const ATTR_VERSION: u16 = 0x104a;
+pub const ATTR_PRIMARY_DEV_TYPE: u16 = 0x1054;
+pub const ATTR_OS_VERSION: u16 = 0x102d;
+pub const ATTR_UUID_E: u16 = 0x1047;
+pub const ATTR_WPS_STATE: u16 = 0x1044;
+pub const ATTR_CRED: u16 = 0x100e;
+pub const ATTR_AP_SETUP_LOCKED: u16 = 0x1057;
+pub const ATTR_SELECTED_REGISTRAR: u16 = 0x1041;
+pub const ATTR_VENDOR_EXTENSION: u16 = 0x1049;
+
+pub const WPS_M1: u8 = 0x04;
+pub const WPS_M2: u8 = 0x05;
+pub const WPS_M2D: u8 = 0x06;
+pub const WPS_M3: u8 = 0x07;
+pub const WPS_M4: u8 = 0x08;
+pub const WPS_M5: u8 = 0x09;
+pub const WPS_M6: u8 = 0x0a;
+pub const WPS_M7: u8 = 0x0b;
+pub const WPS_M8: u8 = 0x0c;
+pub const WPS_WSC_ACK: u8 = 0x0d;
+pub const WPS_WSC_NACK: u8 = 0x0e;
+pub const WPS_WSC_DONE: u8 = 0x0f;
+
+pub const WSC_START: u8 = 0x01;
+pub const WSC_ACK: u8 = 0x02;
+pub const WSC_NACK: u8 = 0x03;
+pub const WSC_MSG: u8 = 0x04;
+pub const WSC_DONE: u8 = 0x05;
+pub const WSC_FRAG_ACK: u8 = 0x06;
+pub const WSC_FLAG_MORE_FRAGMENTS: u8 = 0x01;
+pub const WSC_FLAG_LENGTH_FIELD: u8 = 0x02;
+
+pub const DEV_PW_DEFAULT: u16 = 0x0000;
+pub const DEV_PW_PUSHBUTTON: u16 = 0x0004;
+pub const PBC_PASSWORD: &str = "00000000";
+
+pub const EAP_REQUEST: u8 = 1;
+pub const EAP_RESPONSE: u8 = 2;
+pub const EAP_SUCCESS: u8 = 3;
+pub const EAP_FAILURE: u8 = 4;
+pub const EAP_TYPE_IDENTITY: u8 = 0x01;
+pub const EAP_TYPE_EXPANDED: u8 = 0xfe;
+pub const DOT1X_VERSION: u8 = 0x01;
+pub const DOT1X_TYPE_EAP_PACKET: u8 = 0x00;
+pub const DOT1X_TYPE_EAPOL_START: u8 = 0x01;
+
+pub const WFA_VENDOR_ID: [u8; 3] = [0x00, 0x37, 0x2a];
+pub const WFA_VENDOR_TYPE_SIMPLECONFIG: [u8; 4] = [0x00, 0x00, 0x00, 0x01];
+
+pub const WPS_VERSION: u8 = 0x10;
+pub const WSC_VERSION2: u8 = 0x20;
+pub const RF_BAND_24GHZ: u8 = 0x01;
+pub const RF_BAND_5GHZ: u8 = 0x02;
+pub const WFA_SUBELEM_VERSION2: u8 = 0x00;
+pub const REGISTRAR_IDENTITY: &[u8] = b"WFA-SimpleConfig-Registrar-1-0";
+pub const ENROLLEE_IDENTITY: &[u8] = b"WFA-SimpleConfig-Enrollee-1-0";
+
+pub const MANUFACTURER: &[u8] = b"Microsoft";
+pub const MODEL_NAME: &[u8] = b"Windows";
+pub const MODEL_NUMBER: &[u8] = b"10.0";
+pub const SERIAL_NUMBER: &[u8] = b"12345678";
+pub const DEVICE_NAME: &[u8] = b"DESKTOP-7H2K9P3";
+pub const AUTH_TYPE_FLAGS: u16 = 0x003f;
+pub const ENCR_TYPE_FLAGS: u16 = 0x000f;
+pub const CONN_TYPE_ESS: u8 = 0x01;
+pub const CONFIG_METHODS: u16 = 0x008c;
+pub const PRIMARY_DEV_TYPE: [u8; 8] = [0x00, 0x01, 0x00, 0x50, 0xf2, 0x04, 0x00, 0x01];
+pub const OS_VERSION: u32 = 0x8000_0000;

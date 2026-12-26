@@ -6,6 +6,27 @@
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
+pub mod ap;
+pub mod auth_assoc;
+pub mod btm;
+pub mod chan;
+pub mod csa;
+pub mod deauth;
+pub mod eap;
+pub mod eapol;
+pub mod elements;
+pub mod error;
+pub mod ie;
+pub mod mac;
+pub mod packet;
+pub mod parser;
+pub mod probe;
+pub mod rsn;
+pub mod sae;
+pub mod wep;
+pub mod wpa;
+pub mod wsc;
+
 /// libpcap DLT/LINKTYPE values handled by the baseline capture reader.
 pub const LINKTYPE_IEEE802_11: u32 = 105;
 pub const LINKTYPE_PRISM_HEADER: u32 = 119;
