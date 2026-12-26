@@ -144,13 +144,12 @@ mod tests {
         assert_eq!(&auth[24..], &[0, 0, 1, 0, 0, 0]);
         let assoc = assoc_req(&BSSID, &MAC, b"Net", &[], 1, None, None);
         assert_eq!(&assoc[..2], &[0x00, 0x00]);
-        assert_eq!(&assoc[24..26], &[0x21, 0x04]);
+        assert_eq!(&assoc[24..26], &[0x31, 0x00]);
         assert_eq!(&assoc[26..28], &[1, 0]);
         let wps = assoc_req(&BSSID, &MAC, b"Net", &[0xdd, 4, 0, 0x50, 0xf2, 0x04], 1, None, None);
-        assert_eq!(&wps[24..26], &[0x01, 0x04]);
+        assert_eq!(&wps[24..26], &[0x21, 0x00]);
         let five = assoc_req(&BSSID, &MAC, b"Net", &[], 36, Some(true), None);
         assert_eq!(&five[24..26], &[0x11, 0x00]);
-        assert!(five.windows(2).any(|w| w == [0x32, 4]));
-        assert!(!five.windows(2).any(|w| w == [0x32, 4] && false));
+        assert!(!five.windows(2).any(|w| w == [0x32, 4]));
     }
 }

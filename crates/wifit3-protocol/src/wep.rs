@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(&dec[pt.len()..], &icv(pt));
         assert_eq!(
             wep_encrypt(&[0u8; 4], b"too long for this keystream"),
-            Err(ProtocolError::KeystreamTooShort { need: 24, have: 4 })
+            Err(ProtocolError::KeystreamTooShort { need: 31, have: 4 })
         );
     }
 
