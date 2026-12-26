@@ -513,8 +513,8 @@ mod tests {
         let anonce = [anonce_seed; 32];
         let mut hs =
             EapolHandshake::new(ap.bssid, MacAddress::parse("11:22:33:44:55:66").expect("mac"));
-        hs.messages.push(handshake_message(1, 5, &anonce, &vec![0u8; 16], 0));
-        hs.messages.push(handshake_message(2, 5, &vec![0xB0u8; 32], &vec![0xAAu8; 16], 22));
+        hs.messages.push(handshake_message(1, 5, &anonce, &[0u8; 16], 0));
+        hs.messages.push(handshake_message(2, 5, &[0xB0u8; 32], &[0xAAu8; 16], 22));
         ap.handshakes.insert(MacAddress::parse("11:22:33:44:55:66").expect("mac"), hs);
         let _ = dir;
         ap

@@ -770,6 +770,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn save_then_load_round_trips_and_formats_exactly() {
         let mut cfg = Config::default();
         cfg.theme = "nord".to_string();
@@ -791,6 +792,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn save_preserves_windows_paths_and_apostrophes() {
         let mut cfg = Config::default();
         cfg.theme = r"C:\Users\Someone\theme".to_string();
@@ -820,6 +822,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn silenced_bssids_and_bool_conversions_match_baseline() {
         let cfg = cfg_with("silenced_bssids = ['AA:BB:CC:DD:EE:FF']\n");
         assert_eq!(cfg.silenced_bssids, vec!["aa:bb:cc:dd:ee:ff"]);
@@ -845,6 +848,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn tool_settings_type_check_and_round_trip() {
         let text = "[hashtopolis]\nurl = 5\nwordlist_id = 'three'\naccess_group_id = true\n[hashcat]\nwordlists = 'rockyou.txt'\npath = ''\n";
         let cfg = cfg_with(text);

@@ -438,8 +438,9 @@ mod tests {
         let store = MetaStore::new(&dir);
         let a = hashline_id(LINE_A);
         let b = hashline_id(LINE_B);
-        record_exhausted(&dir, Some("Old"), BSSID, "9:100", "a.txt", &[a.clone()]).expect("old");
-        record_exhausted(&dir, Some("New"), BSSID, "9:100", "a-copy.txt", &[b.clone()])
+        record_exhausted(&dir, Some("Old"), BSSID, "9:100", "a.txt", std::slice::from_ref(&a))
+            .expect("old");
+        record_exhausted(&dir, Some("New"), BSSID, "9:100", "a-copy.txt", std::slice::from_ref(&b))
             .expect("new");
         let found = read_exhaustion(
             &Config::default(),
@@ -475,7 +476,7 @@ mod tests {
             BSSID,
             STATE_SEARCH_IDENTITY,
             STATE_SEARCH_NAME,
-            &[a.clone()],
+            std::slice::from_ref(&a),
         )
         .expect("ss");
         let found = read_exhausted_wordlists(
