@@ -257,6 +257,18 @@ fn wpa2_psk_ccmp_label() {
 }
 
 #[test]
+fn psk_sha256_akm_named_like_baseline() {
+    let rsn = build_rsn(4, &[4], &[6], 0, None);
+    let parsed = parse(&beacon("TestNet", &rsn, &[], false));
+    let el = elements(&parsed);
+    assert_eq!(el.encryption, "WPA2-PSK-CCMP");
+    assert_eq!(el.akm_suites(), [6]);
+    assert_eq!(el.akms(), ["PSK-SHA256"]);
+    assert!(!el.wpa3);
+    assert_eq!(el.pairwise_cipher(), Some("CCMP"));
+}
+
+#[test]
 fn wpa3_sae_label_and_flags() {
     let rsn = build_rsn(4, &[4], &[8], 0x0080 | 0x0040, None);
     let parsed = parse(&beacon("TestNet", &rsn, &[], false));
@@ -928,6 +940,13 @@ fn probe_req_is_typed() {
     let packet = parse(&frame);
     assert!(matches!(&packet.body, PacketBody::ProbeRequest));
     assert_eq!(ssid(&packet), Some("Foo"));
+}
+
+#[test]
+fn control_frame_is_ignored() {
+    let mut frame = unhex("b4000000");
+    frame.extend_from_slice(&[0u8; 20]);
+    assert!(WlanFrameParser::parse_80211_frame(&frame, -50).is_none());
 }
 
 #[test]

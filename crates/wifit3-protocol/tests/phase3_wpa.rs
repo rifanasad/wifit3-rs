@@ -5,7 +5,9 @@ use wifit3_crypto::{hmac_md5, hmac_sha1};
 use wifit3_protocol::eapol::{AES_128_CMAC, HMAC_MD5_RC4, HMAC_SHA1_AES, MIC_OFFSET};
 use wifit3_protocol::error::ProtocolError;
 use wifit3_protocol::packet::PacketBody;
-use wifit3_protocol::wpa::{build_eapol_m2, derive_pmk, derive_ptk, is_valid_psk};
+use wifit3_protocol::wpa::{
+    build_eapol_m2, derive_pmk, derive_ptk, derive_ptk_sha256, is_valid_psk,
+};
 
 const PMK_HEX: &str = "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e";
 const PTK_HEX: &str = concat!(
@@ -13,6 +15,11 @@ const PTK_HEX: &str = concat!(
     "63422767630e4d4e665466ecc9555a37",
     "192f98850fec30817364ef9ccc8303db",
     "bcfc9c1c9517f72f7413937d56db1113"
+);
+const PTK_SHA256_HEX: &str = concat!(
+    "8e4e8f037020730420941d034244bca6",
+    "cdf799c79a6051636acd23dde3ff7096",
+    "112d8bc528621d18573279e6970034e2"
 );
 
 #[test]
@@ -28,6 +35,20 @@ fn derive_ptk_length() {
     assert_eq!(to_hex(&ptk), PTK_HEX);
     let (kck, kek, tk) = (&ptk[..16], &ptk[16..32], &ptk[32..48]);
     assert_eq!((kck.len(), kek.len(), tk.len()), (16, 16, 16));
+}
+
+#[test]
+fn derive_ptk_sha256_matches_baseline() {
+    let pmk = derive_pmk("password", b"IEEE");
+    let ap_mac = unhex("000b86289b00");
+    let sta_mac = unhex("001302d1e550");
+    let anonce: Vec<u8> = (0u8..32).collect();
+    let snonce: Vec<u8> = (32u8..64).collect();
+    let ptk = derive_ptk_sha256(&pmk, &ap_mac, &sta_mac, &anonce, &snonce, 48);
+    assert_eq!(ptk.len(), 48);
+    assert_eq!(to_hex(&ptk), PTK_SHA256_HEX);
+    let reversed = derive_ptk_sha256(&pmk, &sta_mac, &ap_mac, &snonce, &anonce, 48);
+    assert_eq!(reversed, ptk);
 }
 
 #[test]
