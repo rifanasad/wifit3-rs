@@ -1,6 +1,3 @@
-mod common;
-
-use common::*;
 use wifit3_protocol::chan::{channel_operating_class, is_dfs_channel, same_band};
 use wifit3_protocol::error::ProtocolError;
 
