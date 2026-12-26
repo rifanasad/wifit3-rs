@@ -1,14 +1,26 @@
 //! Shared identifiers, typed errors and embedded-asset metadata for the wifit3 workspace.
 
+pub mod dot11;
 pub mod embedded;
 pub mod error;
+mod gbk_table;
 pub mod ids;
+pub mod models;
+pub mod newtypes;
 pub mod text;
+mod unicode_table;
 
+pub use dot11::*;
 pub use embedded::EmbeddedAsset;
 pub use error::{Result, Wifit3Error};
 pub use ids::{MacAddr, Ssid, UsbId};
-pub use text::{bssid_to_colon, bssid_to_dashed, safe_ssid};
+pub use models::*;
+pub use newtypes::{
+    Bssid, CaptureId, Channel, FrequencyMhz, MacAddress, SsidBytes, Timestamp, UsbPid, UsbVid,
+};
+pub use text::{
+    bssid_to_colon, bssid_to_dashed, displayable_ssid, safe_ssid, ssid_text,
+};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
