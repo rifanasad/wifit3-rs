@@ -711,7 +711,7 @@ fn unprotected_data_is_not_wep() {
 
 #[test]
 fn tods_broadcast_arp_is_parsed_not_dropped() {
-    let frame = unhex("08410000112233445566aabbccddeeffffffffffffff0000");
+    let mut frame = unhex("08410000112233445566aabbccddeeffffffffffffff0000");
     frame.extend_from_slice(&unhex("03ff0000"));
     frame.extend_from_slice(&[0u8; 16]);
     let parsed = parse(&frame);
