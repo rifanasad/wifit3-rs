@@ -159,12 +159,15 @@ Intentional or known differences, all audited against the pinned baseline:
 ### Gate G2 status
 
 Phase 2 code, mock/fault-injection tests and CI builds are green, and the
-same-binary callback self-test runs on Termux. Gate G2's hardware exit criterion
-(discover and hold an authorized USB device on real Termux and recover from
-disconnect/replug) is **still open**: no USB adapter is attached to the operator's
-Termux device, so the Android permission dialog, real `termux-usb -r` FD grant,
-`UsbfsContext` ioctls against a real device and replug have not been exercised.
-No hardware USB support is claimed until that evidence exists (R-001, R-008).
+same-binary callback self-test runs on Termux (artifact evidence: run `51916667607`,
+artifact `wifit3-android-arm64` SHA-256
+`dad8c2879df2ae93a0bbfbbb974a7d8da65752292c060efd36f0d84c7449b585`, recorded in
+`RUST_PORTING_PLAN.md` §41.3). Gate G2's hardware exit criterion (discover and hold
+an authorized USB device on real Termux and recover from disconnect/replug) is
+**still open**: no USB adapter is attached to the operator's Termux device, so the
+Android permission dialog, real `termux-usb -r` FD grant, `UsbfsContext` ioctls
+against a real device and replug have not been exercised. No hardware USB support is
+claimed until that evidence exists (R-001, R-008).
 
 ## 3. Prerequisites for Android/Termux users
 
@@ -182,7 +185,8 @@ hardware tests exist yet.
 
 | Date | Device / Android / ROM / kernel | Termux & Termux:API | Artifact sha256 | Adapter | Commands / result |
 |---|---|---|---|---|---|
-| pending G2 | operator Termux device | to record | recorded in progress log | none | `--version`, `--help`, `--smoke` (incl. bridge self-test), `--list-usb`, callback missing-env check |
+| 2026-12-26 | POCO `fleur` (`2201117PG`), Android 13 (`TP1A.220624.014`, build `V816.0.8.0.TKEIDXM`), kernel `4.19.191-g6e5440f6a542` | Termux `0.118.0+dedc2b2`, `termux-api 0.60.1`; `termux-usb -l` → `[]` | `dad8c2879df2ae93a0bbfbbb974a7d8da65752292c060efd36f0d84c7449b585` | none attached | `--version` → `wifit3 0.9.0+termux.1` exit 0; `--help` exit 0; `--smoke` all 11 `[ok]` sections + `smoke: PASS` exit 0, incl. `[ok] termux usb bridge: same-binary callback descriptor handoff verified` and `usb backend probe: name=usbfs available=true`; `--list-usb` exit 1 (no paths); no-arg exit 2; callback with unset `TERMUX_USB_FD` prints exact diagnostic exit 0; no socket left in `$PREFIX/tmp` |
+| pending G2 | operator Termux device | to record | to record | real adapter required | authorized-device discovery, permission dialog, ioctl transfers, unplug/replug |
 
 Baseline Python evidence (not Rust): only RTL8821AU `2357:0120` on a Samsung device
 and a Pixel 8 Pro. That evidence must not be used to advertise 27-chip Android support.

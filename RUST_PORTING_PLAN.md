@@ -1776,7 +1776,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2026-12-26 (commit `7c438bc`, CI run [51879348125](https://github.com/rifanasad/wifit3-rs/actions/runs/51879348125))._
+_Last updated: 2026-12-26 (commit `d429d83`, CI run [51916667607](https://github.com/rifanasad/wifit3-rs/actions/runs/51916667607))._
 
 ### 41.1 Phase status
 
@@ -1784,7 +1784,8 @@ _Last updated: 2026-12-26 (commit `7c438bc`, CI run [51879348125](https://github
 |---|---|---|
 | Phase 0 — Freeze and machine-readable inventory | **Complete (G0)** | Pinned baseline `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`; all 1,910 tree entries dispositioned in `audit/repository-inventory.csv`; 11 audit registers (`source-to-rust.csv` 744 rows, `test-inventory.csv` 518, `maintainer-tools.csv` 205, `driver-matrix.csv` 27, `risk-register.csv` 46, `feature-parity.csv` 149, `firmware-manifest.csv` 31 blobs, `config-schema.csv` 42, `storage-schema.csv` 43), `migration/BASELINE.md`, 5 ADRs in `audit/decisions/`, 27 driver ledgers under `work/driver-*/progress.md`. CI job `Audit registers and policy gates` re-runs all three generators with `--check` against the pinned baseline and passes the packaging policy greps. |
 | Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
-| Phases 2–14 | Not started | G2 (Android USB permission FD handoff on real Termux) is the next gate. No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. |
+| Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51916667607 green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
+| Phases 3–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Phase 3 domain-model/protocol work can proceed independently; driver bring-up waits for G2 hardware sign-off (plan §40). |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
 
@@ -1803,21 +1804,63 @@ Termux (Android ARM64) verification of the downloaded `wifit3-android-arm64`:
 - no arguments → `wifit3: TUI not implemented in Phase 1 skeleton` (exit 2)
 - sha256sum matches the uploaded `.sha256` sidecar; the CI Linux x64 artifact was also smoke-tested natively by CI (version, help, smoke, `--list-usb` non-Termux rejection, no-arg exit) and the Linux arm64 artifact under QEMU user-mode.
 
-### 41.3 Decisions recorded in Phase 0/1
+### 41.3 Phase 2 artifact evidence (run 51916667607, commit `d429d83`)
+
+Phase 2 includes the pure-Rust usbfs context, same-binary `termux-usb` permission FD
+bridge, watcher/backoff/reconcile manager, fault-injection tests, ADR updates and the
+R-014 soak decision. In CI run `51916667607` (commit `d429d83`), the `Clippy and unit
+tests` job passes (clippy `-D warnings` plus 94 workspace unit/fault-injection tests),
+formatting is clean, audit generators match the pinned baseline, cargo-deny passes,
+and all three target builds/smoke lanes pass.
+
+| Target | Artifact | `file` result | SHA-256 |
+|---|---|---|---|
+| `aarch64-linux-android` (API 24) | `wifit3-android-arm64` | ELF 64-bit LSB pie, ARM aarch64, dynamically linked `/system/bin/linker64`, NDK r30, stripped (10,904,664 B) | `dad8c2879df2ae93a0bbfbbb974a7d8da65752292c060efd36f0d84c7449b585` |
+
+Termux verification of the downloaded `wifit3-android-arm64` (device POCO `fleur`
+`2201117PG`, Android 13 `TP1A.220624.014` build `V816.0.8.0.TKEIDXM`, kernel
+`4.19.191-g6e5440f6a542`, Termux `0.118.0+dedc2b2`, `termux-api 0.60.1`; no USB
+adapter attached):
+
+- `--version` → `wifit3 0.9.0+termux.1` (exit 0)
+- `--help` → full CLI contract including Phase 2 note (exit 0)
+- `--smoke` → all 11 `[ok]` sections and `smoke: PASS` (exit 0); includes
+  `platform: host detection active (termux)`,
+  `usb backend probe: name=usbfs available=true (pure-Rust usbfs transport (ADR-0001 Option A); hardware validation pending)`
+  and `[ok] termux usb bridge: same-binary callback descriptor handoff verified`;
+  no `wifit3-*.sock` left in `$PREFIX/tmp`
+- `--list-usb` → invokes real `termux-usb -l` (`[]` on this device) → exit 1 with
+  no-device hint
+- no arguments → `wifit3: TUI not implemented in Phase 1 skeleton` (exit 2)
+- `env -u TERMUX_USB_FD wifit3-android-arm64 --termux-usb-callback <nonexistent>` →
+  stderr `TERMUX_USB_FD is not set; cannot forward the descriptor` (exit 0)
+- sha256sum matches the uploaded `.sha256` sidecar; Linux x64 and Linux arm64
+  artifacts were built and smoke-run by CI.
+
+Not yet covered (G2 hardware gate open): no USB adapter is attached, so Android's
+USB permission dialog, a real `termux-usb -r` granted FD, `UsbfsContext` ioctls
+against a real device, unplug/replug and multi-device hardware behavior were not
+exercised. Mock/fault-injection tests and the same-binary pipe handoff are not
+hardware evidence; R-001 and R-008 remain open.
+
+### 41.4 Decisions recorded in Phase 0–2
 
 - ADR-0004 (crypto): Accepted — pure-Rust `sha2`; no OpenSSL/C crypto library.
-- ADR-0005 (static linking and packaging): Accepted for Phase 1 targets — static musl Linux binaries, NDK-linked Android binary, no external runtime; CI packaging gates reject shelling out to interpreters/shells and `dlopen`/`libloading`.
-- ADR-0001 (Android USB backend): Proposed — gate at the start of Phase 2; `wifit3-usb` links no native library and ships `StubBackend`.
-- ADR-0002 (async runtime) and ADR-0003 (TUI framework): Proposed — core crates stay runtime-agnostic and the TUI is a headless registry until Phase 2/Phase 11.
+- ADR-0005 (static linking and packaging): Accepted for Phase 1–2 targets — static musl Linux binaries, NDK-linked Android binary, no external runtime; CI packaging gates reject shelling out to interpreters/shells and `dlopen`/`libloading`.
+- ADR-0001 (Android USB backend): **Accepted (Phase 2)** — Option A pure-Rust usbfs with no `libusb`/`nusb`/JNI linked; same-binary hidden callback flag is `--termux-usb-callback <socket>` (plan §4.2's example name was illustrative). Hardware validation pending; reopen if real-device testing finds an ioctl/ROM incompatibility.
+- ADR-0002 (async runtime): **Deferred** — Phase 2 uses `std` threads and blocking I/O only; no async runtime in `Cargo.lock`; Tokio remains a candidate for Phase 4/6 if measured concurrency needs justify it.
+- ADR-0003 (TUI framework): Proposed — the TUI is a headless screen registry until Phase 11.
+- R-014 (soak contradiction, §31.4): **Resolved (`resolved-phase-2`)** — `docs/GRADING.md` names the 20-minute soak as the quick grading gate and the 30-minute soak as full stability certification; `audit/risk-register.csv` updated via generator.
+- Parity/robustness choices from baseline `termux_usb.py` are documented in `docs/USB-ANDROID.md` §2 (sorted context order, explicit watcher start, infallible context accessors, strict handshake validation, 0600 socket permissions, reap-before-unlink order).
 - CI bootstrap details: `Cargo.lock` is committed and builds run with `--locked`; Linux musl artifacts are accepted as `statically linked` or `static-pie linked`; `aarch64-unknown-linux-musl` smoke uses Ubuntu's `qemu-user` (`qemu-aarch64`).
 
-### 41.4 Open items and known limits
+### 41.5 Open items and known limits
 
-- `R-014` (20-minute vs 30-minute soak contradiction, §31.4) remains open.
-- Windows and macOS release targets are not in the Phase 1 build matrix (Windows helper embedding is compiled only under `cfg(target_os = "windows")`).
-- Android hardware evidence is limited to CLI/TUI-registry smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
-- Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until the Phase 2+ wiring and a lockfile refresh.
-- Termux evidence was captured in a temporary directory outside git and removed after recording here.
+- **G2 hardware sign-off open**: real Termux with an authorized USB adapter (permission dialog, `UsbfsContext` ioctls on hardware, unplug/replug, multi-device) is required before declaring G2 green and starting driver family bring-up.
+- Windows and macOS release targets are not in the build matrix (Windows helper embedding is compiled only under `cfg(target_os = "windows")`).
+- Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
+- Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until later-phase wiring and a lockfile refresh.
+- Termux evidence was captured in a temporary directory outside git (artifact `.sha256` sidecar matched) and removed after recording here.
 
 
 ---
