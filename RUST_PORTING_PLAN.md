@@ -1776,7 +1776,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2026-12-26 (commit `b7e173c`, CI run [51968455232](https://github.com/rifanasad/wifit3-rs/actions/runs/51968455232))._
+_Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [51968940036](https://github.com/rifanasad/wifit3-rs/actions/runs/51968940036) green 7/7; Phase 7 started on branch `phase7-persistence`)._
 
 ### 41.1 Phase status
 
@@ -1785,7 +1785,8 @@ _Last updated: 2026-12-26 (commit `b7e173c`, CI run [51968455232](https://github
 | Phase 0 — Freeze and machine-readable inventory | **Complete (G0)** | Pinned baseline `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`; all 1,910 tree entries dispositioned in `audit/repository-inventory.csv`; 11 audit registers (`source-to-rust.csv` 744 rows, `test-inventory.csv` 518, `maintainer-tools.csv` 205, `driver-matrix.csv` 27, `risk-register.csv` 46, `feature-parity.csv` 149, `firmware-manifest.csv` 31 blobs, `config-schema.csv` 42, `storage-schema.csv` 43), `migration/BASELINE.md`, 5 ADRs in `audit/decisions/`, 27 driver ledgers under `work/driver-*/progress.md`. CI job `Audit registers and policy gates` re-runs all three generators with `--check` against the pinned baseline and passes the packaging policy greps. |
 | Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
 | Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51918188370 (commit `875f5be`, code identical to `d429d83`) is green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
-| Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). CI run 51968455232 (commit `b7e173c`; code identical to `a1f6e0b`, run 51968029713) is green on all 7 jobs with 415 tests passed / 0 failed. |
+| Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). Merged to `main` via PR #1 as merge commit `aa0f2dd`; CI run 51968940036 on `main` is green on all 7 jobs. |
+| Phase 7 — Persistence, fingerprint and compatibility | **In progress** | Branch `phase7-persistence` from `aa0f2dd`. Baseline `comments`/`config`/`meta`/`hc22000` inspected; `wifit3-storage` currently only has path/filename/atomic-write skeleton from Phase 1. Porting order: common/meta/config → hc22000/exhaustion/probed_ssids/sae_capture → pcap/capture_history/save → capture_import/ap_state/vault, with Python-oracle golden vectors and malformed-input tests. |
 | Phases 4–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); G2-independent persistence/analysis/audit work (Phases 7–9) is next. |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
@@ -1874,6 +1875,47 @@ hardware evidence; R-001 and R-008 remain open.
 - Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
 - Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until later-phase wiring and a lockfile refresh.
 - Termux evidence was captured in a temporary directory outside git (artifact `.sha256` sidecar matched) and removed after recording here.
+
+### 41.7 Phase 7 first-batch progress (branch `phase7-persistence`, unverified until CI)
+
+Ported the pure/persistence half of `persist/` plus the two `crack/` format helpers the
+storage layer depends on, each with unit tests mirroring the pinned-baseline Python tests:
+
+- `wifit3-crypto::hc22000_format` (from `crack/hc22000_format.py`): `Hc22000Line`,
+  `parse_hc22000`, `read_hc22000`, `hashline_id`, `pmkid_hashline`, `eapol_hashlines`.
+  Field-count/kind agreement, hex-length and FT-identifier validation match the baseline;
+  PMKID/EAPOL line building routes through `wifit3-types::models::handshake_crack` so a
+  writable hashline and a crackable verdict can never disagree.
+- `wifit3-crypto::passwords` (subset of `crack/passwords.py`): `expand_wordlists` and
+  `SSID_VARIANTS_VERSION`. SSID-variant generation and the default-passphrase list stay in
+  `wifit3-crypto::default_passwords` (embedded asset) until the Phase 8 cracker lands.
+- `wifit3-storage::save` (from `persist/save.py`): `SaveResult`, `fresh_path`,
+  `existing_captures`, `HcFiles` (anonce/PMKID dedupe, append, consolidate),
+  `save_handshake`, `save_pmkid`, `consolidate_hc_files`, `write_wep_key`, `write_wps_pin`,
+  `write_wps_pbc`, `write_wpa_psk`. The baseline's global `Config.captures_dir` becomes an
+  explicit `captures_dir: &Path` parameter.
+- `wifit3-storage::sae_capture` (from `persist/sae_capture.py`): `SaeCapture` with
+  big-endian byte vectors for the 256-bit scalar/element/PWE fields, `sae_capture_id`,
+  `hc49800_line`, `hc51200_line`, `hc49800_path`, `write_hc49800`, `write_sae_capture`,
+  `read_sae_capture`, `save_sae_capture` (scalar dedupe). JSON key set matches
+  `audit/storage-schema.csv` row `*_sae.json`; `status` stores the `SaeCommitStatus` int.
+- `wifit3-storage::probed_ssids` (from `persist/probed_ssids.py`): `ProbedSsidFile::sync`
+  with sorted catch-up, line-break skipping, pref/dir reload and report-once-until-path-change.
+- `wifit3-storage::exhaustion` (from `persist/exhaustion.py`): `wordlist_identity`,
+  `capture_hashline_ids`, `record_exhausted`, `read_exhaustion`, `read_exhausted_wordlists`,
+  `state_search_failed`, `configured_wordlist_names`; `.meta` `exhausted`/`wordlists` keys and
+  merge/latest semantics preserved.
+
+Deliberate typed differences (recorded, behavior-compatible): big integers are
+`Vec<u8>` big-endian rather than Python `int`; `read_exhaustion`/`read_exhausted_wordlists`
+take an explicit `&Config` instead of reading the baseline global; the default-passwords
+asset has no on-disk path in the Rust build, so its identity is only resolvable when a
+configured wordlist file exists (matches baseline "file missing → skip").
+
+Still pending in Phase 7: `pcap`, `capture_history`, `capture_import` (ZIP safety),
+`ap_state`, `vault`, and the audit/feature-parity register updates once CI is green.
+`Cargo.lock` is removed on this branch so CI bootstraps it with `serde_json`/`toml` and
+uploads the `cargo-lock` artifact; the lockfile is restored and committed on the next push.
 
 
 ---

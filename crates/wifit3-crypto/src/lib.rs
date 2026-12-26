@@ -9,6 +9,8 @@ pub mod crc;
 pub mod dh;
 mod generated_data;
 pub mod hash;
+pub mod hc22000_format;
+pub mod passwords;
 pub mod wsc;
 
 pub use aes::{AesError, aes_cmac, aes128_cbc_decrypt, aes128_cbc_encrypt, pkcs5_pad, pkcs5_unpad};
