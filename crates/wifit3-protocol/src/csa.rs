@@ -2,9 +2,7 @@
 
 use crate::chan::{channel_operating_class, same_band};
 use crate::error::{ProtocolError, Result};
-use crate::ie::{
-    csa_ie, ecsa_ie, iter_information_elements, secondary_channel_offset_ie,
-};
+use crate::ie::{csa_ie, ecsa_ie, iter_information_elements, secondary_channel_offset_ie};
 
 const ELEMID_CSA: u8 = 0x25;
 const ELEMID_ECSA: u8 = 0x3c;
@@ -53,7 +51,9 @@ mod tests {
         assert_eq!(&out[..22], &body[..22]);
         assert_eq!(&out[22..24], &[0, 0]);
         assert_eq!(&out[24..36], &body[24..36]);
-        assert!(out.ends_with(&[0x25, 0x03, 0x01, 11, 0, 0x3c, 0x04, 0x01, 81, 11, 0, 0x3e, 0x01, 0]));
+        assert!(
+            out.ends_with(&[0x25, 0x03, 0x01, 11, 0, 0x3c, 0x04, 0x01, 81, 11, 0, 0x3e, 0x01, 0])
+        );
         let band = build_csa_beacon(&beacon, 36, 6, 0).expect("ecsa");
         assert!(band.ends_with(&[0x3c, 0x04, 0x01, 115, 36, 0, 0x3e, 0x01, 0]));
         assert!(!band.windows(2).any(|w| w == [0x25, 0x03]));

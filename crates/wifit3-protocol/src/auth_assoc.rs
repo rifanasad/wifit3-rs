@@ -1,6 +1,6 @@
 //! Open-System Authentication and Association Request builders (`dot11.auth_assoc`).
 
-use crate::ie::{ext_rates_ie, rates_ie, ssid_ie, STATION_HT_CAP_IE};
+use crate::ie::{STATION_HT_CAP_IE, ext_rates_ie, rates_ie, ssid_ie};
 use crate::mac::mac_header;
 
 pub const CAP_ESS: u16 = 0x0001;
@@ -81,16 +81,16 @@ pub fn assoc_req(
     privacy: Option<bool>,
     beacon_frame: Option<&[u8]>,
 ) -> Vec<u8> {
-    let beacon_capability = beacon_frame
-        .filter(|frame| frame.len() >= BEACON_CAPABILITY_OFFSET + 2)
-        .map(|frame| {
+    let beacon_capability =
+        beacon_frame.filter(|frame| frame.len() >= BEACON_CAPABILITY_OFFSET + 2).map(|frame| {
             u16::from_le_bytes([
                 frame[BEACON_CAPABILITY_OFFSET],
                 frame[BEACON_CAPABILITY_OFFSET + 1],
             ])
         });
     let privacy = privacy.unwrap_or_else(|| {
-        let has_rsn = contains(trailer_ies, &[0x30]) || contains(trailer_ies, &[0x00, 0x50, 0xf2, 0x01]);
+        let has_rsn =
+            contains(trailer_ies, &[0x30]) || contains(trailer_ies, &[0x00, 0x50, 0xf2, 0x01]);
         let has_wps = contains(trailer_ies, &[0x00, 0x50, 0xf2, 0x04]);
         if has_wps && !has_rsn {
             false

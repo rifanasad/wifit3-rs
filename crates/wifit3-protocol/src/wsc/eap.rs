@@ -114,12 +114,7 @@ pub fn parse_rx_frame(frame: &[u8]) -> Option<ParsedEap> {
         });
     }
     if eap_type != EAP_TYPE_EXPANDED {
-        return Some(ParsedEap {
-            eap_code: code,
-            eap_id,
-            eap_type,
-            ..ParsedEap::default()
-        });
+        return Some(ParsedEap { eap_code: code, eap_id, eap_type, ..ParsedEap::default() });
     }
     let exp = e + 5;
     if exp + 9 > frame.len() {

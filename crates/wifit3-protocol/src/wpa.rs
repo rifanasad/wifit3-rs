@@ -4,8 +4,8 @@ use wifit3_crypto::dh::os_random;
 use wifit3_crypto::{aes_cmac, hmac_md5, hmac_sha1, hmac_sha256, pbkdf2_hmac_sha1, sha256};
 
 use crate::eapol::{
-    data_header, eapol_key, set_mic, KeyDescriptorVersion, HMAC_MD5_RC4, HMAC_SHA1_AES,
-    LLC_SNAP_EAPOL, NONCE_LEN,
+    HMAC_MD5_RC4, HMAC_SHA1_AES, KeyDescriptorVersion, LLC_SNAP_EAPOL, NONCE_LEN, data_header,
+    eapol_key, set_mic,
 };
 use crate::error::{ProtocolError, Result};
 

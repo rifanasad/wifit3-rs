@@ -38,11 +38,7 @@ pub struct PacketBase {
 impl PacketBase {
     /// Addr2 (TA): the station that transmitted this frame.
     pub fn transmitter(&self) -> String {
-        if self.raw.len() >= 16 {
-            mac_to_str(&self.raw[10..16])
-        } else {
-            self.bssid.clone()
-        }
+        if self.raw.len() >= 16 { mac_to_str(&self.raw[10..16]) } else { self.bssid.clone() }
     }
 
     /// The client (non-AP) STA MAC, decided by the DS bits, or `None`.
@@ -88,35 +84,16 @@ pub struct EapolPacketData {
 /// Variant-specific payload of a parsed frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PacketBody {
-    Beacon {
-        elements: Elements,
-    },
-    ProbeResponse {
-        elements: Elements,
-    },
+    Beacon { elements: Elements },
+    ProbeResponse { elements: Elements },
     ProbeRequest,
-    AssocRequest {
-        assoc_akm: Option<u8>,
-    },
-    AssocResponse {
-        status: Option<u16>,
-    },
-    Auth {
-        algorithm: Option<u16>,
-        transaction_sequence: Option<u16>,
-        status: Option<u16>,
-    },
-    Deauth {
-        reason: Option<u16>,
-    },
+    AssocRequest { assoc_akm: Option<u8> },
+    AssocResponse { status: Option<u16> },
+    Auth { algorithm: Option<u16>, transaction_sequence: Option<u16>, status: Option<u16> },
+    Deauth { reason: Option<u16> },
     Eapol(EapolPacketData),
-    Eap {
-        eap_type: Option<u8>,
-    },
-    WepData {
-        iv: Option<Vec<u8>>,
-        cipher: Option<Vec<u8>>,
-    },
+    Eap { eap_type: Option<u8> },
+    WepData { iv: Option<Vec<u8>>, cipher: Option<Vec<u8>> },
     Data,
     Management,
 }
@@ -234,21 +211,26 @@ mod tests {
 
     #[test]
     fn client_mac_follows_ds_bits_and_rejects_groups() {
-        let to_ap = base("02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", "00:11:22:33:44:55", true, false);
+        let to_ap =
+            base("02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", "00:11:22:33:44:55", true, false);
         assert_eq!(to_ap.client_mac().as_deref(), Some("02:aa:bb:cc:dd:ee"));
-        let from_ap = base("00:11:22:33:44:55", "02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", false, true);
+        let from_ap =
+            base("00:11:22:33:44:55", "02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", false, true);
         assert_eq!(from_ap.client_mac().as_deref(), Some("02:aa:bb:cc:dd:ee"));
         let wds = base("02:aa:bb:cc:dd:ee", "02:11:22:33:44:55", "00:11:22:33:44:55", true, true);
         assert_eq!(wds.client_mac(), None);
-        let mgmt = base("00:11:22:33:44:55", "ff:ff:ff:ff:ff:ff", "00:11:22:33:44:55", false, false);
+        let mgmt =
+            base("00:11:22:33:44:55", "ff:ff:ff:ff:ff:ff", "00:11:22:33:44:55", false, false);
         assert_eq!(mgmt.client_mac(), None);
-        let straddle = base("02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", "00:11:22:33:44:55", false, false);
+        let straddle =
+            base("02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", "00:11:22:33:44:55", false, false);
         assert_eq!(straddle.client_mac().as_deref(), Some("02:aa:bb:cc:dd:ee"));
     }
 
     #[test]
     fn transmitter_uses_addr2_or_bssid_fallback() {
-        let mut frame = base("00:11:22:33:44:55", "02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", true, false);
+        let mut frame =
+            base("00:11:22:33:44:55", "02:aa:bb:cc:dd:ee", "00:11:22:33:44:55", true, false);
         frame.raw = vec![0u8; 24];
         frame.raw[10..16].copy_from_slice(&[0x02, 0x11, 0x22, 0x33, 0x44, 0x55]);
         assert_eq!(frame.transmitter(), "02:11:22:33:44:55");

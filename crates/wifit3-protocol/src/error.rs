@@ -11,6 +11,7 @@ pub enum ProtocolError {
     KeystreamTooShort { need: usize, have: usize },
     InvalidArpFields,
     BodyTooShortToChop,
+    CrcSolveFailed,
     NonceLength(usize),
     MicLength(usize),
     BeaconTooShortToRewrite(usize),
@@ -33,6 +34,7 @@ impl fmt::Display for ProtocolError {
             }
             Self::InvalidArpFields => f.write_str("sender_mac must be 6 bytes, IPs 4 bytes each"),
             Self::BodyTooShortToChop => f.write_str("body too short to chop"),
+            Self::CrcSolveFailed => f.write_str("CRC correction solve failed"),
             Self::NonceLength(len) => write!(f, "nonce must be 32 bytes, got {len}"),
             Self::MicLength(len) => write!(f, "mic must be 16 bytes, got {len}"),
             Self::BeaconTooShortToRewrite(len) => {

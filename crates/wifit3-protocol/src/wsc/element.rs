@@ -94,7 +94,7 @@ pub fn parse_wps_element(data: &[u8]) -> WpsElement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wsc::tlv::{tlv, tlv_u16, tlv_u8};
+    use crate::wsc::tlv::{tlv, tlv_u8, tlv_u16};
 
     #[test]
     fn wps_element_surfaces_configured_attributes() {

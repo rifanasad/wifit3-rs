@@ -118,7 +118,10 @@ mod tests {
         assert_eq!(&payload[49..65], &[0u8; 16]);
         assert_eq!(&payload[97..99], &[0, 0]);
         assert_eq!(payload.len(), 99);
-        assert_eq!(eapol_key(1, 1, 1, &[0; 31], b"", &[0; 16]), Err(ProtocolError::NonceLength(31)));
+        assert_eq!(
+            eapol_key(1, 1, 1, &[0; 31], b"", &[0; 16]),
+            Err(ProtocolError::NonceLength(31))
+        );
         assert_eq!(eapol_key(1, 1, 1, &nonce, b"", &[0; 15]), Err(ProtocolError::MicLength(15)));
     }
 

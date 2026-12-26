@@ -5,7 +5,7 @@ use wifit3_types::dot11::RSN_OUI;
 
 use crate::eap::{EAP_FAILURE, EAP_REQUEST, EAP_RESPONSE, EAP_SUCCESS, EAP_TYPE_EXPANDED};
 use crate::eapol::{EAPOL_TYPE_EAP, EAPOL_TYPE_KEY, LLC_SNAP_EAPOL};
-use crate::elements::{parse_elements, Elements};
+use crate::elements::{Elements, parse_elements};
 use crate::ie::{iter_information_elements, rsn_akm_selection};
 use crate::mac::mac_to_str;
 use crate::packet::{EapolPacketData, Packet, PacketBase, PacketBody};
@@ -110,10 +110,7 @@ impl WlanFrameParser {
             base.ssid = elements.ssid;
             base.ssid_bytes = elements.ssid_bytes;
             base.type_label = "assoc_req".to_string();
-            return Some(Packet {
-                base,
-                body: PacketBody::AssocRequest { assoc_akm },
-            });
+            return Some(Packet { base, body: PacketBody::AssocRequest { assoc_akm } });
         }
 
         if subtype == Self::SUBTYPE_REASSOC_REQ {
@@ -122,10 +119,7 @@ impl WlanFrameParser {
             base.ssid = elements.ssid;
             base.ssid_bytes = elements.ssid_bytes;
             base.type_label = "reassoc_req".to_string();
-            return Some(Packet {
-                base,
-                body: PacketBody::AssocRequest { assoc_akm },
-            });
+            return Some(Packet { base, body: PacketBody::AssocRequest { assoc_akm } });
         }
 
         if subtype == Self::SUBTYPE_ASSOC_RESP || subtype == Self::SUBTYPE_REASSOC_RESP {
@@ -243,10 +237,8 @@ impl WlanFrameParser {
             if frame.len() < eapol_start + 4 {
                 return None;
             }
-            let body_len = usize::from(u16::from_be_bytes([
-                frame[eapol_start + 2],
-                frame[eapol_start + 3],
-            ]));
+            let body_len =
+                usize::from(u16::from_be_bytes([frame[eapol_start + 2], frame[eapol_start + 3]]));
             let body_start = eapol_start + 4;
             let body_end = body_start.checked_add(body_len)?;
             if body_end > frame.len() {
@@ -257,22 +249,18 @@ impl WlanFrameParser {
 
         let mut fields = EapolPacketData::default();
         if frame.len() >= eapol_start + 99 && frame[eapol_start + 1] == EAPOL_TYPE_KEY {
-            let body_len = usize::from(u16::from_be_bytes([
-                frame[eapol_start + 2],
-                frame[eapol_start + 3],
-            ]));
+            let body_len =
+                usize::from(u16::from_be_bytes([frame[eapol_start + 2], frame[eapol_start + 3]]));
             let pdu_end = eapol_start + 4 + body_len;
             let key_data_len =
                 u16::from_be_bytes([frame[eapol_start + 97], frame[eapol_start + 98]]);
             let structured_pdu_end = eapol_start + 99 + usize::from(key_data_len);
             if pdu_end >= eapol_start + 99 && structured_pdu_end <= pdu_end {
                 let readable_end = pdu_end.min(frame.len());
-                let key_info =
-                    u16::from_be_bytes([frame[eapol_start + 5], frame[eapol_start + 6]]);
+                let key_info = u16::from_be_bytes([frame[eapol_start + 5], frame[eapol_start + 6]]);
                 let msg_num = Self::classify_eapol_msg(key_info, key_data_len);
                 fields.key_info = Some(key_info);
-                fields.replay_counter =
-                    Some(frame[eapol_start + 9..eapol_start + 17].to_vec());
+                fields.replay_counter = Some(frame[eapol_start + 9..eapol_start + 17].to_vec());
                 fields.nonce = Some(frame[eapol_start + 17..eapol_start + 49].to_vec());
                 fields.mic = Some(frame[eapol_start + 81..eapol_start + 97].to_vec());
                 fields.msg_num = msg_num;
@@ -280,8 +268,7 @@ impl WlanFrameParser {
                     fields.payload = frame[eapol_start..structured_pdu_end].to_vec();
                 }
                 if key_data_len > 0 {
-                    let key_data =
-                        &frame[eapol_start + 99..structured_pdu_end.min(readable_end)];
+                    let key_data = &frame[eapol_start + 99..structured_pdu_end.min(readable_end)];
                     if !key_data.is_empty() {
                         if let Some(pmkid) = Self::extract_pmkid_kde(key_data) {
                             fields.pmkid = Some(pmkid);
@@ -360,11 +347,7 @@ impl WlanFrameParser {
     /// Walk EAPOL Key Data for a PMKID KDE (`0xDD`, length >= 20, RSN OUI + type 4).
     pub fn extract_pmkid_kde(key_data: &[u8]) -> Option<Vec<u8>> {
         for (kde_type, val, _raw) in iter_information_elements(key_data, 0) {
-            if kde_type == 0xdd
-                && val.len() >= 20
-                && val[..3] == RSN_OUI
-                && val[3] == 0x04
-            {
+            if kde_type == 0xdd && val.len() >= 20 && val[..3] == RSN_OUI && val[3] == 0x04 {
                 let pmkid = &val[4..20];
                 if pmkid.iter().any(|&byte| byte != 0) {
                     return Some(pmkid.to_vec());

@@ -289,9 +289,9 @@ pub fn classify_wpa3_enterprise(rsn: &RsnElement, has_wpa: bool) -> (bool, bool)
         if suites == &[AKM_802_1X_SUITE_B_192] {
             return (true, false);
         }
-        let ft_only = suites.iter().all(|suite| {
-            *suite == AKM_802_1X_SUITE_B_192 || *suite == AKM_FT_802_1X_SUITE_B_192
-        });
+        let ft_only = suites
+            .iter()
+            .all(|suite| *suite == AKM_802_1X_SUITE_B_192 || *suite == AKM_FT_802_1X_SUITE_B_192);
         if suites.contains(&AKM_FT_802_1X_SUITE_B_192) && ft_only {
             return (true, false);
         }

@@ -74,8 +74,14 @@ pub fn build_btm_request(
     if disassoc_imminent {
         mode |= BTM_DISASSOC_IMMINENT;
     }
-    let candidate =
-        neighbor_report_ie(candidate_bssid, oc, candidate_channel, BSSID_INFO_REACHABLE, phy_type, Some(preference))?;
+    let candidate = neighbor_report_ie(
+        candidate_bssid,
+        oc,
+        candidate_channel,
+        BSSID_INFO_REACHABLE,
+        phy_type,
+        Some(preference),
+    )?;
     let mut out = mac_header([SUBTYPE_ACTION << 4, 0], a1, a2, a3, duration);
     out.extend_from_slice(&[CAT_WNM, WNM_BTM_REQUEST, dialog_token, mode]);
     out.extend_from_slice(&disassoc_timer.to_le_bytes());
@@ -98,8 +104,7 @@ mod tests {
         assert_eq!(
             ie,
             vec![
-                0x34, 0x10, 0x00, 0x11, 0x22, 0x33, 0x44, 0x56, 0x03, 0, 0, 0, 81, 6, 7, 3, 1,
-                255
+                0x34, 0x10, 0x00, 0x11, 0x22, 0x33, 0x44, 0x56, 0x03, 0, 0, 0, 81, 6, 7, 3, 1, 255
             ]
         );
         let no_pref = neighbor_report_ie(&TWIN, 81, 6, BSSID_INFO_REACHABLE, 7, None).expect("ie");
@@ -113,8 +118,23 @@ mod tests {
 
     #[test]
     fn btm_request_matches_baseline() {
-        let f = build_btm_request(&CLIENT, &AP, &AP, &TWIN, 6, None, 0x2a, true, true, 5, 255, 255, 7, [0, 0])
-            .expect("btm");
+        let f = build_btm_request(
+            &CLIENT,
+            &AP,
+            &AP,
+            &TWIN,
+            6,
+            None,
+            0x2a,
+            true,
+            true,
+            5,
+            255,
+            255,
+            7,
+            [0, 0],
+        )
+        .expect("btm");
         assert_eq!(&f[..2], &[0xd0, 0x00]);
         assert_eq!(&f[4..10], &CLIENT);
         assert_eq!(&f[10..16], &AP);
@@ -123,15 +143,69 @@ mod tests {
         assert_eq!(&f[24..28], &[0x0a, 0x07, 0x2a, 0x07]);
         assert_eq!(&f[28..30], &[5, 0]);
         assert_eq!(f[30], 0xff);
-        assert_eq!(&f[31..], neighbor_report_ie(&TWIN, 81, 6, 3, 7, Some(255)).expect("ie").as_slice());
-        let no_mode = build_btm_request(&CLIENT, &AP, &AP, &TWIN, 6, None, 1, false, false, 0, 255, 255, 7, [0, 0])
-            .expect("btm");
+        assert_eq!(
+            &f[31..],
+            neighbor_report_ie(&TWIN, 81, 6, 3, 7, Some(255)).expect("ie").as_slice()
+        );
+        let no_mode = build_btm_request(
+            &CLIENT,
+            &AP,
+            &AP,
+            &TWIN,
+            6,
+            None,
+            1,
+            false,
+            false,
+            0,
+            255,
+            255,
+            7,
+            [0, 0],
+        )
+        .expect("btm");
         assert_eq!(no_mode[27], BTM_PREFERRED_CANDIDATE_LIST);
-        let five = build_btm_request(&CLIENT, &AP, &AP, &TWIN, 157, None, 1, true, true, 0, 255, 255, 7, [0, 0])
-            .expect("btm");
-        assert_eq!(&five[31..], neighbor_report_ie(&TWIN, 125, 157, 3, 7, Some(255)).expect("ie").as_slice());
-        let overridden = build_btm_request(&CLIENT, &AP, &AP, &TWIN, 6, Some(115), 1, true, true, 0, 255, 255, 7, [0, 0])
-            .expect("btm");
-        assert_eq!(&overridden[31..], neighbor_report_ie(&TWIN, 115, 6, 3, 7, Some(255)).expect("ie").as_slice());
+        let five = build_btm_request(
+            &CLIENT,
+            &AP,
+            &AP,
+            &TWIN,
+            157,
+            None,
+            1,
+            true,
+            true,
+            0,
+            255,
+            255,
+            7,
+            [0, 0],
+        )
+        .expect("btm");
+        assert_eq!(
+            &five[31..],
+            neighbor_report_ie(&TWIN, 125, 157, 3, 7, Some(255)).expect("ie").as_slice()
+        );
+        let overridden = build_btm_request(
+            &CLIENT,
+            &AP,
+            &AP,
+            &TWIN,
+            6,
+            Some(115),
+            1,
+            true,
+            true,
+            0,
+            255,
+            255,
+            7,
+            [0, 0],
+        )
+        .expect("btm");
+        assert_eq!(
+            &overridden[31..],
+            neighbor_report_ie(&TWIN, 115, 6, 3, 7, Some(255)).expect("ie").as_slice()
+        );
     }
 }

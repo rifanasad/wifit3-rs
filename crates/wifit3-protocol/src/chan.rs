@@ -48,10 +48,7 @@ mod tests {
         assert_eq!(channel_operating_class(64), Ok(118));
         assert_eq!(channel_operating_class(100), Ok(121));
         assert_eq!(channel_operating_class(157), Ok(125));
-        assert_eq!(
-            channel_operating_class(200),
-            Err(ProtocolError::OperatingClassUnmapped(200))
-        );
+        assert_eq!(channel_operating_class(200), Err(ProtocolError::OperatingClassUnmapped(200)));
     }
 
     #[test]

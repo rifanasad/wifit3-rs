@@ -1,13 +1,13 @@
 //! Decoded Information Elements of a beacon, probe response or (re)association request.
 
 use wifit3_types::dot11::{
-    ChannelSwitchAnnouncement, SaePwe, PSK_AKM_SUITES, SAE_AKM_SUITES, WPA_OUI,
+    ChannelSwitchAnnouncement, PSK_AKM_SUITES, SAE_AKM_SUITES, SaePwe, WPA_OUI,
 };
 
-use crate::ie::{chipset_by_oui, iter_information_elements, ssid_text, SAE_H2E_ONLY};
-use crate::rsn::{classify_wpa3_enterprise, parse_rsn_element, parse_wpa_element, RsnElement};
+use crate::ie::{SAE_H2E_ONLY, chipset_by_oui, iter_information_elements, ssid_text};
 use crate::rsn::WpaElement;
-use crate::wsc::element::{parse_wps_element, WpsElement};
+use crate::rsn::{RsnElement, classify_wpa3_enterprise, parse_rsn_element, parse_wpa_element};
+use crate::wsc::element::{WpsElement, parse_wps_element};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Elements {
@@ -212,8 +212,8 @@ pub fn parse_elements(elements: &[u8], privacy: bool) -> Elements {
                 if let Some(rsn) = parse_rsn_element(tag_data) {
                     rsn_element_raw = Some(raw_elem.to_vec());
                     has_wpa3 = rsn.akm_suites.iter().any(|s| SAE_AKM_SUITES.contains(s));
-                    transition_mode = has_wpa3
-                        && rsn.akm_suites.iter().any(|s| PSK_AKM_SUITES.contains(s));
+                    transition_mode =
+                        has_wpa3 && rsn.akm_suites.iter().any(|s| PSK_AKM_SUITES.contains(s));
                     rsn_element = Some(rsn);
                 } else if rsn_element.is_none() && rsn_element_raw.is_none() {
                     rsn_element_raw = Some(raw_elem.to_vec());

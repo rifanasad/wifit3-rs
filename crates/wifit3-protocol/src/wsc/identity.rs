@@ -63,7 +63,10 @@ pub fn apply_wsc_identity(
     let model_name = attr_text(attrs, ATTR_MODEL_NAME);
     let model_number = attr_text(attrs, ATTR_MODEL_NUMBER);
     let device_name = attr_text(attrs, ATTR_DEV_NAME);
-    if manufacturer.is_none() && model_name.is_none() && model_number.is_none() && device_name.is_none()
+    if manufacturer.is_none()
+        && model_name.is_none()
+        && model_number.is_none()
+        && device_name.is_none()
     {
         return false;
     }

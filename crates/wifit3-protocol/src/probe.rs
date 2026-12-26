@@ -26,6 +26,9 @@ mod tests {
         assert_eq!(&frame[10..16], &our_mac);
         assert_eq!(&frame[16..22], &bssid);
         let five = probe_req(&bssid, &our_mac, "Net", 36);
-        assert_eq!(five[24..], [0x00, 3, b'N', b'e', b't', 1, 8, 0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c]);
+        assert_eq!(
+            five[24..],
+            [0x00, 3, b'N', b'e', b't', 1, 8, 0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c]
+        );
     }
 }

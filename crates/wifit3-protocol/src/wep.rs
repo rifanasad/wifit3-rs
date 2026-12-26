@@ -1,6 +1,6 @@
 //! Pure WEP crypto for ChopChop (`dot11.wep.crypto`).
 
-use wifit3_crypto::{crc32, crc_register, reverse_crc_byte};
+use wifit3_crypto::{crc_register, crc32, reverse_crc_byte};
 
 use crate::error::{ProtocolError, Result};
 

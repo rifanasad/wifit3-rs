@@ -6,7 +6,7 @@ use wifit3_crypto::{key_wrap_authenticator, pkcs5_pad, pkcs5_unpad};
 
 use crate::error::{ProtocolError, Result};
 use crate::wsc::attrs::*;
-use crate::wsc::tlv::{parse_tlvs, tlv, tlv_u16, tlv_u8};
+use crate::wsc::tlv::{parse_tlvs, tlv, tlv_u8, tlv_u16};
 
 pub fn rf_band_for_channel(channel: i32) -> u8 {
     if channel > 14 { RF_BAND_5GHZ } else { RF_BAND_24GHZ }

@@ -4,14 +4,14 @@ use wifit3_types::dot11::CIPHER_CCMP;
 
 use crate::auth_assoc::{CAP_ESS, CAP_PRIVACY, CAP_SHORT_PREAMBLE, CAP_SHORT_SLOT};
 use crate::chan::{channel_operating_class, is_dfs_channel};
-use crate::eapol::{data_header, eapol_key, LLC_SNAP_EAPOL};
+use crate::eapol::{LLC_SNAP_EAPOL, data_header, eapol_key};
 use crate::error::{ProtocolError, Result};
 use crate::ie::{
-    country_ie, csa_ie, ds_param_ie, ecsa_ie, ext_rates_ie, ht_operation_ie, iter_information_elements,
-    rates_ie, rsn_ie, secondary_channel_offset_ie, ssid_ie, AP_HT_CAP_IE, COUNTRY_STRING_LEN,
-    ELEMID_COUNTRY, ERP_IE, TIM_IE, WMM_PARAMETER_IE,
+    AP_HT_CAP_IE, COUNTRY_STRING_LEN, ELEMID_COUNTRY, ERP_IE, TIM_IE, WMM_PARAMETER_IE, country_ie,
+    csa_ie, ds_param_ie, ecsa_ie, ext_rates_ie, ht_operation_ie, iter_information_elements,
+    rates_ie, rsn_ie, secondary_channel_offset_ie, ssid_ie,
 };
-use crate::mac::{mac_header, BROADCAST_MAC};
+use crate::mac::{BROADCAST_MAC, mac_header};
 use crate::rsn::parse_rsn_element;
 
 const BEACON_HEAD: usize = 36;
@@ -181,13 +181,7 @@ pub fn auth_resp(bssid: &[u8], client: &[u8], algorithm: u16, status: u16) -> Ve
 }
 
 /// (Re)Association Response with capability, status, AID and the beacon's elements.
-pub fn assoc_resp(
-    bss: &BssConfig,
-    client: &[u8],
-    aid: u16,
-    status: u16,
-    reassoc: bool,
-) -> Vec<u8> {
+pub fn assoc_resp(bss: &BssConfig, client: &[u8], aid: u16, status: u16, reassoc: bool) -> Vec<u8> {
     let fc = if reassoc { [0x30, 0x00] } else { [0x10, 0x00] };
     let mut out = resp_header(fc, &bss.bssid, client);
     out.extend_from_slice(&capability(bss).to_le_bytes());
