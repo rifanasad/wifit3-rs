@@ -18,6 +18,8 @@ pub enum ProtocolError {
     FrameTooShortToParse(usize),
     BssidLength(usize),
     UnsupportedKeyDescriptorVersion(u8),
+    SaeElementTooWide { width: usize, got: usize },
+    SaeTokenTooLong(usize),
     RandomUnavailable,
     Aes(AesError),
 }
@@ -44,6 +46,12 @@ impl fmt::Display for ProtocolError {
             Self::BssidLength(len) => write!(f, "bssid must be 6 bytes, got {len}"),
             Self::UnsupportedKeyDescriptorVersion(version) => {
                 write!(f, "unsupported key descriptor version {version}")
+            }
+            Self::SaeElementTooWide { width, got } => {
+                write!(f, "SAE element must fit {width} bytes, got {got}")
+            }
+            Self::SaeTokenTooLong(len) => {
+                write!(f, "SAE anti-clogging token too long: {len} bytes")
             }
             Self::RandomUnavailable => f.write_str("OS random source unavailable"),
             Self::Aes(error) => error.fmt(f),

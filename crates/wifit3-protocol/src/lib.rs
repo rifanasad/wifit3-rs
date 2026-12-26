@@ -22,6 +22,7 @@ pub mod packet;
 pub mod parser;
 pub mod probe;
 pub mod rsn;
+pub mod sae;
 pub mod wep;
 pub mod wpa;
 pub mod wsc;
