@@ -21,7 +21,8 @@ const SONOS_OUIS: &[&str] = &[
 const NEST_OUIS: &[&str] = &["18b430", "641666"];
 const IROBOT_OUIS: &[&str] = &["4cb9ea", "501479", "acf473"];
 // DC:44:27:1 is a 28-bit allotment; the first 24 bits are shared across vendors.
-const TESLA_OUIS: &[&str] = &["0c298f", "4cfcaa", "54f8f0", "90e643", "98ed5c", "d44f14", "dc44271"];
+const TESLA_OUIS: &[&str] =
+    &["0c298f", "4cfcaa", "54f8f0", "90e643", "98ed5c", "d44f14", "dc44271"];
 
 const GENERIC_EMOJI: &str = " ";
 const PREFIX_LENGTHS: [usize; 3] = [9, 7, 6];
@@ -50,12 +51,7 @@ const RULES: &[Rule] = &[
     Rule { emoji: "🪟", pattern: Some(Pattern::Word("microsoft")), ouis: None, label: None },
     Rule { emoji: "🍓", pattern: Some(Pattern::Word("raspberry pi")), ouis: None, label: None },
     Rule { emoji: "🔵", pattern: Some(Pattern::Word("samsung")), ouis: None, label: None },
-    Rule {
-        emoji: "🔊",
-        pattern: None,
-        ouis: Some(SONOS_OUIS),
-        label: Some("Sonos speaker"),
-    },
+    Rule { emoji: "🔊", pattern: None, ouis: Some(SONOS_OUIS), label: Some("Sonos speaker") },
     Rule {
         emoji: "🔊",
         pattern: Some(Pattern::Exact("bose")),
@@ -87,18 +83,8 @@ const RULES: &[Rule] = &[
         label: Some("Oculus VR"),
     },
     Rule { emoji: "🔔", pattern: None, ouis: Some(RING_OUIS), label: None },
-    Rule {
-        emoji: "🧹",
-        pattern: None,
-        ouis: Some(IROBOT_OUIS),
-        label: Some("iRobot vacuum"),
-    },
-    Rule {
-        emoji: "🏠",
-        pattern: None,
-        ouis: Some(NEST_OUIS),
-        label: Some("Nest device"),
-    },
+    Rule { emoji: "🧹", pattern: None, ouis: Some(IROBOT_OUIS), label: Some("iRobot vacuum") },
+    Rule { emoji: "🏠", pattern: None, ouis: Some(NEST_OUIS), label: Some("Nest device") },
     Rule {
         emoji: "🏠",
         pattern: Some(Pattern::AnyWord(&["tuya", "smart innovation"])),
@@ -124,10 +110,7 @@ const RULES: &[Rule] = &[
         label: Some("Motorola phone"),
     },
     Rule {
-        emoji: "📑",
-        pattern: Some(Pattern::HpPrinter),
-        ouis: None,
-        label: Some("HP printer"),
+        emoji: "📑", pattern: Some(Pattern::HpPrinter), ouis: None, label: Some("HP printer")
     },
     Rule {
         emoji: "📑",
@@ -174,13 +157,7 @@ const RULES: &[Rule] = &[
     Rule {
         emoji: "🛜",
         pattern: Some(Pattern::AnyWord(&[
-            "arcadyan",
-            "ubiquiti",
-            "tp-link",
-            "netgear",
-            "linksys",
-            "aruba",
-            "eero",
+            "arcadyan", "ubiquiti", "tp-link", "netgear", "linksys", "aruba", "eero",
         ])),
         ouis: None,
         label: None,
@@ -210,12 +187,7 @@ const RULES: &[Rule] = &[
         ouis: None,
         label: Some("Vizio TV"),
     },
-    Rule {
-        emoji: "🚘",
-        pattern: None,
-        ouis: Some(TESLA_OUIS),
-        label: Some("Tesla vehicle"),
-    },
+    Rule { emoji: "🚘", pattern: None, ouis: Some(TESLA_OUIS), label: Some("Tesla vehicle") },
     Rule {
         emoji: "⌚",
         pattern: Some(Pattern::AnyWord(&["garmin", "fitbit"])),
@@ -258,13 +230,17 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
 fn pattern_matches(pattern: Pattern, vendor_lower: &str) -> bool {
     match pattern {
         Pattern::Word(needle) => contains_word(vendor_lower, needle),
-        Pattern::AnyWord(needles) => needles.iter().any(|needle| contains_word(vendor_lower, needle)),
+        Pattern::AnyWord(needles) => {
+            needles.iter().any(|needle| contains_word(vendor_lower, needle))
+        }
         Pattern::Exact(value) => vendor_lower == value,
         Pattern::StartsWith(value) => vendor_lower.starts_with(value),
         Pattern::HpPrinter => {
             contains_word(vendor_lower, "hewlett packard")
                 || vendor_lower == "hp"
-                || vendor_lower.strip_prefix("hp ").and_then(|rest| rest.chars().next())
+                || vendor_lower
+                    .strip_prefix("hp ")
+                    .and_then(|rest| rest.chars().next())
                     .is_some_and(|c| c != 't')
         }
     }

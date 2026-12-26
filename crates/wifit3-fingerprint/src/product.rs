@@ -37,15 +37,14 @@ fn is_word_char(c: char) -> bool {
 }
 
 fn matches_alternative(alternative: &str, vendor_lower: &str) -> bool {
-    let (literal, require_boundary, require_end) = if let Some(literal) =
-        alternative.strip_suffix("\\b")
-    {
-        (literal, true, false)
-    } else if let Some(literal) = alternative.strip_suffix('$') {
-        (literal, false, true)
-    } else {
-        (alternative, false, false)
-    };
+    let (literal, require_boundary, require_end) =
+        if let Some(literal) = alternative.strip_suffix("\\b") {
+            (literal, true, false)
+        } else if let Some(literal) = alternative.strip_suffix('$') {
+            (literal, false, true)
+        } else {
+            (alternative, false, false)
+        };
     let literal = literal.to_lowercase();
     if !vendor_lower.starts_with(&literal) {
         return false;
@@ -86,7 +85,8 @@ pub fn resolve_product<'a>(
     let vendor = lookup_oui(mac)?;
     let mut matches = Vec::new();
     for product in products {
-        if oui_vendor_pattern(&product.brand).is_some_and(|pattern| pattern_matches(pattern, vendor))
+        if oui_vendor_pattern(&product.brand)
+            .is_some_and(|pattern| pattern_matches(pattern, vendor))
         {
             matches.push(product);
         }

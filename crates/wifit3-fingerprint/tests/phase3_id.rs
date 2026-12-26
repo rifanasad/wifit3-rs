@@ -3,9 +3,7 @@ use wifit3_fingerprint::product::{
     OUI_VENDOR_PATTERNS, display_name, oui_vendor_pattern, pattern_matches, resolve_product,
 };
 use wifit3_fingerprint::ssid::strip_suffix;
-use wifit3_fingerprint::{
-    canonical_vendor, hex_mac, lookup_oui, oui_vendors, vendor_for_mac,
-};
+use wifit3_fingerprint::{canonical_vendor, hex_mac, lookup_oui, oui_vendors, vendor_for_mac};
 use wifit3_types::models::identity::clean_text;
 use wifit3_types::{
     AccessPoint, ApIdentity, Bssid, ClientIdentity, IdKey, IdSource, IdentityAttrs, ProductName,
@@ -165,10 +163,7 @@ fn one_product_on_a_brand_vid_needs_no_mac() {
 fn one_product_on_a_chip_maker_vid_needs_its_oui_vendor() {
     let product = product("ALFA", "AWUS036AC/H");
     let products = [product.clone()];
-    assert_eq!(
-        resolve_product(&products, Some(0x0bda), Some("00:c0:ca:00:00:01")),
-        Some(&product)
-    );
+    assert_eq!(resolve_product(&products, Some(0x0bda), Some("00:c0:ca:00:00:01")), Some(&product));
 }
 
 #[test]
@@ -227,8 +222,11 @@ fn several_products_split_by_oui_vendor() {
 #[test]
 fn several_products_without_a_matching_oui_resolve_to_none() {
     let ar9271 = [product("TP-Link", "TL-WN722N v1"), product("ALFA", "AWUS036NHA")];
-    let mt7610u =
-        [product("ALFA", "AWUS036ACHM"), product("Panda", "PAU0B"), product("LB-LINK", "BL-WDN600")];
+    let mt7610u = [
+        product("ALFA", "AWUS036ACHM"),
+        product("Panda", "PAU0B"),
+        product("LB-LINK", "BL-WDN600"),
+    ];
     let slot_7392 = [product("Edimax", "EW-7722UAC"), product("Elecom", "WDC-433SU2M")];
     let cases: [(&[ProductName], u16, Option<&str>); 5] = [
         (ar9271.as_slice(), 0x0cf3, None),
@@ -249,10 +247,7 @@ fn display_name_uses_brand_and_model_model_or_chipset() {
     let on_networks = [product("On Networks", "N150MA")];
     assert_eq!(display_name("RTL8188CUS", &on_networks, None, None), "N150MA");
     let shared = [product("TP-Link", "TL-WN722N v1"), product("ALFA", "AWUS036NHA")];
-    assert_eq!(
-        display_name("AR9271", &shared, None, Some("02:00:00:00:00:01")),
-        "AR9271"
-    );
+    assert_eq!(display_name("AR9271", &shared, None, Some("02:00:00:00:00:01")), "AR9271");
     assert_eq!(display_name("", &shared, None, Some("02:00:00:00:00:01")), "card");
 }
 
@@ -281,8 +276,8 @@ fn oui_seeded_on_access_point_creation() {
     assert_eq!(source, Some(IdSource::Oui));
 
     let local_bssid = Bssid::parse("02:00:00:00:00:01").expect("bssid");
-    let local_ap = AccessPoint::new(local_bssid)
-        .with_oui_vendor(vendor_for_mac("02:00:00:00:00:01"));
+    let local_ap =
+        AccessPoint::new(local_bssid).with_oui_vendor(vendor_for_mac("02:00:00:00:00:01"));
     assert_eq!(local_ap.identity.manufacturer(), None);
     assert_eq!(local_ap.identity.summary(), "");
 }
@@ -323,10 +318,7 @@ fn historical_provenance_preserved() {
         ap.identity.get_source_value(IdKey::Manufacturer, IdSource::WscBeacon),
         Some("Realtek")
     );
-    assert_eq!(
-        ap.identity.get_source_value(IdKey::Manufacturer, IdSource::WscM1),
-        Some("Netgear")
-    );
+    assert_eq!(ap.identity.get_source_value(IdKey::Manufacturer, IdSource::WscM1), Some("Netgear"));
 }
 
 #[test]
@@ -465,10 +457,7 @@ fn silicon_odm_yields_to_branded_oui() {
     assert_eq!(ident.manufacturer_source(), Some(IdSource::Oui));
     assert_eq!(ident.model(), Some("Jensen of Scandinavia Air:Link 5000AC"));
     assert_eq!(ident.summary(), "Jensen of Scandinavia Air:Link 5000AC");
-    assert_eq!(
-        ident.get_source_value(IdKey::Manufacturer, IdSource::WscBeacon),
-        Some("Ralink")
-    );
+    assert_eq!(ident.get_source_value(IdKey::Manufacturer, IdSource::WscBeacon), Some("Ralink"));
 
     let mut odm = ApIdentity::new();
     odm.set(IdSource::WscBeacon, IdKey::Manufacturer, Some("Realtek"));
@@ -497,16 +486,12 @@ fn device_type_formatting_in_summary() {
 
 #[test]
 fn init_with_attributes_requires_explicit_source() {
-    let attrs = IdentityAttrs {
-        manufacturer: Some("TP-Link".to_string()),
-        ..IdentityAttrs::default()
-    };
+    let attrs =
+        IdentityAttrs { manufacturer: Some("TP-Link".to_string()), ..IdentityAttrs::default() };
     let err = ApIdentity::try_new(None, &attrs).expect_err("source required");
     assert!(err.to_string().contains("IdSource must be specified"));
-    let attrs = IdentityAttrs {
-        model_name: Some("Archer AX10".to_string()),
-        ..IdentityAttrs::default()
-    };
+    let attrs =
+        IdentityAttrs { model_name: Some("Archer AX10".to_string()), ..IdentityAttrs::default() };
     let err = ApIdentity::try_new(None, &attrs).expect_err("source required");
     assert!(err.to_string().contains("IdSource must be specified"));
 

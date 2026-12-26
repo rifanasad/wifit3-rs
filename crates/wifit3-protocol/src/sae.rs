@@ -119,19 +119,9 @@ fn push_fixed_be(out: &mut Vec<u8>, value: &[u8], width: usize) -> Result<()> {
 /// receiver. A hunting-and-pecking token sits before the scalar, an H2E one in a
 /// trailing container element.
 pub fn build_sae_commit(commit: &SaeCommit, token: &[u8]) -> Result<Vec<u8>> {
-    let mut frame = mac_header(
-        [0xb0, 0x00],
-        &commit.receiver,
-        &commit.sender,
-        &commit.receiver,
-        [0, 0],
-    );
-    for value in [
-        AUTH_SAE,
-        AUTH_TR_SEQ_SAE_COMMIT,
-        commit.method.as_u16(),
-        commit.group.as_u16(),
-    ] {
+    let mut frame =
+        mac_header([0xb0, 0x00], &commit.receiver, &commit.sender, &commit.receiver, [0, 0]);
+    for value in [AUTH_SAE, AUTH_TR_SEQ_SAE_COMMIT, commit.method.as_u16(), commit.group.as_u16()] {
         frame.extend_from_slice(&value.to_le_bytes());
     }
     let width = commit.group.prime_length();
