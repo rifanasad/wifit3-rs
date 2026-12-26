@@ -290,9 +290,10 @@ mod tests {
     fn parse_rejects_malformed_lines() {
         assert!(parse_hc22000("").is_none());
         assert!(
-            parse_hc22000(
-                "WPA*05*{}*aabbccddeeff*112233445566*5465737431***".replace("{}", &"00".repeat(16))
-            )
+            parse_hc22000(&format!(
+                "WPA*05*{}*aabbccddeeff*112233445566*5465737431***",
+                "00".repeat(16)
+            ))
             .is_none()
         );
         // Wrong field count for the kind.
@@ -320,7 +321,7 @@ mod tests {
 
     #[test]
     fn hashline_id_matches_sha256_prefix() {
-        let id = hashline_id(&format!("  {HANDSHAKE.upper()} \n"));
+        let id = hashline_id(&format!("  {} \n", HANDSHAKE.to_uppercase()));
         assert_eq!(id, hashline_id(HANDSHAKE));
         assert_eq!(id.len(), 16);
         assert_ne!(id, hashline_id(PMKID));
