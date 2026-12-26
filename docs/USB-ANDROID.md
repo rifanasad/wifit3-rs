@@ -159,7 +159,7 @@ Intentional or known differences, all audited against the pinned baseline:
 ### Gate G2 status
 
 Phase 2 code, mock/fault-injection tests and CI builds are green, and the
-same-binary callback self-test runs on Termux (artifact evidence: run `51916667607`,
+same-binary callback self-test runs on Termux (artifact evidence: run `51918188370`,
 artifact `wifit3-android-arm64` SHA-256
 `dad8c2879df2ae93a0bbfbbb974a7d8da65752292c060efd36f0d84c7449b585`, recorded in
 `RUST_PORTING_PLAN.md` §41.3). Gate G2's hardware exit criterion (discover and hold

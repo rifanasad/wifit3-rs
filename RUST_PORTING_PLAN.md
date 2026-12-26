@@ -1776,7 +1776,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2026-12-26 (commit `d429d83`, CI run [51916667607](https://github.com/rifanasad/wifit3-rs/actions/runs/51916667607))._
+_Last updated: 2026-12-26 (commit `875f5be`, CI run [51918188370](https://github.com/rifanasad/wifit3-rs/actions/runs/51918188370))._
 
 ### 41.1 Phase status
 
@@ -1784,7 +1784,7 @@ _Last updated: 2026-12-26 (commit `d429d83`, CI run [51916667607](https://github
 |---|---|---|
 | Phase 0 — Freeze and machine-readable inventory | **Complete (G0)** | Pinned baseline `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`; all 1,910 tree entries dispositioned in `audit/repository-inventory.csv`; 11 audit registers (`source-to-rust.csv` 744 rows, `test-inventory.csv` 518, `maintainer-tools.csv` 205, `driver-matrix.csv` 27, `risk-register.csv` 46, `feature-parity.csv` 149, `firmware-manifest.csv` 31 blobs, `config-schema.csv` 42, `storage-schema.csv` 43), `migration/BASELINE.md`, 5 ADRs in `audit/decisions/`, 27 driver ledgers under `work/driver-*/progress.md`. CI job `Audit registers and policy gates` re-runs all three generators with `--check` against the pinned baseline and passes the packaging policy greps. |
 | Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
-| Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51916667607 green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
+| Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51918188370 (commit `875f5be`, code identical to `d429d83`) is green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
 | Phases 3–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Phase 3 domain-model/protocol work can proceed independently; driver bring-up waits for G2 hardware sign-off (plan §40). |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
@@ -1804,14 +1804,14 @@ Termux (Android ARM64) verification of the downloaded `wifit3-android-arm64`:
 - no arguments → `wifit3: TUI not implemented in Phase 1 skeleton` (exit 2)
 - sha256sum matches the uploaded `.sha256` sidecar; the CI Linux x64 artifact was also smoke-tested natively by CI (version, help, smoke, `--list-usb` non-Termux rejection, no-arg exit) and the Linux arm64 artifact under QEMU user-mode.
 
-### 41.3 Phase 2 artifact evidence (run 51916667607, commit `d429d83`)
+### 41.3 Phase 2 artifact evidence (run 51918188370, commit `875f5be`)
 
 Phase 2 includes the pure-Rust usbfs context, same-binary `termux-usb` permission FD
 bridge, watcher/backoff/reconcile manager, fault-injection tests, ADR updates and the
-R-014 soak decision. In CI run `51916667607` (commit `d429d83`), the `Clippy and unit
-tests` job passes (clippy `-D warnings` plus 94 workspace unit/fault-injection tests),
-formatting is clean, audit generators match the pinned baseline, cargo-deny passes,
-and all three target builds/smoke lanes pass.
+R-014 soak decision. CI run `51918188370` on commit `875f5be` (code identical to
+`d429d83`; the delta is documentation evidence) is green on all 7 jobs: audit-verify,
+formatting, clippy `-D warnings` plus 94 workspace unit/fault-injection tests,
+cargo-deny, and the linux-x64, linux-arm64 and android-arm64 build/smoke lanes.
 
 | Target | Artifact | `file` result | SHA-256 |
 |---|---|---|---|
