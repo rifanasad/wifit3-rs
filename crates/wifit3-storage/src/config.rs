@@ -700,25 +700,26 @@ fn table_lines_hashcat(settings: &HashcatSettings) -> Vec<String> {
     lines
 }
 
+fn push_optional_str(lines: &mut Vec<String>, key: &str, value: &Option<String>) {
+    if let Some(value) = value {
+        if !value.is_empty() {
+            lines.push(format!("{key} = {}\n", fmt_str(value)));
+        }
+    }
+}
+
 fn table_lines_hashtopolis(settings: &HashtopolisSettings) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut push_str = |key: &str, value: &Option<String>| {
-        if let Some(value) = value {
-            if !value.is_empty() {
-                lines.push(format!("{key} = {}\n", fmt_str(value)));
-            }
-        }
-    };
-    push_str("url", &settings.url);
-    push_str("access_key", &settings.access_key);
+    push_optional_str(&mut lines, "url", &settings.url);
+    push_optional_str(&mut lines, "access_key", &settings.access_key);
     if let Some(value) = settings.wordlist_id {
         lines.push(format!("wordlist_id = {value}\n"));
     }
-    push_str("wordlist_name", &settings.wordlist_name);
+    push_optional_str(&mut lines, "wordlist_name", &settings.wordlist_name);
     if let Some(value) = settings.access_group_id {
         lines.push(format!("access_group_id = {value}\n"));
     }
-    push_str("access_group_name", &settings.access_group_name);
+    push_optional_str(&mut lines, "access_group_name", &settings.access_group_name);
     lines
 }
 

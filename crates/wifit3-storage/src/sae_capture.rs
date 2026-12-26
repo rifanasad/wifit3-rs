@@ -167,7 +167,7 @@ pub fn write_sae_capture(capture: &SaeCapture, path: &Path) -> Result<()> {
     write_hc49800(capture, path)
 }
 
-fn value_str(document: &serde_json::Map<String, Value>, key: &str) -> Option<&str> {
+fn value_str<'a>(document: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a str> {
     document.get(key)?.as_str()
 }
 

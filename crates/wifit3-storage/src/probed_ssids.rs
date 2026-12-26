@@ -59,7 +59,7 @@ impl ProbedSsidFile {
                     return;
                 }
             }
-            self.loaded_path = Some(path);
+            self.loaded_path = Some(path.clone());
             self.last_count = 0;
         }
         if probed_ssids.len() == self.last_count {

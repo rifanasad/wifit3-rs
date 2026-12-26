@@ -72,7 +72,7 @@ fn read_anonces(path: &Path) -> Vec<(String, bool)> {
     let mut anonces: Vec<(String, bool)> = Vec::new();
     for (_, line) in read_hc22000(path) {
         if !line.is_pmkid() && !line.anonce.is_empty() {
-            update_anonce(&mut anonces, &line.anonce, line.authorized);
+            update_anonce(&mut anonces, &line.anonce, line.authorized());
         }
     }
     anonces
@@ -167,12 +167,12 @@ impl HcFiles {
                     continue;
                 }
                 if let Some(stored) = anonce_lookup(&existing, &entry.anonce) {
-                    if stored || !entry.authorized {
+                    if stored || !entry.authorized() {
                         continue;
                     }
                 }
                 new_lines.push(line.clone());
-                update_anonce(&mut existing, &entry.anonce, entry.authorized);
+                update_anonce(&mut existing, &entry.anonce, entry.authorized());
             }
             if !new_lines.is_empty() {
                 append_lines(&self.agg_path, &new_lines)?;
@@ -286,7 +286,7 @@ fn append_lines(path: &Path, lines: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn require_ssid(ap: &AccessPoint, what: &str) -> Result<&[u8]> {
+fn require_ssid<'a>(ap: &'a AccessPoint, what: &str) -> Result<&'a [u8]> {
     let hidden = ap.ssid.as_deref().unwrap_or("").is_empty() || ap.ssid_bytes.is_none();
     if hidden {
         return Err(Wifit3Error::Message(format!(
@@ -314,7 +314,7 @@ pub fn save_handshake(captures_dir: &Path, ap: &AccessPoint, client_mac: &str) -
     for line in &lines {
         if let Some(entry) = parse_hc22000(line) {
             if !entry.anonce.is_empty() {
-                update_anonce(&mut new_anonces, &entry.anonce, entry.authorized);
+                update_anonce(&mut new_anonces, &entry.anonce, entry.authorized());
             }
         }
     }
@@ -426,7 +426,8 @@ pub fn write_wep_key(captures_dir: &Path, ap: &AccessPoint, key: &[u8]) -> Resul
     }
     let mut body = lines.join("\n");
     body.push('\n');
-    Ok(fs::write(path, body)?)
+    fs::write(&path, body)?;
+    Ok(path)
 }
 
 /// Write a WPS-PIN credential to a new file, with no PSK line when `psk` is None.
@@ -438,7 +439,8 @@ pub fn write_wps_pin(captures_dir: &Path, ap: &AccessPoint, pin: &str, psk: Opti
         body.push_str(&format!("PSK: {psk}\n"));
     }
     body.push_str(&format!("PIN: {pin}\n"));
-    Ok(fs::write(path, body)?)
+    fs::write(&path, body)?;
+    Ok(path)
 }
 
 /// Write a WPS-PBC credential to a new file.
@@ -461,7 +463,8 @@ fn write_psk(
     fs::create_dir_all(captures_dir)?;
     let path = fresh_path(captures_dir, ssid, bssid, suffix, None);
     let body = format!("SSID: {}\nBSSID: {}\nPSK: {psk}\n", ssid.unwrap_or(""), bssid);
-    Ok(fs::write(path, body)?)
+    fs::write(&path, body)?;
+    Ok(path)
 }
 
 fn hex_encode(bytes: &[u8]) -> String {

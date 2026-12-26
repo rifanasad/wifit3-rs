@@ -53,7 +53,10 @@ pub fn wordlist_identity(path: &Path) -> io::Result<String> {
     let metadata = fs::metadata(path)?;
     let size = metadata.len();
     let modified = metadata.modified()?;
-    let nanos = modified.duration_since(UNIX_EPOCH)?.as_nanos();
+    let nanos = match modified.duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_nanos(),
+        Err(_) => return Err(io::Error::new(io::ErrorKind::InvalidInput, "mtime before UNIX epoch")),
+    };
     Ok(format!("{size}:{nanos}"))
 }
 
@@ -75,7 +78,7 @@ fn parse_exhausted(meta: &MetaMap) -> BTreeMap<String, BTreeMap<String, i64>> {
         return out;
     };
     for (identity, recorded) in stored {
-        let Some(Value::Object(recorded)) = recorded else { continue };
+        let Value::Object(recorded) = recorded else { continue };
         let mut clean = BTreeMap::new();
         for (hashline, epoch) in recorded {
             if let Some(epoch) = epoch.as_i64() {
@@ -93,7 +96,7 @@ fn parse_wordlist_names(meta: &MetaMap) -> BTreeMap<String, Vec<String>> {
         return out;
     };
     for (identity, names) in stored {
-        let Some(Value::Array(names)) = names else { continue };
+        let Value::Array(names) = names else { continue };
         out.insert(
             identity.clone(),
             names.iter().filter_map(Value::as_str).map(str::to_string).collect(),
@@ -264,11 +267,12 @@ pub fn read_exhaustion(
     let mut out = BTreeMap::new();
     for (identity, epochs) in epochs_by_identity {
         let latest = epochs.iter().copied().max().unwrap_or(0);
+        let wordlist_names = resolved.get(&identity).cloned().unwrap_or_default();
         out.insert(
             identity.clone(),
             Exhaustion {
                 identity,
-                wordlist_names: resolved.get(&identity).cloned().unwrap_or_default(),
+                wordlist_names,
                 exhausted_hashlines: epochs.len(),
                 hashlines: wanted.len(),
                 latest,
