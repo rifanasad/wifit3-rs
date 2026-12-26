@@ -143,18 +143,36 @@ fn context() -> &'static Context {
     })
 }
 
+fn from_be_bytes_raw(bytes: &[u8]) -> [u64; LIMBS] {
+    let mut value = [0u64; LIMBS];
+    for &byte in bytes {
+        for shift in (0..8).rev() {
+            let bit = u64::from((byte >> shift) & 1);
+            let mut carry = bit;
+            for limb in value.iter_mut() {
+                let upper = *limb >> 63;
+                *limb = (*limb << 1) | carry;
+                carry = upper;
+            }
+        }
+    }
+    value
+}
+
 fn from_be_bytes(bytes: &[u8]) -> [u64; LIMBS] {
     let mut value = [0u64; LIMBS];
     for &byte in bytes {
-        let mut carry = byte as u64;
-        for limb in value.iter_mut() {
-            let upper = *limb >> 63;
-            *limb = (*limb << 1) | carry;
-            carry = upper;
-        }
-        while carry != 0 || cmp_limbs(&value, &PRIME) != std::cmp::Ordering::Less {
-            value = sub_limbs(&value, &PRIME);
-            carry = 0;
+        for shift in (0..8).rev() {
+            let bit = u64::from((byte >> shift) & 1);
+            let mut carry = bit;
+            for limb in value.iter_mut() {
+                let upper = *limb >> 63;
+                *limb = (*limb << 1) | carry;
+                carry = upper;
+            }
+            if carry != 0 || cmp_limbs(&value, &PRIME) != std::cmp::Ordering::Less {
+                value = sub_limbs(&value, &PRIME);
+            }
         }
     }
     value
@@ -207,10 +225,15 @@ pub fn os_random(len: usize) -> Result<Vec<u8>, DhError> {
 }
 
 pub fn dh_generate_keypair() -> Result<(Vec<u8>, Vec<u8>), DhError> {
-    let mut private = os_random(PUBKEY_LEN)?;
-    if private.iter().all(|byte| *byte == 0) {
-        private[PUBKEY_LEN - 1] = 2;
+    let random = os_random(PUBKEY_LEN)?;
+    let mut value = from_be_bytes_raw(&random);
+    let mut modulus = PRIME;
+    modulus[0] -= 2;
+    if cmp_limbs(&value, &modulus) != std::cmp::Ordering::Less {
+        value = sub_limbs(&value, &modulus);
     }
+    value[0] += 2;
+    let private = to_be_bytes(&value).to_vec();
     let public = dh_public_key(&private);
     Ok((private, public.to_vec()))
 }

@@ -133,7 +133,7 @@ pub fn md5(data: &[u8]) -> [u8; 16] {
         0xa301_4314,
         0x4e08_11a1,
         0xf753_7e82,
-        0xbdaf_3331,
+        0xbd3a_f235,
         0x2ad7_d2bb,
         0xeb86_d391,
     ];
