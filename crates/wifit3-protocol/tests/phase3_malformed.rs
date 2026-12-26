@@ -83,19 +83,8 @@ fn wsc_builders_with_malformed_inputs_never_panic() {
     for len in lengths {
         let data = rng.bytes(len);
         let wsc_2_0 = len % 2 == 0;
-        let _ = build_m4(
-            &data,
-            &data,
-            &data,
-            &data,
-            &data,
-            &data,
-            &data,
-            &data,
-            &data,
-            &data,
-            wsc_2_0,
-        );
+        let _ =
+            build_m4(&data, &data, &data, &data, &data, &data, &data, &data, &data, &data, wsc_2_0);
         let _ = build_m6(&data, &data, &data, &data, &data, wsc_2_0);
         let _ = build_m5_enrollee(&data, &data, &data, &data, &data);
         let _ = build_m7_enrollee(&data, &data, &data, &data, &data);

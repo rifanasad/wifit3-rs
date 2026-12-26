@@ -2,8 +2,8 @@ mod common;
 
 use common::to_hex;
 use wifit3_crypto::{
-    AUTHENTICATOR_LEN, KWA_LEN, aes128_cbc_decrypt, aes128_cbc_encrypt, authenticator,
-    e_or_r_hash, key_wrap_authenticator, pkcs5_pad, pkcs5_unpad,
+    AUTHENTICATOR_LEN, KWA_LEN, aes128_cbc_decrypt, aes128_cbc_encrypt, authenticator, e_or_r_hash,
+    key_wrap_authenticator, pkcs5_pad, pkcs5_unpad,
 };
 use wifit3_protocol::eapol::LLC_SNAP_EAPOL;
 use wifit3_protocol::mac::mac_header;
@@ -248,7 +248,7 @@ fn parse_rx_identity_request() {
 }
 
 #[test]
-fn extract_m7_credentials() {
+fn m7_encrypted_settings_decode_ssid_and_network_key() {
     let keywrapkey = [0x0bu8; 16];
     let authkey = [0x0cu8; 32];
     let mut inner = tlv(ATTR_SSID, b"TestNet");
