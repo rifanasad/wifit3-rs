@@ -198,4 +198,23 @@ mod tests {
     fn crc_raw_matches_crc32() {
         assert_eq!(crc_raw(b"hello world"), crc32(b"hello world"));
     }
+
+    #[test]
+    fn patch_zeros_hits_random_targets() {
+        let mut state = 0x517c_c1b7_2722_0a95u64;
+        let mut next_byte = || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            (state.wrapping_mul(0x2545_f491_4f6c_dd1d) & 0xff) as u8
+        };
+        for _ in 0..50 {
+            let zlen = (next_byte() % 40) as usize;
+            let corr = [next_byte(), next_byte(), next_byte(), next_byte()];
+            let mut blob = vec![0u8; zlen];
+            blob.extend_from_slice(&corr);
+            let target = crc32(&blob);
+            assert_eq!(patch_zeros(zlen, target), Some(corr));
+        }
+    }
 }
