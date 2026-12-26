@@ -55,7 +55,7 @@ mod tests {
         *state ^= *state >> 12;
         *state ^= *state << 25;
         *state ^= *state >> 27;
-        (*state.wrapping_mul(0x2545_f491_4f6c_dd1d) & 0xffff_ffff) as u32
+        (state.wrapping_mul(0x2545_f491_4f6c_dd1d) & 0xffff_ffff) as u32
     }
 
     #[test]
