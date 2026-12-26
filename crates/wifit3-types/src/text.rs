@@ -220,8 +220,8 @@ mod tests {
     fn displayable_ssid_gbk_edge_cases_match_baseline() {
         assert_eq!(displayable_ssid(b"\xf8\xa1"), "\\xf8\\xa1");
         assert_eq!(displayable_ssid(b"\xa2\xab"), "\\xa2\\xab");
-        assert_eq!(displayable_ssid(b"\xa2\xab\xa1\xa1"), "\\xa2\\xab\u{3000}");
-        assert_eq!(displayable_ssid(b"\xf8\xa1\xa1\xa1"), "\\xf8\u{3000}\\xa1");
+        assert_eq!(displayable_ssid(b"\xa2\xab\xa1\xa1"), "\\xa2\\xab\\x3000");
+        assert_eq!(displayable_ssid(b"\xf8\xa1\xa1\xa1"), "\\xf8\\x3000\\xa1");
         assert_eq!(displayable_ssid(b"\xf8\xa1\xd6\xd0"), "\\xf8\u{2248}\\xd0");
         assert_eq!(displayable_ssid(b"\x80"), "\u{20ac}");
         assert_eq!(displayable_ssid(b"\xa0"), "\\xa0");

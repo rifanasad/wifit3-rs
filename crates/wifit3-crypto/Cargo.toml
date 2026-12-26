@@ -9,4 +9,5 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+sha2.workspace = true
 wifit3-types.workspace = true

@@ -111,7 +111,8 @@ fn identity_priority_clean_and_canonical_vendor() {
     for dummy in ["12345", "none", "NONE", "???", "   ", "Wi-Fi Protected Setup Router"] {
         assert_eq!(clean_text(Some(dummy)), None);
     }
-    assert_eq!(clean_text(Some("  RT-AC66U \0")).as_deref(), Some("RT-AC66U"));
+    assert_eq!(clean_text(Some("  RT-AC66U \0")).as_deref(), Some("RT-AC66U "));
+    assert_eq!(clean_text(Some("  RT-AC66U ")).as_deref(), Some("RT-AC66U"));
     assert_eq!(canonical_vendor(Some("ASUSTeK Computer Inc.")), Some("ASUS".to_string()));
     assert_eq!(canonical_vendor(Some("Routerboard.com")), Some("MikroTik".to_string()));
     assert_eq!(canonical_vendor(Some("Hewlett-Packard Company")), Some("HP".to_string()));

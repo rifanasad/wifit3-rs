@@ -4,9 +4,19 @@
 //! Phase 1 provides parsing, lookup and integrity checks; WPA key derivation and
 //! the WPS PIN algorithms follow in later phases.
 
+pub mod aes;
+pub mod crc;
+pub mod dh;
+pub mod hash;
 mod generated_data;
 
+pub use aes::{AesError, aes128_cbc_decrypt, aes128_cbc_encrypt, aes_cmac, pkcs5_pad, pkcs5_unpad};
+pub use crc::{crc32, crc_register};
+pub use dh::{DH_GENERATOR, PUBKEY_LEN, dh_generate_keypair, dh_public_key, dh_shared_secret};
 pub use generated_data::*;
+pub use hash::{
+    hmac_md5, hmac_sha1, hmac_sha256, md5, pbkdf2_hmac_sha1, sha1, sha256,
+};
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;

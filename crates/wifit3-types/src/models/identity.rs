@@ -319,9 +319,7 @@ impl ApIdentity {
 
     fn valid_model(&self, value: Option<&str>) -> bool {
         let Some(value) = value else { return false };
-        !self
-            .manufacturer()
-            .is_some_and(|m| value.trim().to_lowercase() == m.trim().to_lowercase())
+        !self.manufacturer().is_some_and(|m| value.trim().to_lowercase() == m.trim().to_lowercase())
     }
 
     pub fn model(&self) -> Option<&str> {
