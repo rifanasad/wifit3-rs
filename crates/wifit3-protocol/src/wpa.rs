@@ -26,7 +26,7 @@ fn hex_nibble(byte: u8) -> Option<u8> {
 
 fn decode_hex_strict(input: &str) -> Option<Vec<u8>> {
     let bytes = input.as_bytes();
-    if !bytes.len().is_multiple_of(2) {
+    if bytes.len() % 2 != 0 {
         return None;
     }
     let mut out = Vec::with_capacity(bytes.len() / 2);
@@ -46,7 +46,7 @@ fn decode_hex_loose(input: &str) -> Option<Vec<u8>> {
         }
         digits.push(byte);
     }
-    if !digits.len().is_multiple_of(2) {
+    if digits.len() % 2 != 0 {
         return None;
     }
     let mut out = Vec::with_capacity(digits.len() / 2);

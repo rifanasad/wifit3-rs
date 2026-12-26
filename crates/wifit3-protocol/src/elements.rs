@@ -220,22 +220,20 @@ pub fn parse_elements(elements: &[u8], privacy: bool) -> Elements {
                 }
             }
             244 => rsnxe_bodies.push(tag_data.to_vec()),
-            221 => {
-                if tag_data.len() >= 4 {
-                    let oui = &tag_data[..3];
-                    let oui_type = tag_data[3];
-                    if oui == WPA_OUI {
-                        if oui_type == 1 {
-                            has_wpa = true;
-                            if wpa_element.is_none() {
-                                wpa_element = parse_wpa_element(tag_data);
-                            }
-                        } else if oui_type == 4 {
-                            wps_payloads.push(tag_data[4..].to_vec());
+            221 if tag_data.len() >= 4 => {
+                let oui = &tag_data[..3];
+                let oui_type = tag_data[3];
+                if oui == WPA_OUI {
+                    if oui_type == 1 {
+                        has_wpa = true;
+                        if wpa_element.is_none() {
+                            wpa_element = parse_wpa_element(tag_data);
                         }
-                    } else if chipset.is_none() {
-                        chipset = chipset_by_oui(oui).map(str::to_string);
+                    } else if oui_type == 4 {
+                        wps_payloads.push(tag_data[4..].to_vec());
                     }
+                } else if chipset.is_none() {
+                    chipset = chipset_by_oui(oui).map(str::to_string);
                 }
             }
             _ => {}
