@@ -58,11 +58,7 @@ impl Hc22000Line {
     /// `mac_ap` in colon form, `aa:bb:cc:dd:ee:ff`.
     pub fn bssid(&self) -> String {
         let bytes = hex_to_bytes(&self.mac_ap).unwrap_or_default();
-        bytes
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<Vec<_>>()
-            .join(":")
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join(":")
     }
 
     /// Bits of the message-pair field as an integer.
@@ -72,7 +68,7 @@ impl Hc22000Line {
 
     /// Bits 0-2 of an EAPOL line's message-pair field (0 = M1+M2); None for a PMKID.
     pub fn eapol_message_pair(&self) -> Option<u32> {
-        if self.is_pmkid {
+        if self.is_pmkid() {
             None
         } else {
             Some(self.message_pair_bits() & 0x07)
@@ -144,7 +140,7 @@ fn mac_compact(value: &str) -> String {
 
 /// Parse and validate one `WPA*01`-`WPA*04` line into an [`Hc22000Line`], or None.
 pub fn parse_hc22000(line: &str) -> Option<Hc22000Line> {
-    let parts: Vec<&str> = line.strip().unwrap_or(line).split('*').collect();
+    let parts: Vec<&str> = line.trim().split('*').collect();
     if !matches!(parts.len(), 9 | 12) || parts[0] != "WPA" {
         return None;
     }

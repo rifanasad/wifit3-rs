@@ -71,7 +71,7 @@ pub fn existing_captures(captures_dir: &Path, bssid: &str, suffix: &str) -> Vec<
 fn read_anonces(path: &Path) -> Vec<(String, bool)> {
     let mut anonces: Vec<(String, bool)> = Vec::new();
     for (_, line) in read_hc22000(path) {
-        if !line.is_pmkid && !line.anonce.is_empty() {
+        if !line.is_pmkid() && !line.anonce.is_empty() {
             update_anonce(&mut anonces, &line.anonce, line.authorized);
         }
     }
@@ -82,7 +82,7 @@ fn read_pmkids(path: &Path) -> BTreeSet<String> {
     read_hc22000(path)
         .into_iter()
         .filter_map(|(_, line)| {
-            if line.is_pmkid && !line.pmkid_or_mic.is_empty() {
+            if line.is_pmkid() && !line.pmkid_or_mic.is_empty() {
                 Some(line.pmkid_or_mic)
             } else {
                 None
@@ -213,9 +213,9 @@ impl HcFiles {
                         continue;
                     }
                     if let Some(entry) = parse_hc22000(line) {
-                        if entry.is_pmkid && !entry.pmkid_or_mic.is_empty() {
+                        if entry.is_pmkid() && !entry.pmkid_or_mic.is_empty() {
                             seen_pmkids.insert(entry.pmkid_or_mic);
-                        } else if !entry.is_pmkid && !entry.anonce.is_empty() {
+                        } else if !entry.is_pmkid() && !entry.anonce.is_empty() {
                             seen_anonces.insert(entry.anonce);
                         }
                     }
@@ -233,12 +233,12 @@ impl HcFiles {
                     continue;
                 }
                 if let Some(entry) = parse_hc22000(line) {
-                    if entry.is_pmkid && !entry.pmkid_or_mic.is_empty() {
+                    if entry.is_pmkid() && !entry.pmkid_or_mic.is_empty() {
                         if seen_pmkids.contains(&entry.pmkid_or_mic) {
                             continue;
                         }
                         seen_pmkids.insert(entry.pmkid_or_mic);
-                    } else if !entry.is_pmkid && !entry.anonce.is_empty() {
+                    } else if !entry.is_pmkid() && !entry.anonce.is_empty() {
                         if seen_anonces.contains(&entry.anonce) {
                             continue;
                         }
