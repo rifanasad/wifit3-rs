@@ -584,48 +584,48 @@ src/wifit3/device/watch.py,112,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/watch
 src/wifit3/device/windows_pnp.py,30,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/windows_pnp.rs,pending,unassigned,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
 src/wifit3/device/zerocd.py,254,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/zerocd.rs,pending,unassigned,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
 src/wifit3/device/zerocd_windows.py,112,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/zerocd_windows.rs,pending,unassigned,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
-src/wifit3/dot11/__init__.py,10,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/lib.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/aes_cmac.py,101,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/aes_cmac.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/ap.py,153,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/ap.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/auth_assoc.py,103,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/auth_assoc.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/btm.py,63,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/btm.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/chan.py,30,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/chan.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/csa.py,27,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/csa.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/deauth.py,69,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/deauth.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/eap.py,39,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/eap.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/eapol.py,71,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/eapol.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/ie.py,516,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/ie.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/mac.py,39,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/mac.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/packet.py,135,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/packet.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/parser.py,448,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/parser.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/pmf.py,12,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/pmf.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/probe.py,10,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/probe.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/rsn.py,320,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/rsn.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/sae.py,148,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/sae.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wep/__init__.py,0,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wep/mod.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wep/crypto.py,169,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wep/crypto.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wpa.py,166,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wpa.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/__init__.py,0,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/mod.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/assoc_ie.py,22,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/assoc_ie.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/crypto.py,369,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/crypto.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/element.py,132,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/element.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/identity.py,66,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/identity.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/dot11/wsc/messages.py,507,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/messages.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/dot11/__init__.py,10,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/lib.rs,ported,unassigned,Ported protocol module surface and re-exports.
+src/wifit3/dot11/aes_cmac.py,101,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/aes.rs,ported,unassigned,Ported AES-128/CBC/CMAC primitives with RFC 4493 vectors.
+src/wifit3/dot11/ap.py,153,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/ap.rs,ported,unassigned,Ported AP-side frame builders and BSS config parser.
+src/wifit3/dot11/auth_assoc.py,103,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/auth_assoc.rs,ported,unassigned,Ported Open-System auth/association builders and status text.
+src/wifit3/dot11/btm.py,63,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/btm.rs,ported,unassigned,Ported BTM request builder and parser.
+src/wifit3/dot11/chan.py,30,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/chan.rs,ported,unassigned,Ported channel/operating-class helpers.
+src/wifit3/dot11/csa.py,27,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/csa.rs,ported,unassigned,Ported CSA beacon/action builders.
+src/wifit3/dot11/deauth.py,69,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/deauth.rs,ported,unassigned,Ported deauth/disassoc builders and reason text.
+src/wifit3/dot11/eap.py,39,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/eap.rs,ported,unassigned,Ported EAP packet parsing/classification.
+src/wifit3/dot11/eapol.py,71,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/eapol.rs,ported,unassigned,Ported EAPOL-Key framing and MIC helpers.
+src/wifit3/dot11/ie.py,516,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/ie.rs,ported,unassigned,"Ported IE walkers/builders; Elements parser in elements.rs, SSID text in wifit3-types/src/text.rs."
+src/wifit3/dot11/mac.py,39,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/mac.rs,ported,unassigned,Ported MAC conversion and header helpers.
+src/wifit3/dot11/packet.py,135,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/packet.rs,ported,unassigned,Ported packet model and EAPOL view.
+src/wifit3/dot11/parser.py,448,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/parser.rs,ported,unassigned,Ported 802.11 frame parser.
+src/wifit3/dot11/pmf.py,12,wifit3-types,wifit3-types,crates/wifit3-types/src/dot11.rs,ported,unassigned,Ported PMF posture classification; exposed on AccessPoint.
+src/wifit3/dot11/probe.py,10,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/probe.rs,ported,unassigned,Ported probe request/response builders.
+src/wifit3/dot11/rsn.py,320,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/rsn.rs,ported,unassigned,Ported RSN/WPA element parsers.
+src/wifit3/dot11/sae.py,148,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/sae.rs,ported,unassigned,Ported SAE Commit/Confirm framing and status handling.
+src/wifit3/dot11/wep/__init__.py,0,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wep.rs,ported,unassigned,Ported WEP module surface.
+src/wifit3/dot11/wep/crypto.py,169,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wep.rs,ported,unassigned,Ported WEP ICV/ChopChop/ARP forge logic.
+src/wifit3/dot11/wpa.py,166,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wpa.rs,ported,unassigned,Ported WPA handshake/key-info classification.
+src/wifit3/dot11/wsc/__init__.py,0,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/mod.rs,ported,unassigned,Ported WSC module surface and re-exports.
+src/wifit3/dot11/wsc/assoc_ie.py,22,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/assoc_ie.rs,ported,unassigned,Ported WPS association vendor IE builder.
+src/wifit3/dot11/wsc/crypto.py,369,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/wsc.rs,ported,unassigned,"Ported WSC KDF, PIN and authenticator primitives."
+src/wifit3/dot11/wsc/element.py,132,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/element.rs,ported,unassigned,Ported WPS vendor element parser.
+src/wifit3/dot11/wsc/identity.py,66,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/identity.rs,ported,unassigned,Ported WSC text/device-type/identity extraction.
+src/wifit3/dot11/wsc/messages.py,507,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wsc/build.rs,ported,unassigned,"Ported message builders; TLV/EAP framing in wsc/{tlv,eap,attrs}.rs."
 src/wifit3/errors.py,124,wifit3-types,wifit3-types,crates/wifit3-types/src/error.rs,skeleton-partial,orchestrator-phase1,Typed error skeleton exists; taxonomy port pending.
 src/wifit3/host.py,14,wifit3-platform,wifit3-platform,crates/wifit3-platform/src/lib.rs,skeleton-partial,orchestrator-phase1,Termux detection mirrored in wifit3-platform.
-src/wifit3/id/__init__.py,17,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/lib.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/client.py,127,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/client.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/common.py,22,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/common.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/product.py,42,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/product.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/ssid.py,16,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/ssid.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/id/vendors.py,58700,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/vendors.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/__init__.py,44,wifit3-types,wifit3-types,crates/wifit3-types/src/lib.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/access_point.py,204,wifit3-types,wifit3-types,crates/wifit3-types/src/access_point.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/client.py,34,wifit3-types,wifit3-types,crates/wifit3-types/src/client.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/device_id.py,46,wifit3-types,wifit3-types,crates/wifit3-types/src/device_id.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/handshake.py,176,wifit3-types,wifit3-types,crates/wifit3-types/src/handshake.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/identity.py,257,wifit3-types,wifit3-types,crates/wifit3-types/src/identity.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/models/jobs.py,87,wifit3-types,wifit3-types,crates/wifit3-types/src/jobs.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/id/__init__.py,17,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/lib.rs,ported,unassigned,Ported fingerprint module surface and re-exports.
+src/wifit3/id/client.py,127,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/client.rs,ported,unassigned,Ported client category fingerprint rules.
+src/wifit3/id/common.py,22,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/lib.rs,ported,unassigned,Ported OUI lookup and canonical vendor helpers.
+src/wifit3/id/product.py,42,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/product.rs,ported,unassigned,Ported product/router fingerprint resolution.
+src/wifit3/id/ssid.py,16,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/ssid.rs,ported,unassigned,Ported SSID suffix stripping.
+src/wifit3/id/vendors.py,58700,wifit3-fingerprint,wifit3-fingerprint,crates/wifit3-fingerprint/src/generated_data.rs,ported,unassigned,Generated embedded OUI dataset; lookup parity tests in wifit3-fingerprint.
+src/wifit3/models/__init__.py,44,wifit3-types,wifit3-types,crates/wifit3-types/src/models/mod.rs,ported,unassigned,Ported model module surface and re-exports.
+src/wifit3/models/access_point.py,204,wifit3-types,wifit3-types,crates/wifit3-types/src/models/access_point.rs,ported,unassigned,Ported AccessPoint model and capture helpers.
+src/wifit3/models/client.py,34,wifit3-types,wifit3-types,crates/wifit3-types/src/models/client.rs,ported,unassigned,Ported Client model.
+src/wifit3/models/device_id.py,46,wifit3-types,wifit3-types,crates/wifit3-types/src/models/device_id.rs,ported,unassigned,Ported device identity/product models.
+src/wifit3/models/handshake.py,176,wifit3-types,wifit3-types,crates/wifit3-types/src/models/handshake.rs,ported,unassigned,Ported handshake capture model and EAPOL packet view.
+src/wifit3/models/identity.py,257,wifit3-types,wifit3-types,crates/wifit3-types/src/models/identity.rs,ported,unassigned,Ported AP/client identity evidence resolution.
+src/wifit3/models/jobs.py,87,wifit3-types,wifit3-types,crates/wifit3-types/src/models/jobs.rs,ported,unassigned,Ported job/tool result models.
 src/wifit3/persist/__init__.py,0,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/lib.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/persist/ap_state.py,484,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/ap_state.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/persist/capture_history.py,172,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/capture_history.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
@@ -648,7 +648,7 @@ src/wifit3/setup/linux.py,754,wifit3-platform,wifit3-platform,crates/wifit3-plat
 src/wifit3/setup/macos.py,23,wifit3-platform,wifit3-platform,crates/wifit3-platform/src/macos.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/setup/termux.py,22,wifit3-platform,wifit3-platform,crates/wifit3-platform/src/termux.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/setup/windows.py,666,wifit3-platform,wifit3-platform,crates/wifit3-platform/src/windows.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/text.py,36,wifit3-types,wifit3-types,crates/wifit3-types/src/text.rs,pending,unassigned,Shared text rules pending.
+src/wifit3/text.py,36,wifit3-types,wifit3-types,crates/wifit3-types/src/text.rs,ported,unassigned,Ported with SSID sanitization/display helpers and golden tests.
 src/wifit3/ui/__init__.py,0,wifit3-tui,wifit3-tui,crates/wifit3-tui/src/lib.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/ui/ansi_art.py,77,wifit3-tui,wifit3-tui,crates/wifit3-tui/src/ansi_art.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/ui/ap_table.py,704,wifit3-tui,wifit3-tui,crates/wifit3-tui/src/ap_table.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
