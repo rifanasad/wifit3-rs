@@ -147,12 +147,9 @@ impl HcFiles {
         if self.agg_path.exists() && read_pmkids(&self.agg_path).contains(pmkid) {
             return Some(self.agg_path.clone());
         }
-        for path in existing_captures(&self.captures_dir, &self.bssid, "_pmkid.hc22000") {
-            if read_pmkids(&path).contains(pmkid) {
-                return Some(path);
-            }
-        }
-        None
+        existing_captures(&self.captures_dir, &self.bssid, "_pmkid.hc22000")
+            .into_iter()
+            .find(|path| read_pmkids(path).contains(pmkid))
     }
 
     /// Persist handshake lines to the AP's `.hc22000` file, skipping ANonce duplicates.
@@ -254,10 +251,8 @@ impl HcFiles {
         if !merged_lines.is_empty() {
             write_lines(&self.agg_path, &merged_lines)?;
             for legacy in files_to_delete {
-                if !same_path(&legacy, &self.agg_path) {
-                    if fs::remove_file(&legacy).is_ok() {
-                        deleted += 1;
-                    }
+                if !same_path(&legacy, &self.agg_path) && fs::remove_file(&legacy).is_ok() {
+                    deleted += 1;
                 }
             }
             return Ok((1, deleted));

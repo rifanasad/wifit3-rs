@@ -11,11 +11,14 @@ use crate::config::Config;
 /// File name of the probed-SSID wordlist in `captures/`.
 pub const FILE_NAME: &str = "probed_ssids.txt";
 
+/// Callback invoked once per failed path with the path and the OS error.
+type OnError = dyn Fn(&Path, &io::Error);
+
 /// Appends each newly probed SSID to `{captures_dir}/probed_ssids.txt` while the
 /// `save_probed_ssids` preference is on. A failed path is reported once until the
 /// captures directory changes.
 pub struct ProbedSsidFile {
-    on_error: Box<dyn Fn(&Path, &io::Error)>,
+    on_error: Box<OnError>,
     loaded_path: Option<PathBuf>,
     failed_path: Option<PathBuf>,
     saved: BTreeSet<String>,

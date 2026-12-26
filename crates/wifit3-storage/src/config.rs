@@ -282,11 +282,8 @@ impl Config {
                 self.scanner_sort_delay = parsed;
             }
         }
-        if let Some(raw) = data.get("silenced_bssids") {
-            if let Value::Array(items) = raw {
-                self.silenced_bssids =
-                    items.iter().map(|item| python_str(item).to_lowercase()).collect();
-            }
+        if let Some(Value::Array(items)) = data.get("silenced_bssids") {
+            self.silenced_bssids = items.iter().map(|item| python_str(item).to_lowercase()).collect();
         }
         if let Some(Value::Table(stored)) = data.get("decloak") {
             self.decloaked_ssids = stored
@@ -326,7 +323,7 @@ impl Config {
         self.auto_crack = auto_crack(&data, self.auto_crack);
 
         let cpu_raw = table_entries(data.get("cpu_crack"));
-        self.extra_cpu_crack = extras_for(data.get("cpu_crack"), &CPU_KEYS);
+        self.extra_cpu_crack = extras_for(data.get("cpu_crack"), CPU_KEYS);
         apply_cpu(&cpu_raw, &mut self.cpu_crack);
 
         let mut hashcat_raw = BTreeMap::new();
@@ -340,7 +337,7 @@ impl Config {
             hashcat_raw.insert("wordlists".to_string(), value);
         }
         hashcat_raw.extend(table_entries(data.get("hashcat")));
-        self.extra_hashcat = extras_for(data.get("hashcat"), &HASHCAT_KEYS);
+        self.extra_hashcat = extras_for(data.get("hashcat"), HASHCAT_KEYS);
         apply_hashcat(&hashcat_raw, &mut self.hashcat);
 
         let mut hashtopolis_raw = BTreeMap::new();
@@ -350,7 +347,7 @@ impl Config {
             }
         }
         hashtopolis_raw.extend(table_entries(data.get("hashtopolis")));
-        self.extra_hashtopolis = extras_for(data.get("hashtopolis"), &HASHTOPOLIS_KEYS);
+        self.extra_hashtopolis = extras_for(data.get("hashtopolis"), HASHTOPOLIS_KEYS);
         apply_hashtopolis(&hashtopolis_raw, &mut self.hashtopolis);
 
         self.extra_top = data

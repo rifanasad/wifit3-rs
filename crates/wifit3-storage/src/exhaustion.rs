@@ -31,6 +31,11 @@ pub const EXHAUSTED_KEY: &str = "exhausted";
 /// `.meta` key holding recorded wordlist names.
 pub const WORDLISTS_KEY: &str = "wordlists";
 
+/// Per-identity hashline→epoch exhaustion records.
+type ExhaustedRecords = BTreeMap<String, BTreeMap<String, i64>>;
+/// Per-identity recorded wordlist names.
+type WordlistNames = BTreeMap<String, Vec<String>>;
+
 /// One wordlist identity that ran out on some of a capture's hashlines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exhaustion {
@@ -72,7 +77,7 @@ pub fn capture_hashline_ids(path: &Path) -> Vec<String> {
     out
 }
 
-fn parse_exhausted(meta: &MetaMap) -> BTreeMap<String, BTreeMap<String, i64>> {
+fn parse_exhausted(meta: &MetaMap) -> ExhaustedRecords {
     let mut out = BTreeMap::new();
     let Some(Value::Object(stored)) = meta.get(EXHAUSTED_KEY) else {
         return out;
@@ -90,7 +95,7 @@ fn parse_exhausted(meta: &MetaMap) -> BTreeMap<String, BTreeMap<String, i64>> {
     out
 }
 
-fn parse_wordlist_names(meta: &MetaMap) -> BTreeMap<String, Vec<String>> {
+fn parse_wordlist_names(meta: &MetaMap) -> WordlistNames {
     let mut out = BTreeMap::new();
     let Some(Value::Object(stored)) = meta.get(WORDLISTS_KEY) else {
         return out;
@@ -105,7 +110,7 @@ fn parse_wordlist_names(meta: &MetaMap) -> BTreeMap<String, Vec<String>> {
     out
 }
 
-fn exhausted_to_value(exhausted: &BTreeMap<String, BTreeMap<String, i64>>) -> Value {
+fn exhausted_to_value(exhausted: &ExhaustedRecords) -> Value {
     let mut outer = Map::new();
     for (identity, recorded) in exhausted {
         let mut inner = Map::new();
@@ -117,7 +122,7 @@ fn exhausted_to_value(exhausted: &BTreeMap<String, BTreeMap<String, i64>>) -> Va
     Value::Object(outer)
 }
 
-fn names_to_value(names: &BTreeMap<String, Vec<String>>) -> Value {
+fn names_to_value(names: &WordlistNames) -> Value {
     let mut outer = Map::new();
     for (identity, list) in names {
         outer.insert(
@@ -188,11 +193,9 @@ pub fn configured_wordlist_names(config: &Config) -> BTreeMap<String, String> {
     names
 }
 
-fn merged_records(
-    metas: &[MetaMap],
-) -> (BTreeMap<String, BTreeMap<String, i64>>, BTreeMap<String, Vec<String>>) {
-    let mut exhausted: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
-    let mut names: BTreeMap<String, Vec<String>> = BTreeMap::new();
+fn merged_records(metas: &[MetaMap]) -> (ExhaustedRecords, WordlistNames) {
+    let mut exhausted: ExhaustedRecords = BTreeMap::new();
+    let mut names: WordlistNames = BTreeMap::new();
     for meta in metas {
         for (identity, recorded) in parse_exhausted(meta) {
             let merged = exhausted.entry(identity).or_default();
@@ -213,14 +216,10 @@ fn merged_records(
     (exhausted, names)
 }
 
-fn names_for(
-    identities: &[String],
-    names: &BTreeMap<String, Vec<String>>,
-    config: &Config,
-) -> BTreeMap<String, Vec<String>> {
+fn names_for(identities: &[String], names: &WordlistNames, config: &Config) -> WordlistNames {
     let unnamed: Vec<String> = identities
         .iter()
-        .filter(|identity| names.get(*identity).map_or(true, Vec::is_empty))
+        .filter(|identity| names.get(*identity).is_none_or(Vec::is_empty))
         .cloned()
         .collect();
     let configured = if unnamed.is_empty() { BTreeMap::new() } else { configured_wordlist_names(config) };
