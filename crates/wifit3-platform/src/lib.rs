@@ -305,7 +305,7 @@ mod tests {
         assert!(parse_termux_usb_list("{}").is_err());
         assert!(parse_termux_usb_list("[1]").is_err());
         assert!(parse_termux_usb_list("[] trailing").is_err());
-        assert!(parse_termux_usb_list("[\"unterminated\"]").is_err());
+        assert!(parse_termux_usb_list("[\"unterminated").is_err());
     }
 
     #[test]
