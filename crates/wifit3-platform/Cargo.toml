@@ -9,4 +9,6 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+libc.workspace = true
 wifit3-types.workspace = true
+wifit3-usb.workspace = true

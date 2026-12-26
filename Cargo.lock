@@ -502,7 +502,9 @@ dependencies = [
 name = "wifit3-platform"
 version = "0.9.0+termux.1"
 dependencies = [
+ "libc",
  "wifit3-types",
+ "wifit3-usb",
 ]
 
 [[package]]
@@ -537,6 +539,7 @@ dependencies = [
 name = "wifit3-usb"
 version = "0.9.0+termux.1"
 dependencies = [
+ "libc",
  "wifit3-types",
 ]
 

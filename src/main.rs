@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
@@ -57,12 +58,20 @@ struct Cli {
     /// List USB device paths exposed by Termux:API, then exit (Termux only)
     #[arg(long = "list-usb", conflicts_with = "smoke")]
     list_usb: bool,
+
+    /// Internal callback mode: forward TERMUX_USB_FD to this Unix socket
+    #[arg(long = "termux-usb-callback", hide = true, value_name = "SOCKET")]
+    termux_usb_callback: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     init_logging(&cli);
     tracing::debug!(target: "wifit3", "argument parsing complete");
+
+    if let Some(socket) = cli.termux_usb_callback.as_deref() {
+        return run_termux_usb_callback(socket);
+    }
 
     if cli.smoke {
         return match run_smoke() {
@@ -104,6 +113,16 @@ fn init_logging(cli: &Cli) {
         .with_ansi(ansi)
         .init();
     tracing::debug!(target: "wifit3", level, "logging initialised");
+}
+
+fn run_termux_usb_callback(socket: &Path) -> ExitCode {
+    match wifit3_platform::send_fd(socket) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("wifit3: {err}");
+            ExitCode::from(EXIT_FAILURE)
+        }
+    }
 }
 
 fn run_list_usb() -> ExitCode {
@@ -281,6 +300,12 @@ fn run_smoke() -> Result<(), String> {
         "[ok] usb backend probe: name={} available={} ({})",
         probe.name, probe.available, probe.detail
     );
+
+    #[cfg(unix)]
+    {
+        wifit3_platform::bridge_self_test()?;
+        println!("[ok] termux usb bridge: same-binary callback descriptor handoff verified");
+    }
 
     tracing::info!(target: "wifit3", assets = tally.count, "smoke self-test checks passed");
     println!("smoke: PASS");

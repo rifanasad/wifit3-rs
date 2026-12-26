@@ -27,6 +27,7 @@ wifit3-platform = { path = "crates/wifit3-platform" }
 wifit3-tui = { path = "crates/wifit3-tui" }
 wifit3-devtools = { path = "crates/wifit3-devtools" }
 clap = { version = "4.6.10", features = ["derive"] }
+libc = "0.2.192"
 sha2 = "0.10.9"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

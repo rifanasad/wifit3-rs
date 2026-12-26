@@ -1,12 +1,50 @@
 //! Host detection and the Termux:API `termux-usb` bridge.
 //!
-//! Mirrors `wifit3.host.is_termux` and `wifit3.device.termux_usb` listing. Termux:API
-//! is an OS-provided helper that cannot be embedded in the binary, so it is invoked
-//! as an external process with a bounded timeout.
+//! Mirrors `wifit3.host.is_termux` plus the baseline `wifit3.device.termux_usb`
+//! listing, permission handshake, watcher/backoff manager and multi-context
+//! enumeration. Termux:API is an OS-provided helper that cannot be embedded in the
+//! binary, so it is invoked as an external process with a bounded timeout.
 
 mod generated_windows;
 
+#[cfg(unix)]
+mod fd_bridge;
+#[cfg(unix)]
+mod termux_usb;
+
 pub use generated_windows::*;
+
+#[cfg(unix)]
+pub use fd_bridge::{
+    CALLBACK_ENV, CALLBACK_FLAG, HandshakeListener, acquire_fd, bridge_self_test,
+    handshake_socket_path, receive_fd_from_stream, send_fd, send_fd_raw,
+};
+#[cfg(unix)]
+pub use termux_usb::{
+    ACQUIRE_BACKOFF, ACQUIRE_BACKOFF_MAX, ACQUIRE_TIMEOUT, BridgeOps, LIST_FAILURE_INTERVAL,
+    LIST_INTERVAL, TermuxManager, WatcherHandle, spawn_watcher,
+};
+#[cfg(all(unix, any(target_os = "linux", target_os = "android")))]
+pub use termux_usb::TermuxOps;
+
+#[cfg(all(test, unix))]
+pub(crate) mod tests_support {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_DIR: AtomicU64 = AtomicU64::new(1);
+
+    pub fn temp_dir(label: &str) -> PathBuf {
+        let sequence = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let mut path = std::env::temp_dir();
+        path.push(format!(
+            "wifit3-platform-{}-{label}-{sequence}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path).expect("create test temp dir");
+        path
+    }
+}
 
 use std::ffi::OsString;
 use std::fmt;
@@ -26,6 +64,7 @@ pub enum PlatformError {
     Timeout(Duration),
     Exit { code: Option<i32>, stderr: String },
     Parse(String),
+    Bridge(String),
 }
 
 impl fmt::Display for PlatformError {
@@ -40,6 +79,7 @@ impl fmt::Display for PlatformError {
                 write!(f, "{TERMUX_USB_BINARY} exited with status {code}: {stderr}")
             }
             PlatformError::Parse(msg) => write!(f, "invalid {TERMUX_USB_BINARY} output: {msg}"),
+            PlatformError::Bridge(msg) => write!(f, "{msg}"),
         }
     }
 }
