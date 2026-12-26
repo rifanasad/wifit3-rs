@@ -99,8 +99,7 @@ pub fn read_wep_key_hex(text: &str) -> Option<String> {
     while let Some(offset) = text[search_from..].find(marker) {
         let mut rest = &text[search_from + offset + marker.len()..];
         rest = rest.trim_start_matches(|c: char| c.is_whitespace());
-        let digits: String =
-            rest.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
         if !digits.is_empty() {
             return Some(digits);
         }
@@ -118,11 +117,12 @@ pub fn read_wps_psk(text: &str) -> Option<String> {
     let mut line_start = true;
     let mut index = 0;
     while index < bytes.len() {
-        let at_marker =
-            line_start && bytes[index..].starts_with(marker);
+        let at_marker = line_start && bytes[index..].starts_with(marker);
         if at_marker {
             let rest = &text[index + marker.len()..];
-            if let Some(start) = rest.char_indices().find(|(_, c)| !c.is_whitespace()).map(|(i, _)| i) {
+            if let Some(start) =
+                rest.char_indices().find(|(_, c)| !c.is_whitespace()).map(|(i, _)| i)
+            {
                 let tail = &rest[start..];
                 let end = tail.find('\n').unwrap_or(tail.len());
                 return Some(tail[..end].to_string());

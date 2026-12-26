@@ -148,7 +148,8 @@ impl MetaStore {
     }
 
     fn add_path(&self, path: &Path) {
-        let Some(dashed) = meta_bssid_from_name(path.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+        let Some(dashed) =
+            meta_bssid_from_name(path.file_name().and_then(|n| n.to_str()).unwrap_or(""))
         else {
             return;
         };
@@ -170,10 +171,7 @@ impl MetaStore {
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
                 if let Some(dashed) = meta_bssid_from_name(&name) {
-                    found
-                        .entry(dashed)
-                        .or_default()
-                        .insert(self.captures_dir.join(name.as_ref()));
+                    found.entry(dashed).or_default().insert(self.captures_dir.join(name.as_ref()));
                 }
             }
         }
@@ -274,7 +272,10 @@ mod tests {
             meta_path(dir, Some("Café Net"), "AA:BB:CC:DD:EE:FF"),
             dir.join("Caf__Net_aa-bb-cc-dd-ee-ff.meta")
         );
-        assert_eq!(meta_path(dir, None, "aa:bb:cc:dd:ee:ff").file_name().unwrap(), "hidden_aa-bb-cc-dd-ee-ff.meta");
+        assert_eq!(
+            meta_path(dir, None, "aa:bb:cc:dd:ee:ff").file_name().unwrap(),
+            "hidden_aa-bb-cc-dd-ee-ff.meta"
+        );
     }
 
     #[test]
@@ -334,9 +335,8 @@ mod tests {
     fn update_meta_omits_hidden_ssid_and_writes_ssid_hex() {
         let dir = temp_dir("hidden");
         let store = MetaStore::new(&dir);
-        let path = store
-            .update_meta(None, "aa:bb:cc:dd:ee:ff", None, MetaFields::new())
-            .expect("write");
+        let path =
+            store.update_meta(None, "aa:bb:cc:dd:ee:ff", None, MetaFields::new()).expect("write");
         let data = store.read_meta(&path);
         assert_eq!(data.len(), 1);
         assert_eq!(data.get("bssid"), Some(&json!("aa:bb:cc:dd:ee:ff")));

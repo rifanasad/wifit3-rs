@@ -79,7 +79,12 @@ fn hex_to_bytes(value: &str) -> Option<Vec<u8>> {
 }
 
 /// The SAE*01 hashcat line of a hunting-and-pecking group-19 PWE; empty SSID for hidden.
-pub fn hc49800_line(pwe_x: &[u8], ap_mac: &[u8; 6], client_mac: &[u8; 6], ssid_bytes: &[u8]) -> String {
+pub fn hc49800_line(
+    pwe_x: &[u8],
+    ap_mac: &[u8; 6],
+    client_mac: &[u8; 6],
+    ssid_bytes: &[u8],
+) -> String {
     format!(
         "SAE*01*{}*{}*{}*{}",
         hex_fixed(pwe_x, HEX_LENGTH),
@@ -116,7 +121,9 @@ pub fn hc49800_path(sae_path: &Path) -> PathBuf {
 }
 
 fn mac_bytes(value: &str) -> Option<[u8; 6]> {
-    Bssid::parse(value).ok().map(|bssid| *bssid.as_bytes())
+    Bssid::parse(value)
+        .ok()
+        .map(|bssid| *bssid.as_bytes())
         .or_else(|| MacAddress::parse(value).ok().map(|mac| mac.bytes()))
 }
 
@@ -135,7 +142,8 @@ pub fn write_hc49800(capture: &SaeCapture, sae_path: &Path) -> Result<()> {
     let Some(client_mac) = mac_bytes(&capture.client_mac) else {
         return Ok(());
     };
-    let line = hc49800_line(pwe_x, &ap_mac, &client_mac, capture.ssid_bytes.as_deref().unwrap_or(&[]));
+    let line =
+        hc49800_line(pwe_x, &ap_mac, &client_mac, capture.ssid_bytes.as_deref().unwrap_or(&[]));
     fs::write(hc49800_path(sae_path), format!("{line}\n"))?;
     Ok(())
 }
@@ -309,7 +317,8 @@ mod tests {
         assert_eq!(stored.ssid_bytes, Some(vec![0xff, 0xfe, 0x00]));
 
         let line = hc49800_line(
-            &hex_to_bytes("00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff").unwrap(),
+            &hex_to_bytes("00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff")
+                .unwrap(),
             &[0x02, 0, 0, 0, 0, 1],
             &[0x02, 0, 0, 0, 0, 2],
             b"",
@@ -323,15 +332,18 @@ mod tests {
         let dir = temp_dir("hc49800");
         let mut commit = capture();
         commit.method = SaeCommitStatus::HuntAndPeck;
-        commit.pwe_x = Some(hex_to_bytes(
-            "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff",
-        )
-        .unwrap());
+        commit.pwe_x = Some(
+            hex_to_bytes("00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff")
+                .unwrap(),
+        );
         commit.pwe_y = Some(commit.element_y.clone());
         let path = dir.join(format!("example_02-00-00-00-00-01_1765900000{SAE_SUFFIX}"));
         write_sae_capture(&commit, &path).expect("write");
         let hashcat = hc49800_path(&path);
-        assert_eq!(hashcat.file_name().unwrap().to_str().unwrap(), "example_02-00-00-00-00-01_1765900000.hc49800");
+        assert_eq!(
+            hashcat.file_name().unwrap().to_str().unwrap(),
+            "example_02-00-00-00-00-01_1765900000.hc49800"
+        );
         assert_eq!(
             fs::read(&hashcat).expect("read"),
             b"SAE*01*00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff*020000000001*020000000002*6578616d706c65\n"
@@ -346,7 +358,8 @@ mod tests {
         fs::write(&bad, "{not json").expect("write");
         assert!(read_sae_capture(&bad).is_none());
         let missing_scalar = dir.join("missing.json");
-        fs::write(&missing_scalar, r#"{"bssid": "02:00:00:00:00:01", "status": 126}"#).expect("write");
+        fs::write(&missing_scalar, r#"{"bssid": "02:00:00:00:00:01", "status": 126}"#)
+            .expect("write");
         assert!(read_sae_capture(&missing_scalar).is_none());
         assert!(read_sae_capture(&dir.join("absent.json")).is_none());
         let _ = fs::remove_dir_all(&dir);
@@ -357,7 +370,10 @@ mod tests {
         let dir = temp_dir("save");
         let first = save_sae_capture(&dir, &capture()).expect("first");
         assert!(first.was_new);
-        assert_eq!(first.path.file_name().unwrap().to_str().unwrap(), "example_02-00-00-00-00-01_1765900000_sae.json");
+        assert_eq!(
+            first.path.file_name().unwrap().to_str().unwrap(),
+            "example_02-00-00-00-00-01_1765900000_sae.json"
+        );
 
         let mut again = capture();
         again.captured_at = 1_765_900_999;
@@ -377,7 +393,8 @@ mod tests {
     #[test]
     fn hc51200_line_encodes_password_identifier() {
         let line = hc51200_line(
-            &hex_to_bytes("00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff").unwrap(),
+            &hex_to_bytes("00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff")
+                .unwrap(),
             &[0x02, 0, 0, 0, 0, 1],
             &[0x02, 0, 0, 0, 0, 2],
             b"example",

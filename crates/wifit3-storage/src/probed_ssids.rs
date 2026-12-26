@@ -115,10 +115,7 @@ fn read_saved(path: &Path) -> io::Result<BTreeSet<String>> {
         Err(error) => return Err(error),
     };
     let text = String::from_utf8_lossy(&bytes);
-    Ok(text
-        .split('\n')
-        .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
-        .collect())
+    Ok(text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line).to_string()).collect())
 }
 
 #[cfg(test)]
@@ -152,7 +149,9 @@ mod tests {
         let errors: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
         let mut tracker = ProbedSsidFile::new({
             let errors = Rc::clone(&errors);
-            move |path: &Path, _: &io::Error| errors.borrow_mut().push(path.to_string_lossy().into_owned())
+            move |path: &Path, _: &io::Error| {
+                errors.borrow_mut().push(path.to_string_lossy().into_owned())
+            }
         });
         tracker.sync(&config(&dir, false), &set(&["HomeNet"]));
         assert!(!dir.join(FILE_NAME).exists());
@@ -193,7 +192,9 @@ mod tests {
         let errors: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
         let mut tracker = ProbedSsidFile::new({
             let errors = Rc::clone(&errors);
-            move |path: &Path, _: &io::Error| errors.borrow_mut().push(path.to_string_lossy().into_owned())
+            move |path: &Path, _: &io::Error| {
+                errors.borrow_mut().push(path.to_string_lossy().into_owned())
+            }
         });
         let mut probed = set(&["Alpha"]);
         for ssid in ["Bravo", "Charlie", "Delta"] {

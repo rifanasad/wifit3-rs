@@ -261,8 +261,8 @@ impl Config {
 
     /// Parse TOML text into this config; parse errors leave `self` untouched.
     pub fn load_str(&mut self, text: &str) -> Result<(), ConfigError> {
-        let table: toml::Table =
-            toml::from_str(text).map_err(|e| ConfigError::new(format!("Invalid config TOML: {e}")))?;
+        let table: toml::Table = toml::from_str(text)
+            .map_err(|e| ConfigError::new(format!("Invalid config TOML: {e}")))?;
         self.apply_table(table);
         Ok(())
     }
@@ -283,7 +283,8 @@ impl Config {
             }
         }
         if let Some(Value::Array(items)) = data.get("silenced_bssids") {
-            self.silenced_bssids = items.iter().map(|item| python_str(item).to_lowercase()).collect();
+            self.silenced_bssids =
+                items.iter().map(|item| python_str(item).to_lowercase()).collect();
         }
         if let Some(Value::Table(stored)) = data.get("decloak") {
             self.decloaked_ssids = stored
@@ -367,18 +368,12 @@ impl Config {
         text.push_str(&format!("theme = {}\n", fmt_str(&self.theme)));
         text.push_str(&format!("log_level = {}\n", fmt_str(&self.log_level)));
         text.push_str(&format!("scanner_sort = {}\n", fmt_str(&self.scanner_sort)));
-        text.push_str(&format!(
-            "scanner_sort_reverse = {}\n",
-            fmt_bool(self.scanner_sort_reverse)
-        ));
+        text.push_str(&format!("scanner_sort_reverse = {}\n", fmt_bool(self.scanner_sort_reverse)));
         text.push_str(&format!("scanner_sort_delay = {}\n", fmt_float(self.scanner_sort_delay)));
         text.push_str(&format!("silenced_bssids = {}\n", fmt_string_list(&self.silenced_bssids)));
         text.push_str(&format!("hide_silenced = {}\n", fmt_bool(self.hide_silenced)));
         text.push_str(&format!("wps_auto_pbc = {}\n", fmt_bool(self.wps_auto_pbc)));
-        text.push_str(&format!(
-            "enable_dfs_channels = {}\n",
-            fmt_bool(self.enable_dfs_channels)
-        ));
+        text.push_str(&format!("enable_dfs_channels = {}\n", fmt_bool(self.enable_dfs_channels)));
         let auto = self.auto_crack.map(ToolName::as_str).unwrap_or("");
         text.push_str(&format!("auto_crack = {}\n", fmt_str(auto)));
 
@@ -427,14 +422,8 @@ const HASHCAT_KEYS: &[&str] = &[
     "ap_ssid_passwords",
     "probed_ssid_passwords",
 ];
-const HASHTOPOLIS_KEYS: &[&str] = &[
-    "url",
-    "access_key",
-    "wordlist_id",
-    "wordlist_name",
-    "access_group_id",
-    "access_group_name",
-];
+const HASHTOPOLIS_KEYS: &[&str] =
+    &["url", "access_key", "wordlist_id", "wordlist_name", "access_group_id", "access_group_name"];
 
 fn apply_string(data: &toml::Table, key: &str, target: &mut String) {
     if let Some(Value::String(value)) = data.get(key) {
@@ -599,8 +588,8 @@ fn fmt_float(value: f64) -> String {
 }
 
 fn fmt_str(value: &str) -> String {
-    let needs_basic = value.contains('\'')
-        || value.chars().any(|c| c == '\n' || c == '\r' || c.is_control());
+    let needs_basic =
+        value.contains('\'') || value.chars().any(|c| c == '\n' || c == '\r' || c.is_control());
     if !needs_basic {
         format!("'{value}'")
     } else {
@@ -632,8 +621,7 @@ fn fmt_key(key: &str) -> String {
 }
 
 fn fmt_string_list(values: &[String]) -> String {
-    let joined =
-        values.iter().map(|value| fmt_str(value)).collect::<Vec<_>>().join(", ");
+    let joined = values.iter().map(|value| fmt_str(value)).collect::<Vec<_>>().join(", ");
     format!("[{joined}]")
 }
 
@@ -666,10 +654,7 @@ fn table_lines_cpu(settings: &CpuCrackSettings) -> Vec<String> {
     }
     lines.push(format!("default_passwords = {}\n", fmt_bool(settings.default_passwords)));
     lines.push(format!("ap_ssid_passwords = {}\n", fmt_bool(settings.ap_ssid_passwords)));
-    lines.push(format!(
-        "probed_ssid_passwords = {}\n",
-        fmt_bool(settings.probed_ssid_passwords)
-    ));
+    lines.push(format!("probed_ssid_passwords = {}\n", fmt_bool(settings.probed_ssid_passwords)));
     lines
 }
 
@@ -690,10 +675,7 @@ fn table_lines_hashcat(settings: &HashcatSettings) -> Vec<String> {
     }
     lines.push(format!("default_passwords = {}\n", fmt_bool(settings.default_passwords)));
     lines.push(format!("ap_ssid_passwords = {}\n", fmt_bool(settings.ap_ssid_passwords)));
-    lines.push(format!(
-        "probed_ssid_passwords = {}\n",
-        fmt_bool(settings.probed_ssid_passwords)
-    ));
+    lines.push(format!("probed_ssid_passwords = {}\n", fmt_bool(settings.probed_ssid_passwords)));
     lines
 }
 
@@ -720,26 +702,14 @@ fn table_lines_hashtopolis(settings: &HashtopolisSettings) -> Vec<String> {
     lines
 }
 
-fn render_table(
-    name: &str,
-    mut lines: Vec<String>,
-    extras: &BTreeMap<String, Value>,
-) -> String {
+fn render_table(name: &str, mut lines: Vec<String>, extras: &BTreeMap<String, Value>) -> String {
     for (key, value) in extras {
         lines.push(format!("{} = {}\n", fmt_key(key), fmt_value(value)));
     }
-    if lines.is_empty() {
-        String::new()
-    } else {
-        format!("\n[{name}]\n{}", lines.concat())
-    }
+    if lines.is_empty() { String::new() } else { format!("\n[{name}]\n{}", lines.concat()) }
 }
 
-fn table_text(
-    name: &str,
-    settings: &CpuCrackSettings,
-    extras: &BTreeMap<String, Value>,
-) -> String {
+fn table_text(name: &str, settings: &CpuCrackSettings, extras: &BTreeMap<String, Value>) -> String {
     render_table(name, table_lines_cpu(settings), extras)
 }
 

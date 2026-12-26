@@ -60,7 +60,9 @@ pub fn wordlist_identity(path: &Path) -> io::Result<String> {
     let modified = metadata.modified()?;
     let nanos = match modified.duration_since(UNIX_EPOCH) {
         Ok(duration) => duration.as_nanos(),
-        Err(_) => return Err(io::Error::new(io::ErrorKind::InvalidInput, "mtime before UNIX epoch")),
+        Err(_) => {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "mtime before UNIX epoch"));
+        }
     };
     Ok(format!("{size}:{nanos}"))
 }
@@ -222,7 +224,8 @@ fn names_for(identities: &[String], names: &WordlistNames, config: &Config) -> W
         .filter(|identity| names.get(*identity).is_none_or(Vec::is_empty))
         .cloned()
         .collect();
-    let configured = if unnamed.is_empty() { BTreeMap::new() } else { configured_wordlist_names(config) };
+    let configured =
+        if unnamed.is_empty() { BTreeMap::new() } else { configured_wordlist_names(config) };
     let mut resolved = BTreeMap::new();
     for identity in identities {
         resolved.insert(identity.clone(), names.get(identity).cloned().unwrap_or_default());
@@ -256,7 +259,8 @@ pub fn read_exhaustion(
     let wanted = dedup(capture_ids);
     let mut epochs_by_identity: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for (identity, recorded) in &exhausted {
-        let epochs: Vec<i64> = wanted.iter().filter_map(|capture_id| recorded.get(capture_id).copied()).collect();
+        let epochs: Vec<i64> =
+            wanted.iter().filter_map(|capture_id| recorded.get(capture_id).copied()).collect();
         if !epochs.is_empty() {
             epochs_by_identity.insert(identity.clone(), epochs);
         }
@@ -337,8 +341,10 @@ mod tests {
     use crate::meta_path;
 
     const BSSID: &str = "02:00:00:00:00:01";
-    const LINE_A: &str = "WPA*01*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*020000000001*020000000002*486f6d65***";
-    const LINE_B: &str = "WPA*01*bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb*020000000001*020000000003*486f6d65***";
+    const LINE_A: &str =
+        "WPA*01*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*020000000001*020000000002*486f6d65***";
+    const LINE_B: &str =
+        "WPA*01*bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb*020000000001*020000000003*486f6d65***";
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("wifit3-exh-{tag}-{}", std::process::id()));
@@ -349,7 +355,8 @@ mod tests {
 
     fn capture_file(dir: &Path, lines: &[&str]) -> std::path::PathBuf {
         let path = dir.join("Home_Net_02-00-00-00-00-01.hc22000");
-        fs::write(&path, lines.iter().map(|line| format!("{line}\n")).collect::<String>()).expect("write");
+        fs::write(&path, lines.iter().map(|line| format!("{line}\n")).collect::<String>())
+            .expect("write");
         path
     }
 
@@ -401,15 +408,18 @@ mod tests {
                 Some("Home Net"),
                 BSSID,
                 None,
-                MetaFields::new()
-                    .set("nickname", "den")
-                    .set(EXHAUSTED_KEY, exh_map(&[("9:100", &[(a.as_str(), 1000), (b.as_str(), future)])])),
+                MetaFields::new().set("nickname", "den").set(
+                    EXHAUSTED_KEY,
+                    exh_map(&[("9:100", &[(a.as_str(), 1000), (b.as_str(), future)])]),
+                ),
             )
             .expect("seed");
-        record_exhausted(&dir, Some("Home_Net"), BSSID, "9:100", "a.txt", &[a.clone(), b.clone()]).expect("record");
+        record_exhausted(&dir, Some("Home_Net"), BSSID, "9:100", "a.txt", &[a.clone(), b.clone()])
+            .expect("record");
 
         let capture_ids = capture_hashline_ids(&path);
-        let found = read_exhaustion(&Config::default(), &store.read_bssid_metas(BSSID), &capture_ids);
+        let found =
+            read_exhaustion(&Config::default(), &store.read_bssid_metas(BSSID), &capture_ids);
         let exhaustion = found.get("9:100").expect("9:100");
         assert_eq!(exhaustion.wordlist_names, vec!["a.txt"]);
         assert_eq!(exhaustion.exhausted_hashlines, 2);
@@ -429,13 +439,25 @@ mod tests {
         let a = hashline_id(LINE_A);
         let b = hashline_id(LINE_B);
         record_exhausted(&dir, Some("Old"), BSSID, "9:100", "a.txt", &[a.clone()]).expect("old");
-        record_exhausted(&dir, Some("New"), BSSID, "9:100", "a-copy.txt", &[b.clone()]).expect("new");
-        let found = read_exhaustion(&Config::default(), &store.read_bssid_metas(BSSID), &[a.clone(), b.clone()]);
+        record_exhausted(&dir, Some("New"), BSSID, "9:100", "a-copy.txt", &[b.clone()])
+            .expect("new");
+        let found = read_exhaustion(
+            &Config::default(),
+            &store.read_bssid_metas(BSSID),
+            &[a.clone(), b.clone()],
+        );
         let exhaustion = found.get("9:100").expect("9:100");
         assert_eq!(exhaustion.exhausted_hashlines, 2);
         assert!(exhaustion.wordlist_names.contains(&"a.txt".to_string()));
         assert!(exhaustion.wordlist_names.contains(&"a-copy.txt".to_string()));
-        assert!(read_exhaustion(&Config::default(), &store.read_bssid_metas(BSSID), &[hashline_id("WPA*other")]).is_empty());
+        assert!(
+            read_exhaustion(
+                &Config::default(),
+                &store.read_bssid_metas(BSSID),
+                &[hashline_id("WPA*other")]
+            )
+            .is_empty()
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -445,7 +467,8 @@ mod tests {
         let store = MetaStore::new(&dir);
         let a = hashline_id(LINE_A);
         let b = hashline_id(LINE_B);
-        record_exhausted(&dir, Some("Old"), BSSID, "9:100", "a.txt", &[a.clone(), b.clone()]).expect("old");
+        record_exhausted(&dir, Some("Old"), BSSID, "9:100", "a.txt", &[a.clone(), b.clone()])
+            .expect("old");
         record_exhausted(
             &dir,
             Some("New"),

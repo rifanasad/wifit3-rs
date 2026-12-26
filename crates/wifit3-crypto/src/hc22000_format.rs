@@ -68,11 +68,7 @@ impl Hc22000Line {
 
     /// Bits 0-2 of an EAPOL line's message-pair field (0 = M1+M2); None for a PMKID.
     pub fn eapol_message_pair(&self) -> Option<u32> {
-        if self.is_pmkid() {
-            None
-        } else {
-            Some(self.message_pair_bits() & 0x07)
-        }
+        if self.is_pmkid() { None } else { Some(self.message_pair_bits() & 0x07) }
     }
 
     /// `PMKID`, or the EAPOL messages the line pairs, e.g. `M2+M3`.
@@ -162,10 +158,15 @@ pub fn parse_hc22000(line: &str) -> Option<Hc22000Line> {
         return None;
     }
     if kind == 1 || kind == 3 {
-        if !parts[6].is_empty() || !parts[7].is_empty() || (!parts[8].is_empty() && !is_hex(parts[8], Some(2), None)) {
+        if !parts[6].is_empty()
+            || !parts[7].is_empty()
+            || (!parts[8].is_empty() && !is_hex(parts[8], Some(2), None))
+        {
             return None;
         }
-    } else if !(is_hex(parts[6], Some(64), None) && is_hex(parts[7], None, None) && is_hex(parts[8], Some(2), None))
+    } else if !(is_hex(parts[6], Some(64), None)
+        && is_hex(parts[7], None, None)
+        && is_hex(parts[8], Some(2), None))
     {
         return None;
     }
@@ -259,9 +260,9 @@ pub fn eapol_hashlines(ssid_bytes: &[u8], hs: &Handshake) -> Vec<String> {
 mod tests {
     use super::*;
 
-    const HANDSHAKE: &str =
-        "WPA*02*01010101010101010101010101010101*aabbccddeeff*112233445566*5465737431*1111111111111111111111111111111111111111111111111111111111111111**02";
-    const PMKID: &str = "WPA*01*33333333333333333333333333333333*aabbccddeeff*112233445566*5465737431***";
+    const HANDSHAKE: &str = "WPA*02*01010101010101010101010101010101*aabbccddeeff*112233445566*5465737431*1111111111111111111111111111111111111111111111111111111111111111**02";
+    const PMKID: &str =
+        "WPA*01*33333333333333333333333333333333*aabbccddeeff*112233445566*5465737431***";
 
     #[test]
     fn parse_accepts_and_normalizes_valid_lines() {
@@ -288,15 +289,33 @@ mod tests {
     #[test]
     fn parse_rejects_malformed_lines() {
         assert!(parse_hc22000("").is_none());
-        assert!(parse_hc22000("WPA*05*{}*aabbccddeeff*112233445566*5465737431***".replace("{}", &"00".repeat(16))).is_none());
+        assert!(
+            parse_hc22000(
+                "WPA*05*{}*aabbccddeeff*112233445566*5465737431***".replace("{}", &"00".repeat(16))
+            )
+            .is_none()
+        );
         // Wrong field count for the kind.
         assert!(parse_hc22000("WPA*01*aabb*11*22*33***").is_none());
         // PMKID with a non-empty ANonce field.
-        assert!(parse_hc22000(&format!("WPA*01*{}*aabbccddeeff*112233445566*5465737431*{}***", "00".repeat(16), "11")).is_none());
+        assert!(
+            parse_hc22000(&format!(
+                "WPA*01*{}*aabbccddeeff*112233445566*5465737431*{}***",
+                "00".repeat(16),
+                "11"
+            ))
+            .is_none()
+        );
         // Odd-length hex.
         assert!(parse_hc22000("WPA*01*0*aabbccddeeff*112233445566*5465737431***").is_none());
         // FT line missing an identifier.
-        assert!(parse_hc22000(&format!("WPA*03*{}*aabbccddeeff*112233445566*5465737431***0000**", "00".repeat(16))).is_none());
+        assert!(
+            parse_hc22000(&format!(
+                "WPA*03*{}*aabbccddeeff*112233445566*5465737431***0000**",
+                "00".repeat(16)
+            ))
+            .is_none()
+        );
     }
 
     #[test]

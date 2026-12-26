@@ -22,9 +22,7 @@ pub mod save;
 pub use common::{
     LegacyCaptureName, parse_aggregated_hc22000_filename, parse_legacy_capture_filename,
 };
-pub use config::{
-    Config, ConfigError, CpuCrackSettings, HashcatSettings, HashtopolisSettings,
-};
+pub use config::{Config, ConfigError, CpuCrackSettings, HashcatSettings, HashtopolisSettings};
 pub use exhaustion::{ExhaustedWordlist, Exhaustion};
 pub use probed_ssids::ProbedSsidFile;
 pub use sae_capture::SaeCapture;

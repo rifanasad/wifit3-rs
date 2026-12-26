@@ -64,9 +64,14 @@ mod tests {
         std::fs::write(dir.join("a.txt"), b"y").expect("a");
         let single = dir.join("a.txt");
 
-        let expanded = expand_wordlists(&[dir.to_string_lossy().into_owned(), single.to_string_lossy().into_owned()]);
-        let names: Vec<String> =
-            expanded.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let expanded = expand_wordlists(&[
+            dir.to_string_lossy().into_owned(),
+            single.to_string_lossy().into_owned(),
+        ]);
+        let names: Vec<String> = expanded
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         // Directory contributes a.txt then b.txt (sorted); the explicit file follows.
         assert_eq!(names, vec!["a.txt", "b.txt", "a.txt"]);
 

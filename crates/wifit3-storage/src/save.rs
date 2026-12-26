@@ -118,8 +118,11 @@ impl HcFiles {
     pub fn new(captures_dir: impl Into<PathBuf>, ssid: Option<&str>, bssid: &str) -> Self {
         let captures_dir = captures_dir.into();
         let ssid = ssid.unwrap_or("").to_string();
-        let agg_path =
-            captures_dir.join(format!("{}_{}.hc22000", safe_ssid(Some(&ssid)), bssid_to_dashed(bssid)));
+        let agg_path = captures_dir.join(format!(
+            "{}_{}.hc22000",
+            safe_ssid(Some(&ssid)),
+            bssid_to_dashed(bssid)
+        ));
         Self { captures_dir, ssid, bssid: bssid.to_string(), agg_path }
     }
 
@@ -284,15 +287,17 @@ fn append_lines(path: &Path, lines: &[String]) -> Result<()> {
 fn require_ssid<'a>(ap: &'a AccessPoint, what: &str) -> Result<&'a [u8]> {
     let hidden = ap.ssid.as_deref().unwrap_or("").is_empty() || ap.ssid_bytes.is_none();
     if hidden {
-        return Err(Wifit3Error::Message(format!(
-            "Cannot save a {what} when the SSID is hidden"
-        )));
+        return Err(Wifit3Error::Message(format!("Cannot save a {what} when the SSID is hidden")));
     }
     Ok(ap.ssid_bytes.as_ref().map(SsidBytes::as_bytes).unwrap_or(&[]))
 }
 
 /// Save (unless deduped) the 4-way handshake for `ap.handshakes[client_mac]`.
-pub fn save_handshake(captures_dir: &Path, ap: &AccessPoint, client_mac: &str) -> Result<Option<SaveResult>> {
+pub fn save_handshake(
+    captures_dir: &Path,
+    ap: &AccessPoint,
+    client_mac: &str,
+) -> Result<Option<SaveResult>> {
     let ssid_bytes = require_ssid(ap, "handshake")?;
     let Ok(client) = MacAddress::parse(client_mac) else {
         return Ok(None);
@@ -339,7 +344,11 @@ pub fn save_handshake(captures_dir: &Path, ap: &AccessPoint, client_mac: &str) -
 }
 
 /// Save (unless deduped) the PMKID for `ap.handshakes[client_mac]`.
-pub fn save_pmkid(captures_dir: &Path, ap: &AccessPoint, client_mac: &str) -> Result<Option<SaveResult>> {
+pub fn save_pmkid(
+    captures_dir: &Path,
+    ap: &AccessPoint,
+    client_mac: &str,
+) -> Result<Option<SaveResult>> {
     let ssid_bytes = require_ssid(ap, "PMKID")?;
     let Ok(client) = MacAddress::parse(client_mac) else {
         return Ok(None);
@@ -387,7 +396,9 @@ pub fn consolidate_hc_files(captures_dir: &Path) -> Result<(usize, usize)> {
             continue;
         }
         let bssid = bssid_to_colon(&parsed.bssid);
-        if let Some(group) = groups.iter_mut().find(|(ssid, key, _)| *ssid == parsed.ssid && *key == bssid) {
+        if let Some(group) =
+            groups.iter_mut().find(|(ssid, key, _)| *ssid == parsed.ssid && *key == bssid)
+        {
             group.2.push(path);
         } else {
             groups.push((parsed.ssid.clone(), bssid, vec![path]));
@@ -408,7 +419,8 @@ pub fn consolidate_hc_files(captures_dir: &Path) -> Result<(usize, usize)> {
 /// Write a recovered WEP key to a new file.
 pub fn write_wep_key(captures_dir: &Path, ap: &AccessPoint, key: &[u8]) -> Result<PathBuf> {
     fs::create_dir_all(captures_dir)?;
-    let path = fresh_path(captures_dir, ap.ssid.as_deref(), &ap.bssid.to_string(), "_wep_key.txt", None);
+    let path =
+        fresh_path(captures_dir, ap.ssid.as_deref(), &ap.bssid.to_string(), "_wep_key.txt", None);
     let mut lines = vec![
         format!("SSID:  {}", ap.ssid.as_deref().unwrap_or("<hidden>")),
         format!("BSSID: {}", ap.bssid),
@@ -426,9 +438,15 @@ pub fn write_wep_key(captures_dir: &Path, ap: &AccessPoint, key: &[u8]) -> Resul
 }
 
 /// Write a WPS-PIN credential to a new file, with no PSK line when `psk` is None.
-pub fn write_wps_pin(captures_dir: &Path, ap: &AccessPoint, pin: &str, psk: Option<&str>) -> Result<PathBuf> {
+pub fn write_wps_pin(
+    captures_dir: &Path,
+    ap: &AccessPoint,
+    pin: &str,
+    psk: Option<&str>,
+) -> Result<PathBuf> {
     fs::create_dir_all(captures_dir)?;
-    let path = fresh_path(captures_dir, ap.ssid.as_deref(), &ap.bssid.to_string(), "_wps_pin.txt", None);
+    let path =
+        fresh_path(captures_dir, ap.ssid.as_deref(), &ap.bssid.to_string(), "_wps_pin.txt", None);
     let mut body = format!("SSID: {}\nBSSID: {}\n", ap.ssid.as_deref().unwrap_or(""), ap.bssid);
     if let Some(psk) = psk {
         body.push_str(&format!("PSK: {psk}\n"));
@@ -444,7 +462,12 @@ pub fn write_wps_pbc(captures_dir: &Path, ap: &AccessPoint, psk: &str) -> Result
 }
 
 /// Write a passphrase recovered from a handshake/PMKID to a new file.
-pub fn write_wpa_psk(captures_dir: &Path, ssid: Option<&str>, bssid: &Bssid, psk: &str) -> Result<PathBuf> {
+pub fn write_wpa_psk(
+    captures_dir: &Path,
+    ssid: Option<&str>,
+    bssid: &Bssid,
+    psk: &str,
+) -> Result<PathBuf> {
     write_psk(captures_dir, ssid, &bssid.to_string(), psk, "_wpa_psk.txt")
 }
 
@@ -483,19 +506,27 @@ mod tests {
         dir
     }
 
-    fn ap_with_handshake(dir: &Path, anonce: &[u8; 32]) -> AccessPoint {
+    fn ap_with_handshake(dir: &Path, anonce_seed: u8) -> AccessPoint {
         let mut ap = AccessPoint::new(Bssid::parse("aa:bb:cc:dd:ee:ff").expect("bssid"));
         ap.ssid = Some("HomeNet".to_string());
         ap.ssid_bytes = Some(SsidBytes::new(b"HomeNet"));
-        let mut hs = EapolHandshake::new(ap.bssid, MacAddress::parse("11:22:33:44:55:66").expect("mac"));
-        hs.messages.push(handshake_message(1, 5, anonce, &vec![0u8; 16], 0));
+        let anonce = [anonce_seed; 32];
+        let mut hs =
+            EapolHandshake::new(ap.bssid, MacAddress::parse("11:22:33:44:55:66").expect("mac"));
+        hs.messages.push(handshake_message(1, 5, &anonce, &vec![0u8; 16], 0));
         hs.messages.push(handshake_message(2, 5, &vec![0xB0u8; 32], &vec![0xAAu8; 16], 22));
         ap.handshakes.insert(MacAddress::parse("11:22:33:44:55:66").expect("mac"), hs);
         let _ = dir;
         ap
     }
 
-    fn handshake_message(msg_num: u8, replay: u64, nonce: &[u8], mic: &[u8], key_data_len: u16) -> wifit3_types::models::handshake::HandshakeMessage {
+    fn handshake_message(
+        msg_num: u8,
+        replay: u64,
+        nonce: &[u8],
+        mic: &[u8],
+        key_data_len: u16,
+    ) -> wifit3_types::models::handshake::HandshakeMessage {
         let mut payload = vec![0u8; 99 + usize::from(key_data_len)];
         payload[0] = 0x02;
         payload[1] = 0x03;
@@ -525,28 +556,38 @@ mod tests {
     fn fresh_path_bumps_to_smallest_free_epoch() {
         let dir = temp_dir("fresh");
         let first = fresh_path(&dir, Some("HomeNet"), "aa:bb:cc:dd:ee:ff", "_x.txt", Some(5));
-        assert_eq!(first.file_name().unwrap().to_str().unwrap(), "HomeNet_aa-bb-cc-dd-ee-ff_5_x.txt");
+        assert_eq!(
+            first.file_name().unwrap().to_str().unwrap(),
+            "HomeNet_aa-bb-cc-dd-ee-ff_5_x.txt"
+        );
         fs::write(&first, b"x").expect("seed");
         let second = fresh_path(&dir, Some("HomeNet"), "aa:bb:cc:dd:ee:ff", "_x.txt", Some(5));
-        assert_eq!(second.file_name().unwrap().to_str().unwrap(), "HomeNet_aa-bb-cc-dd-ee-ff_6_x.txt");
+        assert_eq!(
+            second.file_name().unwrap().to_str().unwrap(),
+            "HomeNet_aa-bb-cc-dd-ee-ff_6_x.txt"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn hc_files_dedupes_handshake_and_pmkid() {
         let dir = temp_dir("hc");
-        let ap = ap_with_handshake(&dir, b"\xA0");
+        let ap = ap_with_handshake(&dir, 0xA0);
         let first = save_handshake(&dir, &ap, "11:22:33:44:55:66").expect("save").expect("result");
         assert!(first.was_new);
-        assert_eq!(first.path.file_name().unwrap().to_str().unwrap(), "HomeNet_aa-bb-cc-dd-ee-ff.hc22000");
+        assert_eq!(
+            first.path.file_name().unwrap().to_str().unwrap(),
+            "HomeNet_aa-bb-cc-dd-ee-ff.hc22000"
+        );
 
-        let ap2 = ap_with_handshake(&dir, b"\xA0");
+        let ap2 = ap_with_handshake(&dir, 0xA0);
         let again = save_handshake(&dir, &ap2, "11:22:33:44:55:66").expect("save").expect("result");
         assert!(!again.was_new);
         assert_eq!(again.path, first.path);
 
-        let ap3 = ap_with_handshake(&dir, b"\xC0");
-        let second = save_handshake(&dir, &ap3, "11:22:33:44:55:66").expect("save").expect("result");
+        let ap3 = ap_with_handshake(&dir, 0xC0);
+        let second =
+            save_handshake(&dir, &ap3, "11:22:33:44:55:66").expect("save").expect("result");
         assert!(second.was_new);
         let body = fs::read_to_string(&first.path).expect("body");
         assert_eq!(body.lines().count(), 2);
@@ -576,21 +617,54 @@ mod tests {
         let body = fs::read_to_string(&pin).expect("read");
         assert_eq!(body, "SSID: HomeNet\nBSSID: aa:bb:cc:dd:ee:ff\nPSK: abcdefgh\nPIN: 12345670\n");
 
-        let psk = write_wpa_psk(&dir, Some("Cafe WiFi"), &Bssid::parse("aa:bb:cc:dd:ee:ff").unwrap(), "hashcat!").expect("psk");
-        assert_eq!(fs::read_to_string(&psk).expect("read"), "SSID: Cafe WiFi\nBSSID: aa:bb:cc:dd:ee:ff\nPSK: hashcat!\n");
+        let psk = write_wpa_psk(
+            &dir,
+            Some("Cafe WiFi"),
+            &Bssid::parse("aa:bb:cc:dd:ee:ff").unwrap(),
+            "hashcat!",
+        )
+        .expect("psk");
+        assert_eq!(
+            fs::read_to_string(&psk).expect("read"),
+            "SSID: Cafe WiFi\nBSSID: aa:bb:cc:dd:ee:ff\nPSK: hashcat!\n"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn consolidate_merges_and_dedupes_legacy_files() {
         let dir = temp_dir("consolidate");
-        let hs1 = format!("WPA*02*{}*aabbccddeeff*112233445566*5465737431*{}**00", "01".repeat(16), "11".repeat(32));
-        let hs2 = format!("WPA*02*{}*aabbccddeeff*112233445566*5465737431*{}**00", "01".repeat(16), "22".repeat(32));
+        let hs1 = format!(
+            "WPA*02*{}*aabbccddeeff*112233445566*5465737431*{}**00",
+            "01".repeat(16),
+            "11".repeat(32)
+        );
+        let hs2 = format!(
+            "WPA*02*{}*aabbccddeeff*112233445566*5465737431*{}**00",
+            "01".repeat(16),
+            "22".repeat(32)
+        );
         let pmk = format!("WPA*01*{}*aabbccddeeff*112233445566*5465737431***", "33".repeat(16));
-        fs::write(dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000001_handshake.hc22000"), format!("{hs1}\n")).unwrap();
-        fs::write(dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000002_handshake.hc22000"), format!("{hs1}\n")).unwrap();
-        fs::write(dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000003_handshake.hc22000"), format!("{hs2}\n")).unwrap();
-        fs::write(dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000004_pmkid.hc22000"), format!("{pmk}\n")).unwrap();
+        fs::write(
+            dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000001_handshake.hc22000"),
+            format!("{hs1}\n"),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000002_handshake.hc22000"),
+            format!("{hs1}\n"),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000003_handshake.hc22000"),
+            format!("{hs2}\n"),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("HomeNet_aa-bb-cc-dd-ee-ff_1700000004_pmkid.hc22000"),
+            format!("{pmk}\n"),
+        )
+        .unwrap();
 
         let (migrated, deleted) = consolidate_hc_files(&dir).expect("consolidate");
         assert_eq!((migrated, deleted), (1, 4));
