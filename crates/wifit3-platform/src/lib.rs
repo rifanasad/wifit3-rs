@@ -19,13 +19,13 @@ pub use fd_bridge::{
     CALLBACK_ENV, CALLBACK_FLAG, HandshakeListener, acquire_fd, bridge_self_test,
     handshake_socket_path, receive_fd_from_stream, send_fd, send_fd_raw,
 };
+#[cfg(all(unix, any(target_os = "linux", target_os = "android")))]
+pub use termux_usb::TermuxOps;
 #[cfg(unix)]
 pub use termux_usb::{
     ACQUIRE_BACKOFF, ACQUIRE_BACKOFF_MAX, ACQUIRE_TIMEOUT, BridgeOps, LIST_FAILURE_INTERVAL,
     LIST_INTERVAL, TermuxManager, WatcherHandle, spawn_watcher,
 };
-#[cfg(all(unix, any(target_os = "linux", target_os = "android")))]
-pub use termux_usb::TermuxOps;
 
 #[cfg(all(test, unix))]
 pub(crate) mod tests_support {
@@ -37,10 +37,7 @@ pub(crate) mod tests_support {
     pub fn temp_dir(label: &str) -> PathBuf {
         let sequence = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
         let mut path = std::env::temp_dir();
-        path.push(format!(
-            "wifit3-platform-{}-{label}-{sequence}",
-            std::process::id()
-        ));
+        path.push(format!("wifit3-platform-{}-{label}-{sequence}", std::process::id()));
         std::fs::create_dir_all(&path).expect("create test temp dir");
         path
     }

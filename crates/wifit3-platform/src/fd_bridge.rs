@@ -35,6 +35,35 @@ const ACCEPT_POLL: Duration = Duration::from_millis(10);
 const REAP_GRACE: Duration = Duration::from_secs(5);
 const SELF_TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
+// `msg_controllen` and `cmsg_len` are `size_t` on glibc and Android but
+// `socklen_t` (`u32`) on musl. Converting through these helpers keeps the same
+// code compiling on every release target without casts that clippy would flag
+// on either side.
+#[cfg(target_env = "musl")]
+type ControlLen = u32;
+#[cfg(not(target_env = "musl"))]
+type ControlLen = usize;
+
+#[cfg(target_env = "musl")]
+fn to_control_len(value: usize) -> ControlLen {
+    value as u32
+}
+
+#[cfg(not(target_env = "musl"))]
+fn to_control_len(value: usize) -> ControlLen {
+    value
+}
+
+#[cfg(target_env = "musl")]
+fn from_control_len(value: ControlLen) -> usize {
+    value as usize
+}
+
+#[cfg(not(target_env = "musl"))]
+fn from_control_len(value: ControlLen) -> usize {
+    value
+}
+
 static SOCKET_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Path of the per-request handshake socket under `$PREFIX/tmp` (matching the
@@ -61,9 +90,10 @@ pub fn send_fd(sock_path: &Path) -> Result<(), PlatformError> {
         return Ok(());
     };
     let text = raw.to_string_lossy();
-    let fd = text.trim().parse::<RawFd>().map_err(|_| {
-        PlatformError::Bridge(format!("invalid {CALLBACK_ENV} value: {text}"))
-    })?;
+    let fd = text
+        .trim()
+        .parse::<RawFd>()
+        .map_err(|_| PlatformError::Bridge(format!("invalid {CALLBACK_ENV} value: {text}")))?;
     send_fd_raw(sock_path, fd)
 }
 
@@ -82,9 +112,8 @@ pub fn send_fd_raw(sock_path: &Path, fd: RawFd) -> Result<(), PlatformError> {
     };
     let mut control = [0u64; CONTROL_WORDS];
     // SAFETY: CMSG_SPACE is a pure size computation.
-    let control_len = unsafe {
-        libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as libc::c_uint) as usize
-    };
+    let control_len =
+        unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as libc::c_uint) as usize };
     if control_len > std::mem::size_of_val(&control) {
         return Err(PlatformError::Bridge(
             "control buffer is too small for SCM_RIGHTS".to_string(),
@@ -95,7 +124,7 @@ pub fn send_fd_raw(sock_path: &Path, fd: RawFd) -> Result<(), PlatformError> {
     msg.msg_iov = &mut iov;
     msg.msg_iovlen = 1;
     msg.msg_control = control.as_mut_ptr().cast();
-    msg.msg_controllen = control_len;
+    msg.msg_controllen = to_control_len(control_len);
     // SAFETY: msg has a valid iovec and aligned control buffer of CMSG_SPACE bytes.
     unsafe {
         let cmsg = libc::CMSG_FIRSTHDR(&msg);
@@ -106,7 +135,8 @@ pub fn send_fd_raw(sock_path: &Path, fd: RawFd) -> Result<(), PlatformError> {
         }
         (*cmsg).cmsg_level = libc::SOL_SOCKET;
         (*cmsg).cmsg_type = libc::SCM_RIGHTS;
-        (*cmsg).cmsg_len = libc::CMSG_LEN(std::mem::size_of::<RawFd>() as libc::c_uint) as usize;
+        let cmsg_len = libc::CMSG_LEN(std::mem::size_of::<RawFd>() as libc::c_uint) as usize;
+        (*cmsg).cmsg_len = to_control_len(cmsg_len);
         let data = libc::CMSG_DATA(cmsg).cast::<RawFd>();
         std::ptr::write_unaligned(data, fd);
     }
@@ -119,9 +149,7 @@ pub fn send_fd_raw(sock_path: &Path, fd: RawFd) -> Result<(), PlatformError> {
             if err.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
-            return Err(PlatformError::Bridge(format!(
-                "could not send the USB descriptor: {err}"
-            )));
+            return Err(PlatformError::Bridge(format!("could not send the USB descriptor: {err}")));
         }
         if rc as usize != HANDSHAKE_PAYLOAD.len() {
             return Err(PlatformError::Bridge(format!(
@@ -140,17 +168,14 @@ pub fn send_fd_raw(sock_path: &Path, fd: RawFd) -> Result<(), PlatformError> {
 /// on a rejected message is closed.
 pub fn receive_fd_from_stream(stream: &UnixStream) -> Result<Option<GrantedFd>, PlatformError> {
     let mut data = [0u8; RECV_DATA_LEN];
-    let mut iov = libc::iovec {
-        iov_base: data.as_mut_ptr().cast(),
-        iov_len: data.len(),
-    };
+    let mut iov = libc::iovec { iov_base: data.as_mut_ptr().cast(), iov_len: data.len() };
     let mut control = [0u64; CONTROL_WORDS];
     // SAFETY: an all-zero msghdr is a valid empty structure on every Unix target.
     let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
     msg.msg_iov = &mut iov;
     msg.msg_iovlen = 1;
     msg.msg_control = control.as_mut_ptr().cast();
-    msg.msg_controllen = std::mem::size_of_val(&control);
+    msg.msg_controllen = to_control_len(std::mem::size_of_val(&control));
 
     let received = loop {
         // SAFETY: msg and buffers are valid; recvmsg writes within their bounds.
@@ -210,7 +235,7 @@ fn collect_received_fds(
     let truncated = msg.msg_flags & truncation_flags != 0;
     if !msg.msg_control.is_null() && msg.msg_controllen > 0 {
         let base = msg.msg_control.cast::<u8>();
-        let total = msg.msg_controllen;
+        let total = from_control_len(msg.msg_controllen);
         let header_len = std::mem::size_of::<libc::cmsghdr>();
         let align = std::mem::size_of::<libc::c_long>();
         let mut offset = 0usize;
@@ -218,11 +243,11 @@ fn collect_received_fds(
             // SAFETY: offset is bounds-checked against the received control buffer;
             // the buffer is u64-aligned so every cmsghdr boundary is aligned.
             let cmsg = unsafe { base.add(offset).cast::<libc::cmsghdr>() };
-            let cmsg_len = unsafe { (*cmsg).cmsg_len };
+            let cmsg_len = from_control_len(unsafe { (*cmsg).cmsg_len });
             let level = unsafe { (*cmsg).cmsg_level };
             let kind = unsafe { (*cmsg).cmsg_type };
             // SAFETY: CMSG_LEN(0) is a pure computation of the header length.
-            let min_len = unsafe { libc::CMSG_LEN(0) as usize };
+            let min_len = unsafe { libc::CMSG_LEN(0) } as usize;
             if cmsg_len < min_len || offset.saturating_add(cmsg_len) > total {
                 return Err(PlatformError::Bridge(
                     "truncated SCM_RIGHTS control message".to_string(),
@@ -257,14 +282,10 @@ fn collect_received_fds(
         }
     }
     if truncated {
-        return Err(PlatformError::Bridge(
-            "callback handshake message was truncated".to_string(),
-        ));
+        return Err(PlatformError::Bridge("callback handshake message was truncated".to_string()));
     }
     if &data[..received] != HANDSHAKE_PAYLOAD {
-        return Err(PlatformError::Bridge(
-            "callback handshake payload was not wifit3".to_string(),
-        ));
+        return Err(PlatformError::Bridge("callback handshake payload was not wifit3".to_string()));
     }
     Ok(())
 }
@@ -412,11 +433,7 @@ pub fn acquire_fd(device: &str, timeout: Duration) -> Result<Option<GrantedFd>, 
             "cannot locate the wifit3 executable for the USB callback: {err}"
         ))
     })?;
-    let callback = format!(
-        "{} {CALLBACK_FLAG} {}",
-        exe.display(),
-        sock_path.display()
-    );
+    let callback = format!("{} {CALLBACK_FLAG} {}", exe.display(), sock_path.display());
     let listen_path = sock_path.clone();
     request_fd_with(
         || HandshakeListener::bind(&listen_path),
@@ -593,28 +610,25 @@ mod tests {
         let sender_path = sock_path.clone();
         let sender = std::thread::spawn(move || {
             let stream = UnixStream::connect(&sender_path).expect("connect");
-            let mut iov = libc::iovec {
-                iov_base: b"wrong".as_ptr().cast_mut().cast(),
-                iov_len: 5,
-            };
+            let mut iov = libc::iovec { iov_base: b"wrong".as_ptr().cast_mut().cast(), iov_len: 5 };
             let mut control = [0u64; CONTROL_WORDS];
             // SAFETY: CMSG_SPACE is a pure computation.
-            let control_len = unsafe {
-                libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as libc::c_uint) as usize
-            };
+            let control_len =
+                unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as libc::c_uint) as usize };
             // SAFETY: zeroed msghdr is valid.
             let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
             msg.msg_iov = &mut iov;
             msg.msg_iovlen = 1;
             msg.msg_control = control.as_mut_ptr().cast();
-            msg.msg_controllen = control_len;
+            msg.msg_controllen = to_control_len(control_len);
             // SAFETY: msg has valid buffers for SCM_RIGHTS setup.
             unsafe {
                 let cmsg = libc::CMSG_FIRSTHDR(&msg);
                 (*cmsg).cmsg_level = libc::SOL_SOCKET;
                 (*cmsg).cmsg_type = libc::SCM_RIGHTS;
-                (*cmsg).cmsg_len =
+                let cmsg_len =
                     libc::CMSG_LEN(std::mem::size_of::<RawFd>() as libc::c_uint) as usize;
+                (*cmsg).cmsg_len = to_control_len(cmsg_len);
                 std::ptr::write_unaligned(libc::CMSG_DATA(cmsg).cast::<RawFd>(), write_raw);
                 let rc = libc::sendmsg(stream.as_raw_fd(), &msg, 0);
                 assert_eq!(rc, 5);
@@ -689,14 +703,15 @@ mod tests {
             msg.msg_iov = &mut iov;
             msg.msg_iovlen = 1;
             msg.msg_control = control.as_mut_ptr().cast();
-            msg.msg_controllen = control_len;
+            msg.msg_controllen = to_control_len(control_len);
             // SAFETY: msg has valid buffers for two SCM_RIGHTS descriptors.
             unsafe {
                 let cmsg = libc::CMSG_FIRSTHDR(&msg);
                 (*cmsg).cmsg_level = libc::SOL_SOCKET;
                 (*cmsg).cmsg_type = libc::SCM_RIGHTS;
-                (*cmsg).cmsg_len =
+                let cmsg_len =
                     libc::CMSG_LEN((2 * std::mem::size_of::<RawFd>()) as libc::c_uint) as usize;
+                (*cmsg).cmsg_len = to_control_len(cmsg_len);
                 let data = libc::CMSG_DATA(cmsg).cast::<RawFd>();
                 std::ptr::write_unaligned(data, a);
                 std::ptr::write_unaligned(data.add(1), b);
@@ -717,16 +732,10 @@ mod tests {
         let sock_path = dir.join("usb.sock");
         let listener = HandshakeListener::bind(&sock_path).expect("bind listener");
         let mut exited = || true;
-        assert!(matches!(
-            listener.accept_fd(&mut exited, Duration::from_secs(5)),
-            Ok(None)
-        ));
+        assert!(matches!(listener.accept_fd(&mut exited, Duration::from_secs(5)), Ok(None)));
         let mut running = || false;
         let started = Instant::now();
-        assert!(matches!(
-            listener.accept_fd(&mut running, Duration::from_millis(50)),
-            Ok(None)
-        ));
+        assert!(matches!(listener.accept_fd(&mut running, Duration::from_millis(50)), Ok(None)));
         assert!(started.elapsed() < Duration::from_secs(2));
     }
 
@@ -818,9 +827,8 @@ mod tests {
         drop(write_end);
         let payload = b"selftest";
         // SAFETY: received descriptor and read_end are live pipe ends.
-        let written = unsafe {
-            libc::write(received.raw_fd(), payload.as_ptr().cast(), payload.len())
-        };
+        let written =
+            unsafe { libc::write(received.raw_fd(), payload.as_ptr().cast(), payload.len()) };
         assert_eq!(written, payload.len() as isize);
         let mut buf = [0u8; 8];
         // SAFETY: buf is valid and read_end is the original read end.
@@ -828,5 +836,4 @@ mod tests {
         assert_eq!(read, 8);
         assert_eq!(&buf, payload);
     }
-
 }

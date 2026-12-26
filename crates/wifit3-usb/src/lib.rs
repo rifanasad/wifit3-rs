@@ -16,8 +16,8 @@ pub use granted::GrantedFd;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub use usbfs::{UsbfsContext, UsbfsError};
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use wifit3_types::{Result, Wifit3Error};
 

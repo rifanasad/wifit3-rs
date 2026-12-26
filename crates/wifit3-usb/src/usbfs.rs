@@ -7,7 +7,7 @@
 
 use std::fmt;
 use std::io;
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::RawFd;
 
 use crate::{GrantedFd, UsbContext, UsbDeviceDescriptor, UsbSpeed};
 
@@ -98,12 +98,9 @@ pub fn parse_usbfs_path(link: &str) -> Result<(u8, u8), UsbfsError> {
     if parts.next().is_some() {
         return Err(UsbfsError::InvalidPath(link.to_string()));
     }
-    let bus = bus_text
-        .parse::<u8>()
-        .map_err(|_| UsbfsError::InvalidPath(link.to_string()))?;
-    let address = address_text
-        .parse::<u8>()
-        .map_err(|_| UsbfsError::InvalidPath(link.to_string()))?;
+    let bus = bus_text.parse::<u8>().map_err(|_| UsbfsError::InvalidPath(link.to_string()))?;
+    let address =
+        address_text.parse::<u8>().map_err(|_| UsbfsError::InvalidPath(link.to_string()))?;
     Ok((bus, address))
 }
 
@@ -220,9 +217,7 @@ fn read_device_descriptor(
             "device descriptor read returned {n} bytes, expected 18"
         )));
     }
-    let speed = ioctl_read_speed(granted.raw_fd())
-        .map(map_speed)
-        .unwrap_or(UsbSpeed::Unknown);
+    let speed = ioctl_read_speed(granted.raw_fd()).map(map_speed).unwrap_or(UsbSpeed::Unknown);
     parse_device_descriptor(&buffer[..n], bus, address, speed)
 }
 

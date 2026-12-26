@@ -232,10 +232,7 @@ impl<O: BridgeOps> TermuxManager<O> {
                     _ => true,
                 };
                 if location_matches {
-                    return Some(DeviceInstance {
-                        context_path: path.clone(),
-                        descriptor,
-                    });
+                    return Some(DeviceInstance { context_path: path.clone(), descriptor });
                 }
             }
         }
@@ -285,9 +282,8 @@ pub fn spawn_watcher<O: BridgeOps + 'static>(
 ) -> Result<WatcherHandle, std::io::Error> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_thread = Arc::clone(&stop);
-    let join = std::thread::Builder::new()
-        .name("termux-usb-watch".to_string())
-        .spawn(move || {
+    let join =
+        std::thread::Builder::new().name("termux-usb-watch".to_string()).spawn(move || {
             while !stop_thread.load(Ordering::SeqCst) {
                 let ok = match manager.lock() {
                     Ok(mut guard) => guard.reconcile(),
@@ -346,9 +342,9 @@ impl BridgeOps for TermuxOps {
         };
         match wifit3_usb::UsbfsContext::new(device, granted) {
             Ok(context) => Ok(Some(Box::new(context))),
-            Err(err) => Err(PlatformError::Bridge(format!(
-                "USB descriptor could not attach: {err}"
-            ))),
+            Err(err) => {
+                Err(PlatformError::Bridge(format!("USB descriptor could not attach: {err}")))
+            }
         }
     }
 
@@ -372,12 +368,7 @@ mod tests {
 
     impl FakeOps {
         fn new(paths: Option<Vec<String>>) -> Self {
-            Self {
-                paths,
-                next: VecDeque::new(),
-                acquired: Vec::new(),
-                now: Instant::now(),
-            }
+            Self { paths, next: VecDeque::new(), acquired: Vec::new(), now: Instant::now() }
         }
 
         fn push_context(&mut self, context: MockContext) {
@@ -464,10 +455,9 @@ mod tests {
         ops.push_context(MockContext::new("/dev/a", vec![descriptor(1, 2)]));
         let mut manager = TermuxManager::new(ops);
         let now = manager.ops.now;
-        manager.denied.insert(
-            "/dev/a".to_string(),
-            Denial { retry_at: now, delay: ACQUIRE_BACKOFF },
-        );
+        manager
+            .denied
+            .insert("/dev/a".to_string(), Denial { retry_at: now, delay: ACQUIRE_BACKOFF });
         assert!(manager.reconcile());
         assert_eq!(manager.context_paths(), vec!["/dev/a"]);
         assert!(manager.denied_delay("/dev/a").is_none());
@@ -553,9 +543,8 @@ mod tests {
         ops.next.push_back(Ok(Some(Box::new(second))));
         let mut manager = TermuxManager::new(ops);
         assert!(manager.reconcile());
-        let found = manager
-            .find_device(0x1111, 0x2222, Some(2), Some(3))
-            .expect("device by bus/address");
+        let found =
+            manager.find_device(0x1111, 0x2222, Some(2), Some(3)).expect("device by bus/address");
         assert_eq!(found.context_path, "/dev/b");
         assert_eq!(found.descriptor, second_device);
         let found = manager.find_device(0x1111, 0x2222, None, None).expect("device");
@@ -567,14 +556,8 @@ mod tests {
     fn find_all_devices_keeps_two_same_chip_contexts() {
         let mut ops = FakeOps::new(Some(vec!["/dev/a".to_string(), "/dev/b".to_string()]));
         let device = descriptor(0x0e8d, 0x7612);
-        ops.next.push_back(Ok(Some(Box::new(MockContext::new(
-            "/dev/a",
-            vec![device.clone()],
-        )))));
-        ops.next.push_back(Ok(Some(Box::new(MockContext::new(
-            "/dev/b",
-            vec![device.clone()],
-        )))));
+        ops.next.push_back(Ok(Some(Box::new(MockContext::new("/dev/a", vec![device.clone()])))));
+        ops.next.push_back(Ok(Some(Box::new(MockContext::new("/dev/b", vec![device.clone()])))));
         let mut manager = TermuxManager::new(ops);
         assert!(manager.reconcile());
         let all = manager.find_all_devices(0x0e8d, 0x7612);
