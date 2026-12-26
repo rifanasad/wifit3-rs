@@ -780,12 +780,13 @@ mod tests {
         assert!(result.is_none());
         assert_eq!(events.lock().expect("lock").as_slice(), ["listen", "spawn"]);
 
+        let listen_events = Arc::clone(&events);
         let spawn_events = Arc::clone(&events);
         let listen_path = sock_path.clone();
         let started = Instant::now();
         let result = request_fd_with(
             move || {
-                spawn_events.lock().expect("lock").push("listen2");
+                listen_events.lock().expect("lock").push("listen2");
                 HandshakeListener::bind(&listen_path)
             },
             move || {
