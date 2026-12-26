@@ -9,12 +9,18 @@ pub mod crc;
 pub mod dh;
 mod generated_data;
 pub mod hash;
+pub mod wsc;
 
 pub use aes::{AesError, aes_cmac, aes128_cbc_decrypt, aes128_cbc_encrypt, pkcs5_pad, pkcs5_unpad};
-pub use crc::{crc_register, crc32};
+pub use crc::{crc_register, crc32, crc32_table, reverse_crc_byte};
 pub use dh::{DH_GENERATOR, PUBKEY_LEN, dh_generate_keypair, dh_public_key, dh_shared_secret};
 pub use generated_data::*;
 pub use hash::{hmac_md5, hmac_sha1, hmac_sha256, md5, pbkdf2_hmac_sha1, sha1, sha256};
+pub use wsc::{
+    AUTHENTICATOR_LEN, AUTHKEY_LEN, EMSK_LEN, HASH_LEN, KEYWRAPKEY_LEN, KWA_LEN, NONCE_LEN,
+    PSK_LEN, SECRET_NONCE_LEN, WscPinError, authenticator, check_pin_half, derive_keys,
+    derive_psk, e_or_r_hash, key_wrap_authenticator, pin_checksum, pin_is_valid, wps_kdf,
+};
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
