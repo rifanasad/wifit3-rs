@@ -1757,6 +1757,53 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 **What this v2 adds over v1:** exact source/test/tool counts and per-chip register; corrections to the “single binary” and Android support assumptions; module-level protocol/wireless/model mapping; persistence schema, PCAPNG and import edge cases; full Termux FD lifecycle; OS setup parity; CLI/logging/shutdown contract; full TUI service and screen map; generated data lineage; maintainer-tool disposition; fuzz/property/hardware test plans; existing bug/backlog separation; contributor/review workflow; licensing/SBOM; benchmark metrics; release gates; and machine-readable coverage artefacts.
 
+---
+
+## 41. Implementation progress and decision log
+
+_Last updated: 2026-12-26 (commit `7c438bc`, CI run [51879348125](https://github.com/rifanasad/wifit3-rs/actions/runs/51879348125))._
+
+### 41.1 Phase status
+
+| Phase | Status | Evidence |
+|---|---|---|
+| Phase 0 — Freeze and machine-readable inventory | **Complete (G0)** | Pinned baseline `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`; all 1,910 tree entries dispositioned in `audit/repository-inventory.csv`; 11 audit registers (`source-to-rust.csv` 744 rows, `test-inventory.csv` 518, `maintainer-tools.csv` 205, `driver-matrix.csv` 27, `risk-register.csv` 46, `feature-parity.csv` 149, `firmware-manifest.csv` 31 blobs, `config-schema.csv` 42, `storage-schema.csv` 43), `migration/BASELINE.md`, 5 ADRs in `audit/decisions/`, 27 driver ledgers under `work/driver-*/progress.md`. CI job `Audit registers and policy gates` re-runs all three generators with `--check` against the pinned baseline and passes the packaging policy greps. |
+| Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
+| Phases 2–14 | Not started | G2 (Android USB permission FD handoff on real Termux) is the next gate. No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. |
+
+### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
+
+| Target | Artifact | `file` result | SHA-256 |
+|---|---|---|---|
+| `aarch64-linux-android` (API 24) | `wifit3-android-arm64` | ELF 64-bit LSB pie, ARM aarch64, dynamically linked `/system/bin/linker64`, stripped, NDK r30 | `15c2928426706c01f41737d0c8776be1210370a02525e0997c8ada933e8fb6e8` |
+| `x86_64-unknown-linux-musl` | `wifit3-linux-x64` | ELF 64-bit LSB pie, x86-64, static-pie linked, stripped | `0823d4816fe722b182f897e8c970c35d42f7ab589a5b26fd9652d8d96d8a9462` |
+| `aarch64-unknown-linux-musl` | `wifit3-linux-arm64` | ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped | `32fe71d37e6c2f894ed76ac2f81ae10c20fdc78d13f5a4232dff2517d31fcbc7` |
+
+Termux (Android ARM64) verification of the downloaded `wifit3-android-arm64`:
+
+- `--version` → `wifit3 0.9.0+termux.1` (exit 0)
+- `--help` → full CLI contract (exit 0)
+- `--smoke` → all ten `[ok]` sections and `smoke: PASS` (exit 0); `platform: host detection active (termux)`; `usb backend probe: name=stub available=false`
+- `--list-usb` → invokes real `termux-usb -l`; no device paths returned on this device → exit 1 with hint
+- no arguments → `wifit3: TUI not implemented in Phase 1 skeleton` (exit 2)
+- sha256sum matches the uploaded `.sha256` sidecar; the CI Linux x64 artifact was also smoke-tested natively by CI (version, help, smoke, `--list-usb` non-Termux rejection, no-arg exit) and the Linux arm64 artifact under QEMU user-mode.
+
+### 41.3 Decisions recorded in Phase 0/1
+
+- ADR-0004 (crypto): Accepted — pure-Rust `sha2`; no OpenSSL/C crypto library.
+- ADR-0005 (static linking and packaging): Accepted for Phase 1 targets — static musl Linux binaries, NDK-linked Android binary, no external runtime; CI packaging gates reject shelling out to interpreters/shells and `dlopen`/`libloading`.
+- ADR-0001 (Android USB backend): Proposed — gate at the start of Phase 2; `wifit3-usb` links no native library and ships `StubBackend`.
+- ADR-0002 (async runtime) and ADR-0003 (TUI framework): Proposed — core crates stay runtime-agnostic and the TUI is a headless registry until Phase 2/Phase 11.
+- CI bootstrap details: `Cargo.lock` is committed and builds run with `--locked`; Linux musl artifacts are accepted as `statically linked` or `static-pie linked`; `aarch64-unknown-linux-musl` smoke uses Ubuntu's `qemu-user` (`qemu-aarch64`).
+
+### 41.4 Open items and known limits
+
+- `R-014` (20-minute vs 30-minute soak contradiction, §31.4) remains open.
+- Windows and macOS release targets are not in the Phase 1 build matrix (Windows helper embedding is compiled only under `cfg(target_os = "windows")`).
+- Android hardware evidence is limited to CLI/TUI-registry smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
+- Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until the Phase 2+ wiring and a lockfile refresh.
+- Termux evidence was captured in a temporary directory outside git and removed after recording here.
+
 
 ---
 
