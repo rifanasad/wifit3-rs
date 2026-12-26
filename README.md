@@ -6,11 +6,14 @@ The target is one self-contained executable per platform — no Python, Node, pl
 per-chip shared library at runtime — starting with Linux x86_64/ARM64 and Android
 ARM64 (Termux).
 
-> **Status: Phase 0 + Phase 1 only.** The audit registers, embedded asset manifest,
-> static driver registry, CLI contract and CI build matrix exist and are verified.
-> **No driver is ported, no native USB backend is linked and the TUI does not render
-> yet.** Running `wifit3` without a flag prints
-> `wifit3: TUI not implemented in Phase 1 skeleton` and exits 2.
+> **Status: Phases 0–2 implemented; G2 hardware sign-off open.** The audit registers,
+> embedded asset manifest, static driver registry, CLI contract, CI build matrix,
+> Termux FD bridge and pure-Rust usbfs context exist and are verified by CI unit/
+> fault-injection tests plus the Termux same-binary callback smoke. **No USB adapter
+> has been attached on Termux yet, so real Android permission-dialog/authorized-device/
+> replug validation and gate G2 remain open. No driver is ported, no TUI rendering
+> exists, and running `wifit3` without a flag prints
+> `wifit3: TUI not implemented in Phase 1 skeleton` and exits 2.**
 
 ## What works now
 
@@ -18,8 +21,9 @@ ARM64 (Termux).
 |---|---|
 | `wifit3 --version` | prints `wifit3 0.9.0+termux.1` |
 | `wifit3 --help` | stable help text with examples |
-| `wifit3 --smoke` | headless self-test: SHA-256/length of every embedded asset, firmware and registry counts, OUI/WPS/password data, 18 headless TUI screen mounts, platform check and USB stub probe; `smoke: PASS`, exit 0/1 |
+| `wifit3 --smoke` | headless self-test: SHA-256/length of every embedded asset, firmware and registry counts, OUI/WPS/password data, 18 headless TUI screen mounts, platform check, USB backend probe (`usbfs` on Linux/Android with hardware validation pending), and same-binary Termux callback FD handoff self-test on Unix; `smoke: PASS`, exit 0/1 |
 | `wifit3 --list-usb` | **Termux only**: runs `termux-usb -l` (5 s timeout) and prints exposed USB paths; clear error on desktop, missing Termux:API or no devices |
+| `wifit3 --termux-usb-callback <socket>` | hidden internal mode used by `termux-usb -r -E -e`: forwards `TERMUX_USB_FD` to the waiting parent over `AF_UNIX` `SCM_RIGHTS`; missing env prints the baseline diagnostic and exits 0 |
 | `--quiet` / `--debug` / `--trace` | stderr log level (mutually exclusive) |
 | no arguments | Phase 1 notice, exit 2 |
 
@@ -41,13 +45,13 @@ All compilation, formatting, clippy, unit tests, supply-chain checks and release
 builds run in GitHub Actions (`.github/workflows/ci.yml`). The Termux device only
 downloads prebuilt artifacts and runs smoke checks.
 
-Targets in the Phase 1 matrix (private repo `rifanasad/wifit3-rs`):
+Targets in the Phase 1–2 matrix (private repo `rifanasad/wifit3-rs`):
 
 | Artifact | Target | Notes |
 |---|---|---|
-| `wifit3-linux-x64` | `x86_64-unknown-linux-musl` | fully static, smoke-tested in CI with `env -i` |
-| `wifit3-linux-arm64` | `aarch64-unknown-linux-musl` | fully static, smoke-tested under QEMU in CI |
-| `wifit3-android-arm64` | `aarch64-linux-android` (API 24) | cross-compiled with the NDK clang linker; smoke-tested on Termux |
+| `wifit3-linux-x64` | `x86_64-unknown-linux-musl` | fully static, smoke-tested in CI with `env -i` (incl. bridge self-test) |
+| `wifit3-linux-arm64` | `aarch64-unknown-linux-musl` | fully static, smoke-tested under QEMU in CI (incl. bridge self-test) |
+| `wifit3-android-arm64` | `aarch64-linux-android` (API 24) | cross-compiled with the NDK clang linker; pure-Rust usbfs + FD bridge, no libusb; smoke-tested on Termux |
 
 Windows and macOS builds are deferred to a later phase.
 
@@ -87,7 +91,7 @@ scripts/portgen/*.py        deterministic generators (stdlib Python, run in CI o
 Key documents: `RUST_PORTING_PLAN.md` (primary technical specification),
 `migration/BASELINE.md`, `audit/decisions/ADR-0001`–`ADR-0005`,
 `docs/architecture.md`, `docs/USB-ANDROID.md`, `docs/DRIVER-PORTING.md`,
-`docs/RELEASE.md`, `migration/schema-compatibility.md`,
+`docs/RELEASE.md`, `docs/GRADING.md`, `migration/schema-compatibility.md`,
 `migration/platform-matrix.md`, `THIRD_PARTY_NOTICES.md`.
 
 ## Regenerating audit data and embedded assets

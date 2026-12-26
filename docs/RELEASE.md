@@ -1,15 +1,15 @@
 # Release, build provenance and the one-binary definition
 
-## 1. Artifact matrix (Phase 1)
+## 1. Artifact matrix (Phase 1–2)
 
-| Target triple | Artifact | Linkage | Phase 1 CI lane |
+| Target triple | Artifact | Linkage | CI lane |
 |---|---|---|---|
 | `x86_64-unknown-linux-musl` | `wifit3-linux-x64` (+ `.sha256`) | fully static (musl) | build + `file` check + smoke run with `env -i` |
 | `aarch64-unknown-linux-musl` | `wifit3-linux-arm64` (+ `.sha256`) | fully static (musl) | build + `file` check + smoke under `qemu-aarch64-static` |
-| `aarch64-linux-android` (API 24, Bionic) | `wifit3-android-arm64` (+ `.sha256`) | NDK clang linker | cross-compile + `file` check + upload; smoke on Termux (G1) |
+| `aarch64-linux-android` (API 24, Bionic) | `wifit3-android-arm64` (+ `.sha256`) | NDK clang linker | cross-compile + `file` check + upload; smoke on Termux (G1/G2 bridge self-test) |
 
 Windows (`wifit3-windows-x64.exe`) and macOS (`wifit3-macos-universal`) are deferred;
-no artifact is published for them in Phase 1. Builds run in GitHub Actions
+no artifact is published for them yet. Builds run in GitHub Actions
 (`.github/workflows/ci.yml`); no build is performed on the Termux device.
 
 ## 2. One-binary definition (plan §11)
@@ -31,8 +31,13 @@ Termux:API app and `termux-usb`, OS USB drivers, Hashcat, Hashtopolis.
 
 Forbidden in release paths (checked by CI): dynamic plugin loading (`dlopen`,
 `libloading`), and spawning Python/Node/shell interpreters via `Command::new`. The
-only external program invoked by the binary is `termux-usb` (Termux-only
-`--list-usb`), with an explicit argument vector and 5-second timeout.
+only external program invoked by the binary is `termux-usb`, always with an explicit
+argument vector and no shell: `termux-usb -l` for Termux-only `--list-usb` (5-second
+timeout) and `termux-usb -r -E -e "<same wifit3 executable> --termux-usb-callback
+<socket>" <device>` for permission requests (120-second acquire timeout). The
+callback process is the same built artifact; it passes the granted descriptor over
+`AF_UNIX` with `SCM_RIGHTS`. No native USB library (libusb/nusb/JNI) is linked; the
+pure-Rust usbfs context uses `libc` syscalls only.
 
 ## 3. Build provenance and reproducibility
 
@@ -74,11 +79,18 @@ only external program invoked by the binary is `termux-usb` (Termux-only
 - OUI index 58,688 entries; WPS DB 7 model / 235 OUI-algo / 605 OUI-pin entries with
   declared counts; 2,300 default passwords;
 - protocol constant invariants; 18 headless TUI screen mounts;
-- platform self-check; USB stub backend probe returns non-empty metadata.
+- platform self-check; USB backend probe returns non-empty metadata (`usbfs`,
+  `available=true` with hardware-validation-pending detail on Linux/Android; `stub`,
+  `available=false` on other hosts);
+- on Unix, the same-binary Termux USB callback self-test: a child of the same
+  executable reads a pipe descriptor from `TERMUX_USB_FD`, sends it over an `AF_UNIX`
+  `SCM_RIGHTS` handshake, the parent validates it (including `FD_CLOEXEC`) and proves
+  the received descriptor refers to the same pipe.
 
 `--version` must equal `wifit3 <Cargo.toml version>`; `--help` must exit 0; on a
 non-Termux host `--list-usb` must fail with the Termux-only message; no-argument launch
-must print "TUI not implemented in Phase 1 skeleton" and exit 2.
+must print "TUI not implemented in Phase 1 skeleton" and exit 2. The hidden callback
+flag with `TERMUX_USB_FD` unset must print the baseline diagnostic and exit 0.
 
 ## 6. Licensing and notices
 
@@ -95,7 +107,7 @@ must print "TUI not implemented in Phase 1 skeleton" and exit 2.
 ## 7. Release checklist (Phase 13 target)
 
 - [ ] tag matches `Cargo.toml` version; `Cargo.lock` committed and `--locked` used
-- [ ] all three Phase 1 targets (plus Windows/macOS once enabled) built and smoked
+- [ ] all three Phase 1–2 targets (plus Windows/macOS once enabled) built and smoked
 - [ ] `file`/`ldd` inspection shows no unexpected dynamic libraries
 - [ ] checksums and provenance metadata attached
 - [ ] `THIRD_PARTY_NOTICES.md` and firmware licences copied with release assets

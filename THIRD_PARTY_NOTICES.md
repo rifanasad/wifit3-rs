@@ -57,7 +57,7 @@ Android artifacts.
   `docs/drivers/*.md` and `audit/driver-matrix.csv`; their licence review is part of
   each driver's parity gate.
 
-## 5. Rust dependencies (Phase 1)
+## 5. Rust dependencies (Phase 1–2)
 
 | Crate | Version | Licence |
 |---|---|---|
@@ -66,6 +66,7 @@ Android artifacts.
 | `tracing` | 0.1.45 | MIT |
 | `tracing-subscriber` (env-filter) | 0.3.24 | MIT |
 | `thiserror` | 2.0.24 | MIT OR Apache-2.0 |
+| `libc` (Unix FD bridge / usbfs syscalls) | 0.2.192 | MIT OR Apache-2.0 |
 
 Transitive dependencies are locked in `Cargo.lock` and checked by `cargo-deny`
 (`deny.toml`: advisories, allowed licences, sources, bans). A full SBOM is a Phase 13

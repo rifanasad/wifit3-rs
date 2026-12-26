@@ -353,7 +353,7 @@ RISK_TABLE = [
     ("R-011", "correctness", "External tool assumptions", "Medium", "Medium", "vault", "Adapters and clear capability detection; do not imply included binary", "Hashcat/Hashtopolis missing or version mismatch", "open"),
     ("R-012", "process", "Upstream drift", "High", "High", "maintainers", "Pinned baseline plus scheduled upstream change review", "Upstream commit after 64be4a3e changes audited files", "open"),
     ("R-013", "tooling", "Incomplete maintainer utilities", "Medium", "Medium", "devtools", "Explicit inventory and disposition for all 205 scripts", "Future driver port depends on undocumented Python-only lab", "mitigated-phase-0-inventory"),
-    ("R-014", "process", "Soak duration contradiction (20 min vs 30 min)", "High", "Medium", "grading", "Reconcile and name quick grading gate vs full stability certification before automating Rust score (plan 31.4)", "Automated grade implementation", "open"),
+    ("R-014", "process", "Soak duration contradiction (20 min vs 30 min)", "High", "Medium", "grading", "Named separately in docs/GRADING.md: 20-min quick grading gate vs 30-min full stability certification (plan 31.4)", "Automated grade implementation or any new soak duration", "resolved-phase-2"),
 ]
 
 BUG_ROWS = [

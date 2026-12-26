@@ -411,8 +411,8 @@ where
     let listener = listen()?;
     let mut child = spawn()?;
     let result = receive(&listener, &mut child);
-    drop(listener);
     reap_child(&mut child);
+    drop(listener);
     result
 }
 

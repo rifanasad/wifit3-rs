@@ -1514,6 +1514,21 @@ Do not collapse Port fidelity (wifit3 vs vendor/Linux driver on the same card) a
 
 The current docs contain at least two soak durations: `docs/GRADING.md` uses a 20-minute sustained hop while `docs/SUPPORTED-HARDWARE.md` labels a 30-minute stress soak. Decide whether one is a quick grading gate and the other a full stability certification; name them separately, update docs and make the test manifest authoritative before automating the Rust score.
 
+**Resolved in Phase 2 (R-014, status `resolved-phase-2`):** the two gates are named
+separately in `docs/GRADING.md`:
+
+- **Quick grading gate** — 20-minute sustained channel hop
+  (`soak.py --skip-baseline --longrun-min 20`): the per-card grade/`Stability` input
+  and the default automated Rust grading soak once the harness is ported.
+- **Full stability certification** — 30-minute sustained hop
+  (`soak.py --skip-baseline --longrun-min 30`, flat 60 s buckets plus post-soak
+  attacks): required for an unqualified `Stress ✅`/stability claim and supersedes a
+  20-minute row in the same card's evidence.
+
+Historical 20-minute rows in `SUPPORTED-HARDWARE.md` are accepted as quick-grading
+evidence, not full certification; 30-minute rows are full certification. No new soak
+duration may be added without updating `docs/GRADING.md` and the risk register.
+
 ## 32. Contributor workflow and engineering review contract
 
 The Rust port does not need AI-agent configuration, prompt directories, or tooling-specific instruction files. Do not add such infrastructure to the target repository. Keep authoritative engineering guidance in ordinary source-controlled documentation (for example, `CONTRIBUTING.md` and `docs/porting/`), and enforce requirements through tests and CI.

@@ -2,7 +2,8 @@
 
 This document tracks the Android FD/permission path, the Termux command bridge and
 the tested ROM/device matrix. The architecture decision is ADR-0001 (status:
-Proposed); the Android backend itself is **Phase 2** work.
+**Accepted — Phase 2, Option A pure-Rust usbfs**; real-device hardware validation
+pending).
 
 ## 1. Baseline behaviour to preserve (plan §4.1)
 
@@ -20,44 +21,152 @@ Proposed); the Android backend itself is **Phase 2** work.
 
 `wifit3.host.is_termux` treats the host as Termux when `sys.platform == "android"`
 (Rust `cfg!(target_os = "android")`), `TERMUX_VERSION` is non-empty, or `PREFIX` ends
-in `/com.termux/files/usr`. Phase 1 mirrors this in `wifit3_platform::is_termux_env`
+in `/com/termux/files/usr`. Phase 1 mirrors this in `wifit3_platform::is_termux_env`
 with unit tests.
 
-## 2. Phase 1 implementation (what actually exists)
+## 2. Phase 2 implementation (what actually exists)
 
-- `wifit3-usb`: `UsbTransport` trait, `UsbDeviceDescriptor`, `UsbSpeed`, `StubBackend`
-  (returns `Unsupported` on enumerate) and `probe_backend()` reporting
-  `name=stub, available=false`. **No native USB library is linked.**
-- `wifit3-platform`: `termux_usb_list()` runs `termux-usb -l` with
-  `std::process::Command` (no shell), stdin null, piped stdout/stderr, a 5-second
-  timeout and a strict JSON-string-array parser. Errors distinguish spawn failure,
-  timeout, non-zero exit and malformed output.
-- Root CLI `--list-usb`:
-  - non-Termux host → stderr "only available in Termux on Android" + hint, exit 1;
-  - Termux, helper missing/failing → error message + install hint, exit 1;
-  - Termux, empty list → "returned no USB device paths" + hint, exit 1;
-  - Termux, paths → one absolute path per line, exit 0.
+`wifit3-usb` (no native USB library linked; pure Rust + `libc` syscalls):
 
-`--list-usb` proves the Termux:API bridge can be invoked from the artifact; it does
-not claim permission prompting, FD transfer or USB transfers.
+- `GrantedFd` owns a permission-granted descriptor exactly once through `OwnedFd`;
+  it cannot be cloned, sets `FD_CLOEXEC`, and reports hangup with a zero-timeout
+  `poll(POLLERR|POLLHUP|POLLNVAL)`.
+- `UsbfsContext` resolves `/proc/self/fd/<fd>` to `/dev/bus/usb/BBB/DDD`, reads the
+  18-byte device descriptor via `USBDEVFS_CONTROL` (`GET_DESCRIPTOR`), reads link
+  speed via `USBDEVFS_GET_SPEED`, and exposes `control_transfer` / `bulk_transfer`
+  through `USBDEVFS_CONTROL` / `USBDEVFS_BULK`. Invalid paths/descriptors and ioctl
+  errors are typed `UsbfsError`s; descriptor ownership stays in the context.
+- Implemented usbfs operations today: `USBDEVFS_CONTROL`, `USBDEVFS_BULK`,
+  `USBDEVFS_GET_SPEED`. Interface claim/release, interrupt endpoints and clear-halt
+  belong to the Phase 4/5 driver transport work.
+- `MockBackend` / `MockContext` provide deterministic enumeration, failure, hangup
+  and drop-accounting seams for unit and fault-injection tests.
+- `probe_backend()` reports on Linux/Android:
+  `name=usbfs available=true detail="pure-Rust usbfs transport (ADR-0001 Option A); hardware validation pending"`;
+  on other hosts it reports `name=stub available=false`.
 
-## 3. Planned FD bridge (Phase 2, plan §4.2)
+`wifit3-platform::fd_bridge` (Unix):
 
-- Internal mode in the same executable, e.g.
-  `wifit3 __termux-usb-callback --socket <path>`; the child reads the granted FD from
-  the environment, passes it once over `AF_UNIX` with `SCM_RIGHTS`, and exits.
-- Parent binds the socket before spawning `termux-usb -r`, uses a unique path under
-  the Termux runtime temp location with restrictive permissions, validates the
-  ancillary data/FD count, adopts the FD exactly once and closes it on every failure.
-- Denial, timeout, process exit, malformed callback, stale socket, unplug and replug
-  are separate handled states; retry uses bounded exponential backoff; no busy loop.
-- Per-device contexts stay independent; the permission watcher is independent of the
-  TUI loop; a transient single-device disconnect is never promoted to a global fatal
-  USB error (plan §27).
-- Choice between pure-Rust usbfs (Option A), static libusb (Option B) and split
-  backends (Option C) is decided only after a real-device spike (ADR-0001).
+- Hidden same-binary callback mode: `wifit3 --termux-usb-callback <SOCKET>` (clap
+  `hide = true`). It reads `TERMUX_USB_FD`; when the variable is absent it prints the
+  exact baseline message `TERMUX_USB_FD is not set; cannot forward the descriptor` to
+  stderr and exits 0 without connecting. A non-numeric value fails with exit 1.
+- Socket path: `$PREFIX/tmp/wifit3-usb-{pid}-{seq}.sock`, falling back to `$HOME/tmp`
+  and then `/data/data/com.termux/files/usr/tmp`; per-process atomic sequence number.
+  The socket is bound before spawning `termux-usb`, stale socket files are removed
+  first, permissions are set to `0600`, and the socket file is removed when the
+  listener drops.
+- Permission request: `Command::new("termux-usb").args(["-r", "-E", "-e", callback,
+  device])` with callback `"<current_exe> --termux-usb-callback <socket>"`; no shell,
+  stderr nulled. Argument arrays are used unchanged for device paths.
+- Handshake protocol: sender connects to the socket and sends payload `wifit3` with
+  exactly one `SCM_RIGHTS` descriptor via `sendmsg`. Receiver uses `recvmsg` with
+  `MSG_CMSG_CLOEXEC`, requires payload `wifit3`, rejects truncated control data
+  (`MSG_CTRUNC`/`MSG_TRUNC`), unknown control levels/types, malformed descriptor
+  lengths, zero descriptors or more than one descriptor, and closes every received
+  descriptor on any rejection path. Ownership passes into `GrantedFd` exactly once.
+- Timeout and cleanup: acquire timeout `ACQUIRE_TIMEOUT` = 120 s; the listener is
+  non-blocking and polls every 10 ms, stopping early when the child exits. On every
+  path the child is reaped (already-exited check; `SIGTERM`; up to 5 s grace;
+  `SIGKILL`) before the socket is unlinked, matching the baseline `finally` order.
+- `bridge_self_test()` spawns the current executable with the hidden flag and a pipe
+  write end as `TERMUX_USB_FD`, receives the descriptor over a Unix socket, checks
+  `FD_CLOEXEC`, then writes through the received descriptor and reads from the
+  original read end. It uses `$PREFIX/tmp` when present, else `$TMPDIR`, else
+  `std::env::temp_dir()`, and leaves no socket behind.
 
-## 4. Prerequisites for Android/Termux users
+`wifit3-platform::termux_usb` (Unix; `TermuxOps` production backend on Linux/Android):
+
+- `TermuxManager<O: BridgeOps>` holds one `Box<dyn UsbContext>` per granted usbfs
+  path in a `BTreeMap`, plus per-path denial entries.
+- Constants match the baseline: list interval 2 s, list-failure interval 15 s,
+  acquire timeout 120 s, denial backoff 30 s doubling to a 600 s cap.
+- `reconcile` is reentrancy-guarded, lists paths through `termux-usb -l`, reports a
+  missing helper via `last_error`, removes contexts whose path vanished or whose
+  descriptor hung up, clears backoff for vanished paths, acquires new or retry-due
+  paths in list order, drops a duplicate context and defers the path, and clears the
+  last error on a successful list.
+- `acquire(None)` takes the first visible path or sets the no-device error;
+  permission denial/timeouts defer the path without setting an error; bridge errors
+  set `last_error` and defer.
+- `enumerate_devices` / `find_device(vid, pid, bus, address)` / `find_all_devices`
+  prune hung-up contexts and aggregate across all live contexts; the bus/address
+  filter applies only when both are supplied.
+- `spawn_watcher(manager)` starts the named `termux-usb-watch` thread that calls
+  `reconcile` every 2 s on success and 15 s on failure, in 100 ms stop slices;
+  `WatcherHandle::stop`/`Drop` joins it.
+- `TermuxOps::list_paths` maps helper failure to `None` (baseline `_list_raw`);
+  `acquire_device` combines `acquire_fd` (permission prompt/handshake) with
+  `UsbfsContext::new` (descriptor attach).
+
+Root CLI:
+
+- `--list-usb` (Phase 1 behaviour, unchanged): Termux-only `termux-usb -l` with a
+  5 s timeout and strict JSON-string-array parser; non-Termux → exit 1; missing/failed
+  helper or empty list → clear error + install hint, exit 1; otherwise one path per
+  line, exit 0.
+- `--smoke` runs `bridge_self_test()` on Unix and prints
+  `[ok] termux usb bridge: same-binary callback descriptor handoff verified`.
+- Hidden `--termux-usb-callback <SOCKET>` is invoked as a child of the same binary.
+
+### Parity notes vs baseline `wifit3.device.termux_usb`
+
+Intentional or known differences, all audited against the pinned baseline:
+
+1. **Context iteration order.** The baseline dict iterates in grant/insertion order;
+   Rust stores contexts in a `BTreeMap`, so `context_paths()`, `enumerate_devices()`
+   and `find_*` return contexts in sorted path order. Reconcile still requests paths
+   in the order `termux-usb -l` returned them.
+2. **Explicit watcher start.** Baseline `_backends()` lazily starts the poller on the
+   first enumerate/find call. Rust enumerates/finds synchronously and requires the
+   runtime layer to call `spawn_watcher`; no thread is created as a side effect of a
+   lookup. This makes ownership and tests deterministic while keeping the watcher
+   cadence identical.
+3. **No Python exception strings.** Baseline `_poll_loop` catches arbitrary
+   exceptions and stores `"USB watcher failed: {exc}"`; baseline enumerate/find loops
+   swallow per-context exceptions. Rust's `UsbContext` methods are infallible
+   (`devices()` returns a vector, `hung_up()` returns bool), so there is nothing to
+   catch; bridge/manager failures surface through `last_error`.
+4. **List failure semantics.** `TermuxOps::list_paths` returns `None` on helper
+   failure like baseline `_list_raw`; `acquire(None)` maps `None` to an empty list and
+   sets the no-device error, matching baseline `list_devices()`.
+5. **Stricter handshake validation.** The receiver rejects multi-descriptor,
+   truncated, unknown control messages, or payloads other than `wifit3`, and requires
+   `FD_CLOEXEC` via `MSG_CMSG_CLOEXEC`. The baseline `recv_fds(conn, 1, 1)` accepts a
+   superset; the Rust sender is wire-compatible with the baseline sender.
+6. **Socket permissions.** Rust creates the socket `0600`; the baseline relies on the
+   process umask. Socket unlink happens after child reap in both implementations.
+7. **Socket naming.** Baseline names the socket with `threading.get_ident()`; Rust
+   uses an atomic per-process sequence number. Both are unique per request under
+   `$PREFIX/tmp`.
+
+### Failure and recovery states
+
+| State | Behaviour |
+|---|---|
+| `termux-usb` missing / list fails | `reconcile` returns false, `last_error` says `termux-usb is unavailable; install the Termux:API app and its termux-api package`, watcher retries after 15 s |
+| No visible device (`acquire(None)`) | `None`, `last_error` says `no USB device is visible; connect the adapter and install the Termux:API app` |
+| Permission denied / dialog dismissed | `acquire_fd` returns `Ok(None)` after child exit; path deferred with 30 s backoff doubling to 600 s |
+| Permission timeout | `Ok(None)` after 120 s; child reaped; path deferred; socket removed |
+| Callback malformed / wrong payload / multiple FDs | `PlatformError::Bridge`; received FDs closed; path deferred; `last_error` set |
+| Socket bind / spawn failure | `PlatformError::Bridge`; no child or socket leaked; path deferred; `last_error` set |
+| Child exits before callback | listener stops polling on child exit, returns `None`; path deferred |
+| Unplug (path gone) | Next reconcile drops the context, its `GrantedFd` closes once, backoff entry cleared |
+| Descriptor hangup (same path still listed) | Next reconcile/`enumerate` drops the context; next reconcile reacquires if still listed |
+| Replug | Path reappears in `termux-usb -l`; next reconcile acquires a fresh context |
+| Watcher stop | Stop flag observed within 100 ms slice; thread joined; no detached poller |
+
+### Gate G2 status
+
+Phase 2 code, mock/fault-injection tests and CI builds are green, and the
+same-binary callback self-test runs on Termux. Gate G2's hardware exit criterion
+(discover and hold an authorized USB device on real Termux and recover from
+disconnect/replug) is **still open**: no USB adapter is attached to the operator's
+Termux device, so the Android permission dialog, real `termux-usb -r` FD grant,
+`UsbfsContext` ioctls against a real device and replug have not been exercised.
+No hardware USB support is claimed until that evidence exists (R-001, R-008).
+
+## 3. Prerequisites for Android/Termux users
 
 - Termux on Android ARM64 (`aarch64-linux-android`, API 24 baseline).
 - Termux:API Android app plus the `termux-api` package supplying `termux-usb`.
@@ -66,25 +175,26 @@ not claim permission prompting, FD transfer or USB transfers.
 - Hashcat/Hashtopolis, if used, are separate external installations and are never
   bundled.
 
-## 5. Tested ROM/device matrix
+## 4. Tested ROM/device matrix
 
-Rust port (Phase 1): artifact smoke evidence is recorded when the downloaded
-`wifit3-android-arm64` binary is exercised on the operator's Termux device
-(`--version`, `--help`, `--smoke`, `--list-usb`). No USB hardware tests exist yet.
+Rust port artifact smoke evidence is recorded in `RUST_PORTING_PLAN.md` §41. No USB
+hardware tests exist yet.
 
 | Date | Device / Android / ROM / kernel | Termux & Termux:API | Artifact sha256 | Adapter | Commands / result |
 |---|---|---|---|---|---|
-| pending G1 | operator Termux device | to record | recorded in progress log | none | `--version`, `--help`, `--smoke`, `--list-usb` only |
+| pending G2 | operator Termux device | to record | recorded in progress log | none | `--version`, `--help`, `--smoke` (incl. bridge self-test), `--list-usb`, callback missing-env check |
 
 Baseline Python evidence (not Rust): only RTL8821AU `2357:0120` on a Samsung device
 and a Pixel 8 Pro. That evidence must not be used to advertise 27-chip Android support.
 
-## 6. Desktop targets
+## 5. Desktop targets
 
-- Linux: device permissions, interface claiming, kernel-driver conflict detection and
-  disconnect handling; setup parity (udev rules, modprobe blacklist, pkexec/sudo,
-  replug, uninstall) is Phase 10.
+- Linux: the pure-Rust `UsbfsContext` compiles and is mock-tested; desktop
+  enumeration/wiring, device permissions, interface claiming, kernel-driver conflict
+  detection and disconnect handling land with later phases; setup parity (udev rules,
+  modprobe blacklist, pkexec/sudo, replug, uninstall) is Phase 10.
 - Windows: WinUSB binding via bundled `wdi-simple.exe` helpers (embedded only in
   Windows builds; LGPL-2.1 libwdi + WinUSB redistributables), PnP arrival/removal,
-  UAC elevation and ZeroCD eject — deferred beyond Phase 1.
-- macOS: USB authorization and permission error surfacing — deferred beyond Phase 1.
+  UAC elevation and ZeroCD eject — deferred beyond the current phases.
+- macOS: USB authorization and permission error surfacing — deferred beyond the
+  current phases.

@@ -1,9 +1,10 @@
 //! `wifit3` single-binary entry point.
 //!
-//! Phase 1 implements the product CLI contract from plan section 27: version,
-//! help, logging flags, the headless `--smoke` self-test and the Termux-only
-//! `--list-usb` helper. The TUI and native USB backend arrive in later phases, so
-//! launching without a flag exits with a clear Phase 1 message.
+//! Implements the product CLI contract from plan section 27: version, help, logging
+//! flags, the headless `--smoke` self-test (including the same-binary Termux FD
+//! handshake) and the Termux-only `--list-usb` helper. Phase 2 adds the hidden
+//! `--termux-usb-callback` mode used by `termux-usb -E`. The TUI and driver bring-up
+//! arrive in later phases, so launching without a flag exits with a clear message.
 
 use std::collections::HashSet;
 use std::io::IsTerminal;
@@ -26,7 +27,8 @@ Examples:
   wifit3 --list-usb      List USB device paths exposed by Termux:API (Termux only)
   wifit3 --debug --smoke Run the self-test with debug logs on stderr
 
-Phase 1 note: the TUI and native USB backend are not implemented yet.
+Phase 2 note: the Termux USB FD bridge and pure-Rust usbfs context are implemented;
+the TUI and driver bring-up are not yet implemented.
 ";
 
 #[derive(Parser, Debug)]
@@ -128,7 +130,7 @@ fn run_termux_usb_callback(socket: &Path) -> ExitCode {
 fn run_list_usb() -> ExitCode {
     if !wifit3_platform::is_termux() {
         eprintln!("wifit3: --list-usb is only available in Termux on Android");
-        eprintln!("hint: native desktop USB enumeration lands with the Phase 2 backend");
+        eprintln!("hint: Termux:API USB enumeration is available on Android only");
         return ExitCode::from(EXIT_FAILURE);
     }
     match wifit3_platform::termux_usb_list() {
