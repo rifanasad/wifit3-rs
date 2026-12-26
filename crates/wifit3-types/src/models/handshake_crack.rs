@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use crate::dot11::{
-    AKM_FT_PSK, AKM_FT_PSK_SHA384, AKM_OWE, AKM_PSK, AKM_PSK_SHA256, AKM_PSK_SHA384, is_enterprise_akm,
-    is_sae_akm,
+    AKM_FT_PSK, AKM_FT_PSK_SHA384, AKM_OWE, AKM_PSK, AKM_PSK_SHA256, AKM_PSK_SHA384,
+    is_enterprise_akm, is_sae_akm,
 };
 use crate::models::handshake::{EapolHandshake, HandshakeMessage};
 
@@ -128,11 +128,8 @@ pub fn crackable_pmkid_akm(hs: &EapolHandshake) -> Option<u8> {
     if offered.is_empty() && hs.rsn_ie_seen {
         return None;
     }
-    let psk_offered: BTreeSet<u8> = if offered.is_empty() {
-        WPA2_PSK_AKMS.iter().copied().collect()
-    } else {
-        offered
-    };
+    let psk_offered: BTreeSet<u8> =
+        if offered.is_empty() { WPA2_PSK_AKMS.iter().copied().collect() } else { offered };
     let m1_akm = match hs.pmkid_key_descriptor_version {
         Some(2) => Some(AKM_PSK),
         Some(3) => Some(AKM_PSK_SHA256),
@@ -228,9 +225,7 @@ fn ft_pair_incomplete(frame: &HandshakeMessage) -> bool {
     }
     let key_info = key_info_from_payload(&frame.eapol_payload);
     let version = key_info & KEY_DESCRIPTOR_VERSION_MASK;
-    !(frame.msg_num == 2
-        && version == FT_KEY_DESCRIPTOR_VERSION
-        && ft_identifiers_complete(frame))
+    !(frame.msg_num == 2 && version == FT_KEY_DESCRIPTOR_VERSION && ft_identifiers_complete(frame))
 }
 
 fn parse_replay(frame: &HandshakeMessage) -> Option<u128> {
@@ -289,15 +284,9 @@ fn pairs_ignoring_akm_indices(hs: &EapolHandshake) -> Vec<(usize, usize, u8)> {
         let Some(rc) = parse_replay(mic) else { continue };
         let rc = i128::try_from(rc).unwrap_or(i128::MAX);
         let options: [(&Vec<usize>, i128, u8, u8); 2] = if mic.msg_num == 2 {
-            [
-                (&by_msg[3], rc.saturating_add(1), PAIR_M2M3_E2, 0),
-                (&by_msg[1], rc, PAIR_M1M2_E2, 1),
-            ]
+            [(&by_msg[3], rc.saturating_add(1), PAIR_M2M3_E2, 0), (&by_msg[1], rc, PAIR_M1M2_E2, 1)]
         } else {
-            [
-                (&by_msg[3], rc, PAIR_M3M4_E4, 2),
-                (&by_msg[1], rc.saturating_sub(1), PAIR_M1M4_E4, 3),
-            ]
+            [(&by_msg[3], rc, PAIR_M3M4_E4, 2), (&by_msg[1], rc.saturating_sub(1), PAIR_M1M4_E4, 3)]
         };
         for (donors, expected_rc, pair_byte, confidence) in options {
             for &donor_idx in donors {
@@ -336,8 +325,12 @@ fn pairs_ignoring_akm_indices(hs: &EapolHandshake) -> Vec<(usize, usize, u8)> {
         }
     }
     candidates.sort_by(|a, b| {
-        (a.rejected, a.rcgap, a.confidence, a.dist)
-            .cmp(&(b.rejected, b.rcgap, b.confidence, b.dist))
+        (a.rejected, a.rcgap, a.confidence, a.dist).cmp(&(
+            b.rejected,
+            b.rcgap,
+            b.confidence,
+            b.dist,
+        ))
     });
     let mut out = Vec::new();
     let mut used_keystones = BTreeSet::new();
@@ -410,11 +403,8 @@ pub fn withheld_capture_label(hs: &EapolHandshake) -> Option<&'static str> {
 }
 
 pub fn handshake_uncrackable_label(hs: &EapolHandshake) -> Option<&'static str> {
-    let selection = hs
-        .messages
-        .iter()
-        .rev()
-        .find(|frame| frame.akm.is_some() || frame.akm_selection_rejected);
+    let selection =
+        hs.messages.iter().rev().find(|frame| frame.akm.is_some() || frame.akm_selection_rejected);
     match selection {
         None => uncrackable_label(None, hs),
         Some(frame) if frame.akm_selection_rejected => Some(UNSUPPORTED_LABEL),
@@ -426,10 +416,7 @@ pub fn handshake_akm_is_sae(hs: &EapolHandshake) -> bool {
     handshake_uncrackable_label(hs) == Some(SAE_LABEL)
 }
 
-pub fn handshake_messages(
-    hs: &EapolHandshake,
-    pair: &CrackablePair,
-) -> Vec<HandshakeMessage> {
+pub fn handshake_messages(hs: &EapolHandshake, pair: &CrackablePair) -> Vec<HandshakeMessage> {
     let anonce = &pair.anonce_frame.nonce;
     let snonce = &pair.mic_frame.nonce;
     let mut answering_m2_replays: BTreeSet<i128> = BTreeSet::new();
@@ -450,9 +437,7 @@ pub fn handshake_messages(
         if !within_window(frame, &pair.mic_frame) {
             continue;
         }
-        if matches!(frame.msg_num, 1 | 3) && &frame.nonce == anonce {
-            messages.push(frame.clone());
-        } else if index == pair.mic_index {
+        if (matches!(frame.msg_num, 1 | 3) && &frame.nonce == anonce) || index == pair.mic_index {
             messages.push(frame.clone());
         } else if frame.msg_num == 2 && &frame.nonce == snonce {
             if let Some(rc) = parse_replay(frame) {
@@ -502,11 +487,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 /// Build the `WPA*02*…` (or FT-PSK `WPA*04*…`) hashline for a crackable pair.
-pub fn hc22000_line(
-    ssid_bytes: &[u8],
-    hs: &EapolHandshake,
-    pair: &CrackablePair,
-) -> String {
+pub fn hc22000_line(ssid_bytes: &[u8], hs: &EapolHandshake, pair: &CrackablePair) -> String {
     let frame = &pair.mic_frame;
     let mut payload = frame.eapol_payload.clone();
     let len = payload.len();
@@ -553,8 +534,5 @@ pub fn crackable_captures(
 }
 
 pub fn pair_message_indices(hs: &EapolHandshake) -> Vec<(usize, usize)> {
-    crackable_pairs(hs)
-        .into_iter()
-        .map(|pair| (pair.anonce_index, pair.mic_index))
-        .collect()
+    crackable_pairs(hs).into_iter().map(|pair| (pair.anonce_index, pair.mic_index)).collect()
 }

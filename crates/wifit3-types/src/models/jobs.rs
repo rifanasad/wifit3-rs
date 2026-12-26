@@ -396,9 +396,8 @@ impl JobRecord {
                 let raw = value.as_i64().ok_or_else(|| {
                     Wifit3Error::Message("job pid must be an integer".to_string())
                 })?;
-                let pid = u32::try_from(raw).map_err(|_| {
-                    Wifit3Error::Message(format!("job pid out of range: {raw}"))
-                })?;
+                let pid = u32::try_from(raw)
+                    .map_err(|_| Wifit3Error::Message(format!("job pid out of range: {raw}")))?;
                 Some(pid)
             }
         };

@@ -49,14 +49,7 @@ pub type DeviceID = UsbDeviceIdentity;
 
 impl UsbDeviceIdentity {
     pub fn new(vid: UsbVid, pid: UsbPid, chipset: impl Into<String>) -> Self {
-        Self {
-            vid,
-            pid,
-            chipset: chipset.into(),
-            products: Vec::new(),
-            bus: None,
-            address: None,
-        }
+        Self { vid, pid, chipset: chipset.into(), products: Vec::new(), bus: None, address: None }
     }
 
     pub fn from_raw(vid: u16, pid: u16, chipset: impl Into<String>) -> Self {

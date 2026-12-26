@@ -30,14 +30,8 @@ const DUMMY_STRINGS: &[&str] = &[
     "realtek wireless ap",
 ];
 
-const SILICON_ODMS: &[&str] = &[
-    "Ralink",
-    "Realtek",
-    "Celeno",
-    "Broadcom",
-    "MediaTek",
-    "Qualcomm Atheros",
-];
+const SILICON_ODMS: &[&str] =
+    &["Ralink", "Realtek", "Celeno", "Broadcom", "MediaTek", "Qualcomm Atheros"];
 
 /// Origin of identity evidence, ordered by priority (M1 over beacon over OUI).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -325,13 +319,9 @@ impl ApIdentity {
 
     fn valid_model(&self, value: Option<&str>) -> bool {
         let Some(value) = value else { return false };
-        if self
+        !self
             .manufacturer()
             .is_some_and(|m| value.trim().to_lowercase() == m.trim().to_lowercase())
-        {
-            return false;
-        }
-        true
     }
 
     pub fn model(&self) -> Option<&str> {

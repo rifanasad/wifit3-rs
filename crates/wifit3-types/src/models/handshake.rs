@@ -58,9 +58,9 @@ impl HandshakeMessage {
         akm: Option<u8>,
         timestamp: f64,
     ) -> Result<Self> {
-        let replay = packet.replay_counter().ok_or_else(|| {
-            Wifit3Error::Message("EAPOL frame has no replay counter".to_string())
-        })?;
+        let replay = packet
+            .replay_counter()
+            .ok_or_else(|| Wifit3Error::Message("EAPOL frame has no replay counter".to_string()))?;
         Ok(Self {
             raw: packet.raw_bytes().to_vec(),
             msg_num: packet.msg_num(),

@@ -33,18 +33,17 @@ pub fn bssid_to_colon(dashed: &str) -> String {
 /// Python-compatible `str.isprintable()` using the generated Unicode ranges.
 pub fn is_printable(character: char) -> bool {
     let code = character as u32;
-    match NONPRINTABLE_RANGES.binary_search_by(|&(start, end)| {
-        if code < start {
-            std::cmp::Ordering::Greater
-        } else if code > end {
-            std::cmp::Ordering::Less
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    }) {
-        Ok(_) => false,
-        Err(_) => true,
-    }
+    NONPRINTABLE_RANGES
+        .binary_search_by(|&(start, end)| {
+            if code < start {
+                std::cmp::Ordering::Greater
+            } else if code > end {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        })
+        .is_err()
 }
 
 fn push_hex_byte(out: &mut String, byte: u8) {
@@ -185,11 +184,7 @@ pub fn displayable_ssid(bytes: &[u8]) -> String {
     if std::str::from_utf8(bytes).is_ok() {
         return ssid_text(bytes);
     }
-    if is_gb2312_pairs(bytes) {
-        display_gbk(bytes)
-    } else {
-        display_cp1252(bytes)
-    }
+    if is_gb2312_pairs(bytes) { display_gbk(bytes) } else { display_cp1252(bytes) }
 }
 
 #[cfg(test)]

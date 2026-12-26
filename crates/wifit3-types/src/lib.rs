@@ -18,9 +18,7 @@ pub use models::*;
 pub use newtypes::{
     Bssid, CaptureId, Channel, FrequencyMhz, MacAddress, SsidBytes, Timestamp, UsbPid, UsbVid,
 };
-pub use text::{
-    bssid_to_colon, bssid_to_dashed, displayable_ssid, safe_ssid, ssid_text,
-};
+pub use text::{bssid_to_colon, bssid_to_dashed, displayable_ssid, safe_ssid, ssid_text};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 

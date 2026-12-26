@@ -5,7 +5,7 @@ use crate::models::access_point::{AccessPoint, credential_name};
 use crate::models::handshake_crack::{
     CrackVerdict, crackable_pairs, describe, eapol_verdict, hc22000_line, withheld_capture_label,
 };
-use crate::models::identity::{clean_text, canonical_vendor};
+use crate::models::identity::{canonical_vendor, clean_text};
 use crate::newtypes::{Bssid, MacAddress};
 
 fn eapol(msg_num: u8, replay: u64) -> HandshakeMessage {
@@ -106,10 +106,7 @@ fn identity_priority_clean_and_canonical_vendor() {
     assert_eq!(identity.summary(), "Netgear RAX10");
     identity.set(IdSource::WscBeacon, IdKey::Manufacturer, Some("Late Beacon"));
     assert_eq!(identity.manufacturer(), Some("Netgear"));
-    assert_eq!(
-        identity.get_source_value(IdKey::Manufacturer, IdSource::Oui),
-        Some("TP-Link")
-    );
+    assert_eq!(identity.get_source_value(IdKey::Manufacturer, IdSource::Oui), Some("TP-Link"));
 
     for dummy in ["12345", "none", "NONE", "???", "   ", "Wi-Fi Protected Setup Router"] {
         assert_eq!(clean_text(Some(dummy)), None);
@@ -156,8 +153,8 @@ fn identity_model_fallback_and_odm_override() {
 #[test]
 fn device_id_description_and_products() {
     let product = ProductName::new("TP-Link", "Archer T9UH");
-    let device = UsbDeviceIdentity::from_raw(0x2357, 0x0106, "RTL8814AU")
-        .with_products(vec![product]);
+    let device =
+        UsbDeviceIdentity::from_raw(0x2357, 0x0106, "RTL8814AU").with_products(vec![product]);
     assert_eq!(device.description(), "RTL8814AU (TP-Link Archer T9UH)");
     let shared = UsbDeviceIdentity::from_raw(0x0e8d, 0x7961, "MT7921AU").with_products(vec![
         ProductName::new("ALFA", "AWUS036AXML"),
