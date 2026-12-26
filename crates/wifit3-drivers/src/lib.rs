@@ -354,14 +354,14 @@ mod tests {
         assert_eq!(resolver.probe, FamilyProbe::VendorControlAsicVersion);
         assert_eq!(resolver.default_driver, DriverId::Mt7601u);
         assert_eq!(
-            resolve_family(&resolver, ProbeOutcome::VendorControlValue(0x7601_0101)),
+            resolve_family(resolver, ProbeOutcome::VendorControlValue(0x7601_0101)),
             DriverId::Mt7601u
         );
         assert_eq!(
-            resolve_family(&resolver, ProbeOutcome::VendorControlValue(0x7610_0000)),
+            resolve_family(resolver, ProbeOutcome::VendorControlValue(0x7610_0000)),
             DriverId::Mt76x0u
         );
-        assert_eq!(resolve_family(&resolver, ProbeOutcome::Error), DriverId::Mt7601u);
+        assert_eq!(resolve_family(resolver, ProbeOutcome::Error), DriverId::Mt7601u);
         assert_eq!(
             resolve_usb_family(0x148f, 0x760a, ProbeOutcome::VendorControlValue(0x7610_0000)),
             Some(DriverId::Mt76x0u)
@@ -374,17 +374,17 @@ mod tests {
         assert_eq!(resolver.default_driver, DriverId::Mt76x2u);
         for asic in [0x7610u32, 0x7630, 0x7650] {
             assert_eq!(
-                resolve_family(&resolver, ProbeOutcome::VendorControlValue(asic << 16)),
+                resolve_family(resolver, ProbeOutcome::VendorControlValue(asic << 16)),
                 DriverId::Mt76x0u
             );
         }
         for asic in [0x7601u32, 0x7662, 0x7612] {
             assert_eq!(
-                resolve_family(&resolver, ProbeOutcome::VendorControlValue(asic << 16)),
+                resolve_family(resolver, ProbeOutcome::VendorControlValue(asic << 16)),
                 DriverId::Mt76x2u
             );
         }
-        assert_eq!(resolve_family(&resolver, ProbeOutcome::Error), DriverId::Mt76x2u);
+        assert_eq!(resolve_family(resolver, ProbeOutcome::Error), DriverId::Mt76x2u);
     }
 
     #[test]
@@ -392,9 +392,9 @@ mod tests {
         let resolver = family_resolver(0x2357, 0x0137).expect("resolver");
         assert_eq!(resolver.probe, FamilyProbe::EndpointScanBulkIn85);
         assert_eq!(resolver.default_driver, DriverId::Mt76x2u);
-        assert_eq!(resolve_family(&resolver, ProbeOutcome::BulkIn85(true)), DriverId::Mt76x2u);
-        assert_eq!(resolve_family(&resolver, ProbeOutcome::BulkIn85(false)), DriverId::Rtl8822cu);
-        assert_eq!(resolve_family(&resolver, ProbeOutcome::Error), DriverId::Mt76x2u);
+        assert_eq!(resolve_family(resolver, ProbeOutcome::BulkIn85(true)), DriverId::Mt76x2u);
+        assert_eq!(resolve_family(resolver, ProbeOutcome::BulkIn85(false)), DriverId::Rtl8822cu);
+        assert_eq!(resolve_family(resolver, ProbeOutcome::Error), DriverId::Mt76x2u);
         assert_eq!(
             resolve_usb_family(0x2357, 0x0137, ProbeOutcome::BulkIn85(false)),
             Some(DriverId::Rtl8822cu)
