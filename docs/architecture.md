@@ -119,7 +119,7 @@ all drivers, firmware, datasets and UI assets embedded; no dynamic plugin loadin
 Python/Node/shell runtime in release paths; OS-provided helpers (`termux-usb`) and
 optional external tools (Hashcat/Hashtopolis) are documented prerequisites.
 
-## 6. Phase 1–2 boundaries
+## 6. Current boundaries (Phases 1–3)
 
 - No driver bring-up code exists. All 27 `DriverMetadata` rows are `not-started` and
   the smoke output states that explicitly.
@@ -130,7 +130,10 @@ optional external tools (Hashcat/Hashtopolis) are documented prerequisites.
   Real authorized-device discovery and unplug/replug on hardware remain unverified
   (G2 hardware gate open; no adapter attached).
 - No TUI rendering; only the headless screen registry and assets.
-- No PCAP/HC22000 parsing, no vault persistence, no cracking, no campaign workflow.
+- Phase 3 domain model, 802.11 frame/element parsing and builders, WSC/SAE/WEP
+  primitives and fingerprint rules are implemented and tested. Capture-file parsing
+  (PCAP/PCAPNG/HC22000), radiotap/Prism/AVS header wrappers, vault persistence,
+  cracking and campaign workflow are not yet ported (Phases 7–9).
 - The next gate is G2 hardware validation on real Termux with an authorized USB device
-  and replug; the Phase 3 domain-model/protocol work can proceed independently, while
-  driver bring-up waits for G2 sign-off (plan §40).
+  and replug; G2-independent persistence/analysis/audit work (Phases 7–9) can proceed,
+  while driver bring-up waits for G2 sign-off (plan §40).

@@ -6,10 +6,13 @@ The target is one self-contained executable per platform — no Python, Node, pl
 per-chip shared library at runtime — starting with Linux x86_64/ARM64 and Android
 ARM64 (Termux).
 
-> **Status: Phases 0–2 implemented; G2 hardware sign-off open.** The audit registers,
+> **Status: Phases 0–3 implemented; G2 hardware sign-off open.** The audit registers,
 > embedded asset manifest, static driver registry, CLI contract, CI build matrix,
 > Termux FD bridge and pure-Rust usbfs context exist and are verified by CI unit/
-> fault-injection tests plus the Termux same-binary callback smoke. **No USB adapter
+> fault-injection tests plus the Termux same-binary callback smoke. Phase 3 adds the
+> domain model, 802.11 protocol parsers/builders and fingerprint rules in
+> `wifit3-types`, `wifit3-crypto`, `wifit3-protocol` and `wifit3-fingerprint`
+> (41 baseline sources ported, 415 workspace tests passing). **No USB adapter
 > has been attached on Termux yet, so real Android permission-dialog/authorized-device/
 > replug validation and gate G2 remain open. No driver is ported, no TUI rendering
 > exists, and running `wifit3` without a flag prints
@@ -45,7 +48,7 @@ All compilation, formatting, clippy, unit tests, supply-chain checks and release
 builds run in GitHub Actions (`.github/workflows/ci.yml`). The Termux device only
 downloads prebuilt artifacts and runs smoke checks.
 
-Targets in the Phase 1–2 matrix (private repo `rifanasad/wifit3-rs`):
+Targets in the current build matrix (private repo `rifanasad/wifit3-rs`):
 
 | Artifact | Target | Notes |
 |---|---|---|
