@@ -103,11 +103,7 @@ fn shift_rows(state: &mut [u8; 16], inverse: bool) {
     let original = *state;
     for row in 1..4 {
         for column in 0..4 {
-            let source = if inverse {
-                (column + 4 - row) % 4
-            } else {
-                (column + row) % 4
-            };
+            let source = if inverse { (column + 4 - row) % 4 } else { (column + row) % 4 };
             state[column * 4 + row] = original[source * 4 + row];
         }
     }
@@ -147,11 +143,11 @@ pub fn encrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let keys = expand_key(key);
     let mut state = *block;
     add_round_key(&mut state, &keys[0]);
-    for round in 1..10 {
+    for round_key in &keys[1..10] {
         state = state.map(|b| SBOX[b as usize]);
         shift_rows(&mut state, false);
         mix_columns(&mut state, false);
-        add_round_key(&mut state, &keys[round]);
+        add_round_key(&mut state, round_key);
     }
     state = state.map(|b| SBOX[b as usize]);
     shift_rows(&mut state, false);
@@ -163,10 +159,10 @@ pub fn decrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let keys = expand_key(key);
     let mut state = *block;
     add_round_key(&mut state, &keys[10]);
-    for round in (1..10).rev() {
+    for round_key in keys[1..10].iter().rev() {
         shift_rows(&mut state, true);
         state = state.map(|b| INV_SBOX[b as usize]);
-        add_round_key(&mut state, &keys[round]);
+        add_round_key(&mut state, round_key);
         mix_columns(&mut state, true);
     }
     shift_rows(&mut state, true);
@@ -183,7 +179,6 @@ pub fn aes128_encrypt(key: &[u8], block: &[u8]) -> Result<Vec<u8>, AesError> {
 
 pub fn aes_cmac(key: &[u8], message: &[u8]) -> Result<[u8; 16], AesError> {
     let key_arr: [u8; 16] = key.try_into().map_err(|_| AesError::InvalidLength)?;
-    let keys = expand_key(&key_arr);
     let zero = [0u8; 16];
     let l = encrypt_block(&key_arr, &zero);
     let k1 = double_block(l);
@@ -282,7 +277,7 @@ pub fn pkcs5_pad(data: &[u8], block: usize) -> Vec<u8> {
 pub fn pkcs5_unpad(data: &[u8]) -> Vec<u8> {
     let Some(&pad) = data.last() else { return Vec::new() };
     let pad = pad as usize;
-    if pad < 1 || pad > 16 || pad > data.len() {
+    if !(1..=16).contains(&pad) || pad > data.len() {
         return data.to_vec();
     }
     data[..data.len() - pad].to_vec()
@@ -320,10 +315,7 @@ mod tests {
             "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51\
              30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
         );
-        assert_eq!(
-            hex(&aes_cmac(&key, b"").expect("cmac")),
-            "bb1d6929e95937287fa37d129b756746"
-        );
+        assert_eq!(hex(&aes_cmac(&key, b"").expect("cmac")), "bb1d6929e95937287fa37d129b756746");
         assert_eq!(
             hex(&aes_cmac(&key, &message[..16]).expect("cmac")),
             "070a16b46b4d4144f79bdd9dd04a287c"

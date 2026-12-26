@@ -44,7 +44,7 @@ pub fn reverse_crc_byte(register_after: u32, byte: u8) -> u32 {
         index += 1;
     }
     let entry = CRC_TABLE[index];
-    (((register_after ^ entry) << 8) & 0xffff_ffff) | ((index as u32 ^ byte as u32) & 0xff)
+    ((register_after ^ entry) << 8) | ((index as u32 ^ byte as u32) & 0xff)
 }
 
 #[cfg(test)]
