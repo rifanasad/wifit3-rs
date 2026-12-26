@@ -98,6 +98,7 @@ mod tests {
 
     #[test]
     fn granted_fd_sets_cloexec_and_is_open() {
+        let _guard = crate::fd_test_lock();
         let (read, _write) = pipe_pair();
         assert!(read.is_open());
         read.ensure_cloexec().expect("set cloexec");
@@ -109,6 +110,7 @@ mod tests {
 
     #[test]
     fn hung_up_detects_peer_closure_and_drop_closes() {
+        let _guard = crate::fd_test_lock();
         let (read, write) = pipe_pair();
         assert!(!read.hung_up());
         let raw = read.raw_fd();
@@ -121,6 +123,7 @@ mod tests {
 
     #[test]
     fn hung_up_treats_invalid_descriptor_as_gone() {
+        let _guard = crate::fd_test_lock();
         let mut fds = [0 as libc::c_int; 2];
         // SAFETY: fds points at two valid integers for the pipe pair.
         assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
