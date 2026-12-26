@@ -37,9 +37,7 @@ impl std::error::Error for WscPinError {}
 
 /// hostapd `wps_kdf` with the fixed WSC label and an empty prefix.
 pub fn wps_kdf(key: &[u8], out_len: usize) -> Vec<u8> {
-    let key_bits = u32::try_from(out_len.saturating_mul(8))
-        .unwrap_or(u32::MAX)
-        .to_be_bytes();
+    let key_bits = u32::try_from(out_len.saturating_mul(8)).unwrap_or(u32::MAX).to_be_bytes();
     let mut out = Vec::with_capacity(out_len);
     let mut counter = 1u32;
     while out.len() < out_len {
