@@ -17,13 +17,9 @@ fn nibble(byte: u8) -> u8 {
 }
 
 pub fn unhex(input: &str) -> Vec<u8> {
-    let digits: Vec<u8> =
-        input.bytes().filter(|byte| !byte.is_ascii_whitespace()).collect();
+    let digits: Vec<u8> = input.bytes().filter(|byte| !byte.is_ascii_whitespace()).collect();
     assert!(digits.len() % 2 == 0, "odd hex input");
-    digits
-        .chunks_exact(2)
-        .map(|pair| (nibble(pair[0]) << 4) | nibble(pair[1]))
-        .collect()
+    digits.chunks_exact(2).map(|pair| (nibble(pair[0]) << 4) | nibble(pair[1])).collect()
 }
 
 pub fn to_hex(bytes: &[u8]) -> String {
@@ -208,13 +204,7 @@ pub fn parse_elements_beacon(elements: &[u8]) -> Packet {
     parse(&elements_beacon(elements, &element(0, b"TestNet")))
 }
 
-pub fn build_wep_data(
-    iv: [u8; 3],
-    keyid: u8,
-    ext_iv: bool,
-    qos: bool,
-    body_len: usize,
-) -> Vec<u8> {
+pub fn build_wep_data(iv: [u8; 3], keyid: u8, ext_iv: bool, qos: bool, body_len: usize) -> Vec<u8> {
     let subtype: u8 = if qos { 0x08 } else { 0x00 };
     let fc0 = 0x08 | (subtype << 4);
     let fc1 = 0x02 | 0x40;

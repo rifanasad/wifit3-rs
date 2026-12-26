@@ -72,6 +72,8 @@ mod tests {
         let out = build_csa_beacon(&beacon, 11, 6, 3).expect("csa");
         assert_eq!(out.iter().filter(|b| **b == 0x25).count(), 1);
         assert_eq!(out.iter().filter(|b| **b == 0x3c).count(), 1);
-        assert!(out.ends_with(&[0x25, 0x03, 0x01, 11, 3, 0x3c, 0x04, 0x01, 81, 11, 3, 0x3e, 0x01, 0]));
+        assert!(
+            out.ends_with(&[0x25, 0x03, 0x01, 11, 3, 0x3c, 0x04, 0x01, 81, 11, 3, 0x3e, 0x01, 0])
+        );
     }
 }

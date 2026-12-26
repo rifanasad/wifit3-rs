@@ -7,7 +7,8 @@ use wifit3_protocol::rsn::{RsnElement, WpaElement, parse_rsn_element, parse_wpa_
 use wifit3_protocol::wsc::tlv::tlv;
 use wifit3_types::dot11::{ChannelSwitchAnnouncement, SaePwe, WPA_OUI};
 
-const RSN_OUT_OF_OUI_HEX: &str = "0100000fac040200aabbcc04000fac040500000fac02000fac02000fac63aabbcc01ddeeff01";
+const RSN_OUT_OF_OUI_HEX: &str =
+    "0100000fac040200aabbcc04000fac040500000fac02000fac02000fac63aabbcc01ddeeff01";
 
 fn parse_beacon(elements: &[u8]) -> Packet {
     parse_elements_beacon(elements)

@@ -1,10 +1,10 @@
 mod common;
 
 use common::*;
+use wifit3_crypto::{hmac_md5, hmac_sha1};
 use wifit3_protocol::eapol::{AES_128_CMAC, HMAC_MD5_RC4, HMAC_SHA1_AES, MIC_OFFSET};
 use wifit3_protocol::error::ProtocolError;
 use wifit3_protocol::packet::PacketBody;
-use wifit3_crypto::{hmac_md5, hmac_sha1};
 use wifit3_protocol::wpa::{build_eapol_m2, derive_pmk, derive_ptk, is_valid_psk};
 
 const PMK_HEX: &str = "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e";
@@ -36,8 +36,7 @@ fn build_eapol_m2_parsed_correctly() {
     let sta_mac = unhex("001302d1e550");
     let snonce: Vec<u8> = (32u8..64).collect();
     let kck = [0xaa; 16];
-    let frame =
-        build_eapol_m2(&bssid, &sta_mac, &snonce, &kck, HMAC_SHA1_AES, 1, &[]).expect("m2");
+    let frame = build_eapol_m2(&bssid, &sta_mac, &snonce, &kck, HMAC_SHA1_AES, 1, &[]).expect("m2");
     assert!(frame.len() > 100);
     let parsed = parse(&frame);
     assert!(matches!(&parsed.body, PacketBody::Eapol(_)));
@@ -62,8 +61,8 @@ fn build_eapol_m2_mic_follows_the_key_descriptor_version() {
         (HMAC_SHA1_AES, 0x010Au16, "535fac7bc3876d97208d449eb3fe8f35"),
     ];
     for (version, key_info, expected_mic) in cases {
-        let frame = build_eapol_m2(&bssid, &sta_mac, &[0u8; 32], &kck, version, 1, &[])
-            .expect("m2");
+        let frame =
+            build_eapol_m2(&bssid, &sta_mac, &[0u8; 32], &kck, version, 1, &[]).expect("m2");
         let parsed = parse(&frame);
         let data = parsed.eapol().expect("eapol");
         assert_eq!(data.key_info, Some(key_info));

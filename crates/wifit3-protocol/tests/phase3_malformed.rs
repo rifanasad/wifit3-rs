@@ -94,7 +94,8 @@ fn single_byte_mutations_of_a_beacon_are_safe() {
 
 #[test]
 fn truncating_each_ie_body_is_safe() {
-    let rsn_body = unhex("0100000fac040200000fac040100000fac040500000fac02000fac02000fac05c0000100");
+    let rsn_body =
+        unhex("0100000fac040200000fac040100000fac040500000fac02000fac02000fac05c0000100");
     let wpa_body = unhex("0050f20101000050f20202000050f20201000050f20201000050f209aabbcc01");
     let ext_body = unhex("04000000000000000000");
     for body in [&rsn_body[..], &wpa_body[..], &ext_body[..]] {

@@ -83,8 +83,8 @@ fn ft_psk_m2_carries_akm_and_ft_identifiers() {
     let mut key_data = unhex(FT_RSNE_HEX);
     key_data.extend_from_slice(&ft_mde());
     key_data.extend_from_slice(&ft_fte());
-    let key_payload = eapol_key(0x010B, 0, 1, &[0x02; 32], &key_data, &[0u8; 16])
-        .expect("eapol key");
+    let key_payload =
+        eapol_key(0x010B, 0, 1, &[0x02; 32], &key_data, &[0u8; 16]).expect("eapol key");
     let mut frame = data_header(true, &ap, &sta);
     frame.extend_from_slice(&LLC_SNAP_EAPOL);
     frame.extend_from_slice(&key_payload);
@@ -147,10 +147,7 @@ fn wps_locked_beacon() {
 fn wps_version2_beacon() {
     let wps = build_wps_ie(&WpsSpec { version2: true, ..WpsSpec::default() });
     let parsed = parse(&beacon("TestNet", &[], &wps, false));
-    assert_eq!(
-        elements(&parsed).wps.as_ref().expect("wps").version.as_deref(),
-        Some("2.0")
-    );
+    assert_eq!(elements(&parsed).wps.as_ref().expect("wps").version.as_deref(), Some("2.0"));
 }
 
 #[test]
@@ -431,10 +428,7 @@ fn wpa3_enterprise_192_ft_without_gcmp_256_is_not_wpa3() {
 fn sha384_enterprise_akm_names_follow_hostapd() {
     let rsn = build_rsn(4, &[4], &[0x0d, 0x16, 0x17], 0, None);
     let parsed = parse(&beacon("TestNet", &rsn, &[], false));
-    assert_eq!(
-        elements(&parsed).akms(),
-        ["FT-EAP-SUITE-B-192", "FT-EAP-SHA384", "EAP-SHA384"]
-    );
+    assert_eq!(elements(&parsed).akms(), ["FT-EAP-SUITE-B-192", "FT-EAP-SHA384", "EAP-SHA384"]);
 }
 
 #[test]

@@ -44,8 +44,8 @@ fn default_btm(candidate_channel: i32, operating_class: Option<i32>) -> Vec<u8> 
 
 #[test]
 fn neighbor_report_ie_shape_with_preference() {
-    let ie = neighbor_report_ie(&twin(), 81, 6, BSSID_INFO_REACHABLE, PHY_HT, Some(255))
-        .expect("ie");
+    let ie =
+        neighbor_report_ie(&twin(), 81, 6, BSSID_INFO_REACHABLE, PHY_HT, Some(255)).expect("ie");
     assert_eq!(to_hex(&ie), "3410001122334456030000005106070301ff");
     assert_eq!(ie[0], 0x34);
     assert_eq!(usize::from(ie[1]), ie.len() - 2);
@@ -104,8 +104,8 @@ fn btm_request_body_fields_and_default_mode() {
     assert_eq!(f[27], BTM_PREFERRED_CANDIDATE_LIST | BTM_ABRIDGED | BTM_DISASSOC_IMMINENT);
     assert_eq!(&f[28..30], &(5u16).to_le_bytes());
     assert_eq!(f[30], 0xff);
-    let candidate = neighbor_report_ie(&twin(), 81, 6, BSSID_INFO_REACHABLE, PHY_HT, Some(255))
-        .expect("ie");
+    let candidate =
+        neighbor_report_ie(&twin(), 81, 6, BSSID_INFO_REACHABLE, PHY_HT, Some(255)).expect("ie");
     assert_eq!(&f[31..], candidate.as_slice());
 }
 
@@ -134,15 +134,15 @@ fn btm_request_mode_bits_are_optional() {
 #[test]
 fn btm_request_derives_operating_class_from_channel() {
     let f = default_btm(157, None);
-    let candidate = neighbor_report_ie(&twin(), 125, 157, BSSID_INFO_REACHABLE, PHY_HT, Some(255))
-        .expect("ie");
+    let candidate =
+        neighbor_report_ie(&twin(), 125, 157, BSSID_INFO_REACHABLE, PHY_HT, Some(255)).expect("ie");
     assert_eq!(&f[31..], candidate.as_slice());
 }
 
 #[test]
 fn btm_request_operating_class_override_wins() {
     let f = default_btm(6, Some(115));
-    let candidate = neighbor_report_ie(&twin(), 115, 6, BSSID_INFO_REACHABLE, PHY_HT, Some(255))
-        .expect("ie");
+    let candidate =
+        neighbor_report_ie(&twin(), 115, 6, BSSID_INFO_REACHABLE, PHY_HT, Some(255)).expect("ie");
     assert_eq!(&f[31..], candidate.as_slice());
 }

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use common::*;
 use wifit3_protocol::ap::{
-    BssConfig, ChannelSwitch, Encryption, assoc_resp, auth_resp, build_beacon, build_probe_response,
-    eapol_m1, parse_bss_config,
+    BssConfig, ChannelSwitch, Encryption, assoc_resp, auth_resp, build_beacon,
+    build_probe_response, eapol_m1, parse_bss_config,
 };
 use wifit3_protocol::eapol::{
     LLC_SNAP_EAPOL, MIC_LEN, MIC_OFFSET, data_header, eapol_key, set_mic,
@@ -87,10 +87,7 @@ fn auth_and_assoc_responses_match_pinned_wire_bytes() {
 fn assoc_resp_elements_and_capabilities_match_pinned_vectors() {
     let client = unhex(CLIENT_HEX);
     let cases = [
-        (
-            6,
-            format!("{RATES_24}{EXT_RATES_24}{}{}{WMM}", ht_cap(), ht_op(6)),
-        ),
+        (6, format!("{RATES_24}{EXT_RATES_24}{}{}{WMM}", ht_cap(), ht_op(6))),
         (36, format!("{RATES_5}{}{}{WMM}", ht_cap(), ht_op(36))),
     ];
     for (channel, expected) in cases {
@@ -161,8 +158,8 @@ fn data_header_direction_matches_baseline() {
 #[test]
 fn eapol_key_mic_offset_length_and_set_mic() {
     let anonce: Vec<u8> = (0u8..32).collect();
-    let payload = eapol_key(0x010a, 0, 1, &anonce, &[0x30, 0x02, 0x01, 0x00], &[0u8; 16])
-        .expect("eapol key");
+    let payload =
+        eapol_key(0x010a, 0, 1, &anonce, &[0x30, 0x02, 0x01, 0x00], &[0u8; 16]).expect("eapol key");
     let body_len = u16::try_from(payload.len() - 4).expect("len");
     assert_eq!(&payload[2..4], &body_len.to_be_bytes());
     assert_eq!(&payload[MIC_OFFSET..MIC_OFFSET + MIC_LEN], &[0u8; 16]);
@@ -288,11 +285,8 @@ fn build_beacon_and_probe_response_open_match_pinned_vectors() {
         ht_cap(),
         ht_op(6)
     );
-    let expected = to_hex(&build_probe_response(
-        &lab_bss(6, Encryption::Open),
-        &unhex(CLIENT_HEX),
-        0,
-    ));
+    let expected =
+        to_hex(&build_probe_response(&lab_bss(6, Encryption::Open), &unhex(CLIENT_HEX), 0));
     assert_eq!(expected, resp);
     let open = lab_bss(6, Encryption::Open);
     let tkip = lab_bss(6, Encryption::Open).with_group_cipher(CIPHER_TKIP);
@@ -328,9 +322,8 @@ fn build_beacon_follows_the_channel() {
             .collect();
         let two_ghz = channel <= 14;
         let dfs = (52..=64).contains(&channel) || (100..=144).contains(&channel);
-        let capability = 0x0011u16
-            | if two_ghz { 0x0420 } else { 0 }
-            | if dfs { 0x0100 } else { 0 };
+        let capability =
+            0x0011u16 | if two_ghz { 0x0420 } else { 0 } | if dfs { 0x0100 } else { 0 };
         assert_eq!(u16::from_le_bytes([beacon[34], beacon[35]]), capability);
         let ds = [channel as u8];
         let expected_ds = if two_ghz { Some(ds.as_slice()) } else { None };
@@ -349,8 +342,7 @@ fn build_beacon_tsf_ssid_and_target_elements() {
         .with_group_cipher(CIPHER_TKIP)
         .with_country_string(&unhex(COUNTRY_STRING));
     let beacon = build_beacon(&bss, 0xffff_ffff_ffff_ffff, None).expect("beacon");
-    let rsn_tkip_group =
-        format!("{}02{}", &RSN_CCMP_GROUP[..14], &RSN_CCMP_GROUP[16..]);
+    let rsn_tkip_group = format!("{}02{}", &RSN_CCMP_GROUP[..14], &RSN_CCMP_GROUP[16..]);
     let expected = format!(
         "{BEACON_HDR}ffffffffffffffff6400{CAP_5_DFS}0020{}{RATES_5}{TIM}{}{}{}{}{WMM}",
         "78".repeat(32),
@@ -371,7 +363,9 @@ fn wifi6_target_elements() -> Vec<u8> {
     out.extend_from_slice(&[0u8; 16]);
     out.extend_from_slice(&unhex("18048711003d163405"));
     out.extend_from_slice(&[0u8; 20]);
-    out.extend_from_slice(&unhex("bf0cb279ca33faff0c03faff0c23c005013a00fcff7f0b0000088000000040004020"));
+    out.extend_from_slice(&unhex(
+        "bf0cb279ca33faff0c03faff0c23c005013a00fcff7f0b0000088000000040004020",
+    ));
     out.extend_from_slice(&unhex(WMM));
     out.extend_from_slice(&unhex("ff1c230500081a44100420ce926f12af10110c00fafffaff391cc7711c07"));
     out.extend_from_slice(&unhex("ff0724f43f002ffcff"));
@@ -437,14 +431,9 @@ fn build_beacon_of_parsed_wifi6_target_matches_pinned_vectors() {
         ),
     ];
     for (channel, expected) in cases {
-        let bss = parse_bss_config(
-            &target(&target_elements),
-            channel,
-            None,
-            Encryption::Wpa2Psk,
-            None,
-        )
-        .expect("bss");
+        let bss =
+            parse_bss_config(&target(&target_elements), channel, None, Encryption::Wpa2Psk, None)
+                .expect("bss");
         assert_eq!(
             to_hex(&build_beacon(&bss, 123456, None).expect("beacon")),
             expected,
@@ -502,8 +491,8 @@ fn dropped_element_vectors() -> Vec<String> {
 #[test]
 fn parse_bss_config_drops_irrelevant_elements() {
     let minimal = minimal_target_elements();
-    let baseline = parse_bss_config(&target(&minimal), 6, None, Encryption::Wpa2Psk, None)
-        .expect("baseline");
+    let baseline =
+        parse_bss_config(&target(&minimal), 6, None, Encryption::Wpa2Psk, None).expect("baseline");
     for element in dropped_element_vectors() {
         let mut elements = minimal.clone();
         elements.extend_from_slice(&unhex(&element));
@@ -534,7 +523,6 @@ fn parse_bss_config_copies_country_groups_and_ignores_header() {
         Some(RSN_PSK_SAE),
         Some("301a0100000fac040100000fac040100000fac02cc000000000fac06"),
         Some("30260100000fac040100000fac040100000fac0200000100abababababababababababababababab"),
-
         Some("30140100005043020100000fac040100000fac020000"),
         Some("30020100"),
         None,
@@ -568,78 +556,54 @@ fn parse_bss_config_copies_country_groups_and_ignores_header() {
             real.extend_from_slice(&interval.to_le_bytes());
             real.extend_from_slice(&capability.to_le_bytes());
             real.extend_from_slice(&minimal);
-            let parsed =
-                parse_bss_config(&real, 6, None, Encryption::Wpa2Psk, None).expect("bss");
+            let parsed = parse_bss_config(&real, 6, None, Encryption::Wpa2Psk, None).expect("bss");
             assert_eq!(parsed, expected);
         }
     }
 }
 
+type SsidOverrideCase = (Vec<u8>, Option<Vec<u8>>, Vec<u8>);
+
 #[test]
 fn parse_bss_config_ssid_and_bssid_overrides() {
-    let cases: [(Vec<u8>, Option<Vec<u8>>, Vec<u8>); 7] = [
+    let cases: [SsidOverrideCase; 7] = [
         (b"Net".to_vec(), None, b"Net".to_vec()),
         (Vec::new(), None, Vec::new()),
         (vec![0, 0, 0], None, vec![0, 0, 0]),
         (vec![0, 0, 0], Some(b"Decloaked".to_vec()), b"Decloaked".to_vec()),
         (b"Net".to_vec(), Some(Vec::new()), Vec::new()),
-        (b"Net".to_vec(), Some("Caf\u{e9} \u{2615}".as_bytes().to_vec()), "Caf\u{e9} \u{2615}".as_bytes().to_vec()),
+        (
+            b"Net".to_vec(),
+            Some("Caf\u{e9} \u{2615}".as_bytes().to_vec()),
+            "Caf\u{e9} \u{2615}".as_bytes().to_vec(),
+        ),
         (b"Net".to_vec(), Some(vec![b'x'; 32]), vec![b'x'; 32]),
     ];
     for (target_ssid, ssid, advertised) in cases {
         let mut elements = ssid_ie(&target_ssid);
         elements.extend_from_slice(&unhex(RATES_24));
         let frame = target(&elements);
-        let bss = parse_bss_config(
-            &frame,
-            6,
-            None,
-            Encryption::Wpa2Psk,
-            ssid.as_deref(),
-        )
-        .expect("bss");
+        let bss =
+            parse_bss_config(&frame, 6, None, Encryption::Wpa2Psk, ssid.as_deref()).expect("bss");
         let expected = BssConfig::new(&unhex(BSSID_HEX), &advertised, 6, Encryption::Wpa2Psk);
         assert_eq!(bss, expected);
         let beacon = build_beacon(&bss, 123456, None).expect("beacon");
         assert!(contains(&beacon, &ssid_ie(&advertised)));
     }
 
-    let blank = parse_bss_config(
-        &target(&unhex(RATES_24)),
-        6,
-        None,
-        Encryption::Wpa2Psk,
-        None,
-    )
-    .expect("bss");
+    let blank = parse_bss_config(&target(&unhex(RATES_24)), 6, None, Encryption::Wpa2Psk, None)
+        .expect("bss");
     assert_eq!(blank, BssConfig::new(&unhex(BSSID_HEX), b"", 6, Encryption::Wpa2Psk));
 
     let minimal = minimal_target_elements();
-    let default_bssid = parse_bss_config(
-        &target(&minimal),
-        6,
-        None,
-        Encryption::Wpa2Psk,
-        None,
-    )
-    .expect("bss");
-    assert_eq!(
-        default_bssid,
-        BssConfig::new(&unhex(BSSID_HEX), b"Net", 6, Encryption::Wpa2Psk)
-    );
+    let default_bssid =
+        parse_bss_config(&target(&minimal), 6, None, Encryption::Wpa2Psk, None).expect("bss");
+    assert_eq!(default_bssid, BssConfig::new(&unhex(BSSID_HEX), b"Net", 6, Encryption::Wpa2Psk));
     let client = unhex(CLIENT_HEX);
-    let override_bssid = parse_bss_config(
-        &target(&minimal),
-        6,
-        Some(&client),
-        Encryption::Wpa2Psk,
-        None,
-    )
-    .expect("bss");
-    assert_eq!(
-        override_bssid,
-        BssConfig::new(&client, b"Net", 6, Encryption::Wpa2Psk)
-    );
+    let override_bssid =
+        parse_bss_config(&target(&minimal), 6, Some(&client), Encryption::Wpa2Psk, None)
+            .expect("bss");
+    assert_eq!(override_bssid, BssConfig::new(&client, b"Net", 6, Encryption::Wpa2Psk));
 }
 
 #[test]
