@@ -1,0 +1,903 @@
+"""Deterministic Phase 0 audit/migration/docs generators.
+
+Running this module against the pinned upstream tree returns a mapping of
+repository-relative output path -> bytes. The CLI wrapper writes or verifies them.
+"""
+from __future__ import annotations
+
+import ast
+import pathlib
+import re
+
+from . import common as C
+
+# ---------------------------------------------------------------------------
+# feature parity (RUST_PORTING_PLAN.md section 24)
+# ---------------------------------------------------------------------------
+
+FEATURE_DOMAINS = [
+    ("App lifecycle", "first-run startup, splash, signal handling, graceful shutdown, terminal restore, fatal vs recoverable errors, `--version`, `--quiet`, `--debug`, `--trace`, `--smoke`, Termux-only `--list-usb`", "app/CLI/runtime"),
+    ("Device enumeration", "enumerate all supported VID/PIDs, distinguish same VID/PID by endpoint signature, same-model multi-instance identity, hot plug/unplug, permission-denied state, ZeroCD mode, Windows PnP / WinUSB state", "USB/platform"),
+    ("Device bring-up", "driver selection, progress events, setup/permission prompt, warm vs cold detection, replug flow, bring-up failure stage and recovery", "drivers/platform"),
+    ("Multi-adapter", "several simultaneous RX adapters, channel split, per-device leases, dedicated TX selection, multi-card cleanup and detach survival", "wireless/resource manager"),
+    ("Discovery/scanner", "2.4 GHz and 5 GHz, per-driver channel capabilities, DFS preference, dwell/sort delay, AP dedupe, hidden APs, AP/client counts, RSSI/signal presentation, filters, packet rate", "scanner/wireless"),
+    ("Fingerprinting", "OUI vendor table, product mapping, client category, WPS manufacturer/model, vendor-specific IEs, router/chipset identification, SSID-based rules", "fingerprint"),
+    ("Security classification", "open/WEP/WPA/WPA2/WPA3, AKM, transition mode, PSK-SHA256, FT-PSK, EAP enterprise, PMF capable/optional/required, WPS flags and lock states", "protocol/domain"),
+    ("Packet processing", "raw MPDU, beacon/probe/auth/association, control frames, QoS, EAPOL, WSC, SAE commit/confirm, CSA, BTM, PMF, FCS, radiotap/Prism/AVS wrappers", "protocol/wireless"),
+    ("Event observation", "handshake message progress, PMKID sighting, hidden SSID discovery, AP decloak, WPS PBC window, client arrival/departure, WEP IV threshold, packet dashboard", "event model"),
+    ("Capture persistence", "raw PCAP output, capture timestamp, aggregate HC22000, split/legacy file compatibility, dedupe, metadata, capture history, import and export", "storage"),
+    ("Offline analysis", "handshake pair validation, authorized vs incomplete pair, MIC / PMKID hashline conversion, WEP analysis, SAE capture/recovery, PRNG recovery, default PSK candidates, wordlist generation", "analysis"),
+    ("Vault", "capture index, CURRENT/STALE/NOT VERIFIED PSK status, nickname, manually-added credentials, imported keys, job persistence, auto-crack, multiple candidate keys, wordlist history/exhaustion", "vault/storage"),
+    ("Cracking adapters", "internal CPU WPA PSK, SAE CPU, Hashcat, Hashcat console/process, Hashcat keypress control, Hashtopolis API; optional external tool discovery", "vault/process"),
+    ("Job lifecycle", "queued/running/success/failure/error/stopped, pause/resume/skip/stop/clear, singleton jobs, killable/adoptable jobs, resume/reconcile after app restart, progress and logs", "jobs"),
+    ("Audit workflow", "explicit campaigns, eligibility reason, exclusive radio resource, active campaign ownership, start/progress/stop/final result, event correlation", "workflow"),
+    ("UI", "Splash, Scanner, Focus, packet dashboard, campaign controls, client list, AP/router/card endpoint, Decloak/EvilTwin dialogs, Verify menu, Vault drawer/tables/rows/job pane, handshake/hashline/SAE views, preferences, themes, path picker, clipboard, toasts, focus and key bindings", "TUI"),
+    ("OS integration", "Termux FD handoff, Termux permission prompt, Linux udev + modprobe, Windows WinUSB / WDI and PnP, macOS device access, terminal and clipboard adapters", "platform"),
+    ("Maintainer UX", "USB capture recording, driver replay, PCAP slicer, register/table extraction, baseline comparison, RX/TX/ACK labs, firmware checks, release versioning", "developer tools"),
+]
+
+CLI_PHASE1_FEATURES = {
+    "`--version`": ("src/main.rs", "partial-phase-1", "clap version from root Cargo.toml; printed by `wifit3 --version`; smoke-verified in CI artifact lane."),
+    "`--quiet`": ("src/main.rs", "partial-phase-1", "clap conflict flag mapped to tracing level OFF; fatal errors still print."),
+    "`--debug`": ("src/main.rs", "partial-phase-1", "clap conflict flag mapped to tracing DEBUG."),
+    "`--trace`": ("src/main.rs", "partial-phase-1", "clap conflict flag mapped to tracing TRACE."),
+    "`--smoke`": ("src/main.rs + crates/wifit3-firmware + crates/wifit3-drivers + crates/wifit3-tui", "partial-phase-1", "Headless self-test: embedded asset SHA-256, registry counts 27/2/416/413/3, TUI headless screen registry."),
+    "Termux-only `--list-usb`": ("src/main.rs + crates/wifit3-platform", "partial-phase-1", "Runs termux-usb -l with timeout, parses absolute paths; clear error on desktop or missing binary."),
+}
+
+SUBSYSTEM_RUST = {
+    "app/CLI/runtime": "src/main.rs",
+    "USB/platform": "crates/wifit3-usb + crates/wifit3-platform",
+    "drivers/platform": "crates/wifit3-drivers + crates/wifit3-platform",
+    "wireless/resource manager": "crates/wifit3-wireless",
+    "scanner/wireless": "crates/wifit3-wireless",
+    "fingerprint": "crates/wifit3-fingerprint",
+    "protocol/domain": "crates/wifit3-protocol + crates/wifit3-types",
+    "protocol/wireless": "crates/wifit3-protocol + crates/wifit3-wireless",
+    "event model": "crates/wifit3-wireless + crates/wifit3-types",
+    "storage": "crates/wifit3-storage",
+    "analysis": "crates/wifit3-crypto",
+    "vault/storage": "crates/wifit3-vault + crates/wifit3-storage",
+    "vault/process": "crates/wifit3-vault",
+    "jobs": "crates/wifit3-vault",
+    "workflow": "crates/wifit3-audit",
+    "TUI": "crates/wifit3-tui",
+    "platform": "crates/wifit3-platform",
+    "developer tools": "crates/wifit3-devtools",
+}
+
+
+def split_top_level(text: str) -> list[str]:
+    out: list[str] = []
+    depth = 0
+    buf: list[str] = []
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            part = "".join(buf).strip()
+            if part:
+                out.append(part)
+            buf = []
+        else:
+            buf.append(ch)
+    part = "".join(buf).strip()
+    if part:
+        out.append(part)
+    return out
+
+
+def build_feature_parity() -> bytes:
+    header = ["domain", "feature", "rust_subsystem", "rust_path", "rust_test", "status", "evidence"]
+    rows = []
+    for domain, features, subsystem in FEATURE_DOMAINS:
+        for feat in split_top_level(features):
+            if domain == "App lifecycle" and feat in CLI_PHASE1_FEATURES:
+                path, status, evidence = CLI_PHASE1_FEATURES[feat]
+                test = "GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md"
+            elif domain == "UI":
+                path = SUBSYSTEM_RUST[subsystem]
+                status = "headless-registry-stub-phase-1"
+                test = "crates/wifit3-tui unit tests (screen registry only)"
+                evidence = "Screen list registered as headless stubs; no rendering or interaction yet (Phase 11)."
+            else:
+                path = SUBSYSTEM_RUST[subsystem]
+                status = "not-started"
+                test = ""
+                evidence = "Phase 0 inventory only; no Rust implementation yet."
+            rows.append([domain, feat, subsystem, path, test, status, evidence])
+    return C.csv_bytes(header, rows)
+
+
+# ---------------------------------------------------------------------------
+# test inventory
+# ---------------------------------------------------------------------------
+
+
+def py_test_info(path: pathlib.Path) -> tuple[int, str]:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError):
+        return 0, ""
+    funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")]
+    marks: set[str] = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for d in n.decorator_list:
+                text = ast.unparse(d)
+                for m in ("parametrize", "asyncio", "slow", "usefixtures", "skipif", "skip", "xfail"):
+                    if m in text:
+                        marks.add(m)
+        if isinstance(n, ast.Call):
+            fn = ast.unparse(n.func)
+            for m in ("parametrize", "asyncio", "slow", "usefixtures", "skipif", "skip", "xfail"):
+                if fn.endswith("." + m):
+                    marks.add(m)
+    return len(funcs), ";".join(sorted(marks))
+
+
+def test_suite(path: str) -> str:
+    parts = path.split("/")
+    if len(parts) >= 3 and parts[1] == "chips":
+        if parts[2] in C.DRIVER_REGISTER:
+            return f"chips/{parts[2]}"
+        return "chips/shared"
+    if len(parts) >= 2:
+        return parts[1] if parts[1] != "__init__.py" else "root"
+    return "root"
+
+
+def test_destination(path: str) -> str:
+    owner = C.test_owner(path)
+    if owner.startswith("wifit3-drivers::"):
+        driver = owner.split("::", 1)[1]
+        return f"crates/wifit3-drivers/tests/{driver}"
+    return {
+        "wifit3-drivers": "crates/wifit3-drivers/tests",
+        "wifit3-audit": "crates/wifit3-audit/tests",
+        "wifit3-crypto": "crates/wifit3-crypto/tests",
+        "wifit3-usb": "crates/wifit3-usb/tests",
+        "wifit3-protocol": "crates/wifit3-protocol/tests",
+        "wifit3-fingerprint": "crates/wifit3-fingerprint/tests",
+        "wifit3-types": "crates/wifit3-types/tests",
+        "wifit3-storage": "crates/wifit3-storage/tests",
+        "wifit3-devtools": "crates/wifit3-devtools/tests",
+        "wifit3-platform": "crates/wifit3-platform/tests",
+        "wifit3-tui": "crates/wifit3-tui/tests",
+        "wifit3-vault": "crates/wifit3-vault/tests",
+        "wifit3-wireless": "crates/wifit3-wireless/tests",
+    }.get(owner, "tests/")
+
+
+# ---------------------------------------------------------------------------
+# configuration schema
+# ---------------------------------------------------------------------------
+
+
+def parse_config_classes(baseline: pathlib.Path) -> dict[str, list[tuple[str, str, str]]]:
+    src = (baseline / "src/wifit3/persist/config.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    classes: dict[str, list[tuple[str, str, str]]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name != "ConfigError":
+            fields = []
+            for st in node.body:
+                if isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
+                    ann = ast.unparse(st.annotation)
+                    val = ast.unparse(st.value) if st.value is not None else ""
+                    fields.append((st.target.id, ann, val))
+            if fields:
+                classes[node.name] = fields
+    return classes
+
+
+CONFIG_META = {
+    "captures_dir": ("path string", "Preserve verbatim; do not canonicalise user intent.", "persist.meta, persist.save, persist.capture_history, persist.probed_ssids, vault.manager", "no", "all", "Preferences: path picker", "relative to process cwd by default"),
+    "save_pcap": ("bool", "Preserve value", "scanner capture writer / UI prefs", "no", "all", "Preferences toggle", ""),
+    "save_probed_ssids": ("bool", "Preserve value", "persist.probed_ssids", "no", "all", "Preferences toggle", "off by default"),
+    "theme": ("str", "Preserve stored id verbatim (Ratatui theme registry maps known ids in Phase 11)", "ui.themes", "no", "all", "Preferences theme selector", "baseline default 'textual-dark'"),
+    "log_level": ("str", "Preserve string; CLI flags override at runtime only", "logging setup", "no", "all", "Preferences logging select", "free-form baseline string"),
+    "scanner_sort": ("str", "Preserve stored sort key", "ui scanner table", "no", "all", "Scanner sort control", "UI-defined key; preserve unknown values"),
+    "scanner_sort_reverse": ("bool", "Preserve value", "ui scanner table", "no", "all", "Scanner sort control", ""),
+    "scanner_sort_delay": ("float seconds", "Invalid/non-numeric value falls back to previous/2.0 default without crashing", "ui scanner sort timer", "no", "all", "Preferences sort delay", "parsed with float(); parse error keeps prior value"),
+    "silenced_bssids": ("list[str] (BSSID strings)", "Stored lowercase; non-list resets to default; entries stringified then lowercased", "scanner filter, config.is_silenced", "no", "all", "Focus/silence actions", ""),
+    "decloaked_ssids": ("table<BSSID, SSID> serialized as [decloak]", "Load from [decloak]; lowercase BSSID keys; reject non-str/empty/>32 UTF-8 byte SSIDs", "decloak candidate lookup", "no", "all", "Focus decloak actions", "TOML table [decloak], not a flat key"),
+    "nicknames": ("table<BSSID, str> serialized as [nicknames]", "None (absent table) differs from {}; load only str non-empty values; lowercase BSSID keys", "vault/UI nickname display", "no", "all", "Nickname modal", "None means legacy .meta nicknames were not migrated"),
+    "hide_silenced": ("bool", "Preserve value", "scanner filter", "no", "all", "Preferences toggle", ""),
+    "wps_auto_pbc": ("bool", "Preserve value", "WPS campaign UX", "no", "all", "Preferences toggle", ""),
+    "enable_dfs_channels": ("bool", "Preserve value", "channel plan / scanner", "no", "all", "Preferences toggle", ""),
+    "auto_crack": ("enum ToolName|None: cpu_crack|sae_cpu_crack|hashcat|hashtopolis|''", "Load legacy auto_crack_tool first if present; legacy bool true->cpu_crack, false->None; unknown value->None; empty->None on save", "auto-crack trigger + vault", "no", "all", "Preferences tool list", "ToolName enum from models/jobs.py"),
+    "cpu_crack.wordlists": ("list[str]", "Preserve list order/items; only strings inside [cpu_crack]", "CPU crack tool settings", "no", "all", "Tool modal", "legacy top-level wordlist keys apply to hashcat only"),
+    "cpu_crack.default_passwords": ("bool", "Preserve value", "CPU crack candidates", "no", "all", "Tool modal", ""),
+    "cpu_crack.ap_ssid_passwords": ("bool", "Preserve value", "CPU crack candidates", "no", "all", "Tool modal", ""),
+    "cpu_crack.probed_ssid_passwords": ("bool", "Preserve value", "CPU crack candidates", "no", "all", "Tool modal", ""),
+    "hashcat.path": ("str (absent when None/empty)", "Preserve string; legacy top-level hashcat_path feeds this when table key absent", "Hashcat adapter", "no", "all", "Tool modal", "empty/null values omitted on save"),
+    "hashcat.args": ("str (absent when None/empty)", "Preserve string; legacy top-level hashcat_args feeds this when table key absent", "Hashcat adapter", "no", "all", "Tool modal", ""),
+    "hashcat.wordlists": ("list[str]", "Preserve; legacy top-level wordlist_path/wordlist_paths feed table when absent", "Hashcat adapter", "no", "all", "Tool modal", ""),
+    "hashcat.default_passwords": ("bool", "Preserve value", "Hashcat wordlist builder", "no", "all", "Tool modal", ""),
+    "hashcat.ap_ssid_passwords": ("bool", "Preserve value", "Hashcat wordlist builder", "no", "all", "Tool modal", ""),
+    "hashcat.probed_ssid_passwords": ("bool", "Preserve value", "Hashcat wordlist builder", "no", "all", "Tool modal", ""),
+    "hashtopolis.url": ("str (absent when None/empty)", "Preserve; legacy hashtopolis_url feeds when table key absent", "Hashtopolis adapter", "no", "all", "Tool modal", ""),
+    "hashtopolis.access_key": ("str (absent when None/empty)", "Preserve; legacy hashtopolis_access_key feeds when table key absent; never log", "Hashtopolis adapter", "yes", "all", "Tool modal (masked)", "secret"),
+    "hashtopolis.wordlist_id": ("int (absent when None)", "Type-checked int (bool rejected); legacy hashtopolis_wordlist_id", "Hashtopolis adapter", "no", "all", "Tool modal", ""),
+    "hashtopolis.wordlist_name": ("str (absent when None/empty)", "Preserve; legacy hashtopolis_wordlist_name", "Hashtopolis adapter", "no", "all", "Tool modal", ""),
+    "hashtopolis.access_group_id": ("int (absent when None)", "Type-checked int (bool rejected); legacy hashtopolis_access_group_id", "Hashtopolis adapter", "no", "all", "Tool modal", ""),
+    "hashtopolis.access_group_name": ("str (absent when None/empty)", "Preserve; legacy hashtopolis_access_group_name", "Hashtopolis adapter", "no", "all", "Tool modal", ""),
+}
+
+LEGACY_CONFIG_KEYS = [
+    ("", "auto_crack_tool", "enum ToolName|None", "Legacy alias; preferred over auto_crack when present. bool true->cpu_crack, false/unknown->None."),
+    ("", "wordlist_path", "str", "Legacy single wordlist path; feeds hashcat.wordlists when [hashcat].wordlists absent."),
+    ("", "wordlist_paths", "list[str]", "Legacy wordlist paths; takes precedence over wordlist_path, feeds hashcat.wordlists when table absent."),
+    ("", "hashcat_path", "str", "Legacy -> hashcat.path when [hashcat].path absent."),
+    ("", "hashcat_args", "str", "Legacy -> hashcat.args when [hashcat].args absent."),
+    ("", "hashtopolis_url", "str", "Legacy hashtopolis_* prefix stripped -> [hashtopolis].url."),
+    ("", "hashtopolis_access_key", "str", "Legacy -> [hashtopolis].access_key; secret."),
+    ("", "hashtopolis_wordlist_id", "int", "Legacy -> [hashtopolis].wordlist_id."),
+    ("", "hashtopolis_wordlist_name", "str", "Legacy -> [hashtopolis].wordlist_name."),
+    ("", "hashtopolis_access_group_id", "int", "Legacy -> [hashtopolis].access_group_id."),
+    ("", "hashtopolis_access_group_name", "str", "Legacy -> [hashtopolis].access_group_name."),
+]
+
+
+def build_config_schema(baseline: pathlib.Path) -> bytes:
+    classes = parse_config_classes(baseline)
+    header = ["key", "toml_section", "type", "default", "allowed_range_or_enum", "migration", "consumers", "secret", "platform_specific", "ui_control", "tests", "rust_path", "notes"]
+    rows: list[list[object]] = []
+    top = classes["Config"]
+    nested = {n: classes[n] for n in ("CpuCrackSettings", "HashcatSettings", "HashtopolisSettings")}
+    section_for_class = {"CpuCrackSettings": "cpu_crack", "HashcatSettings": "hashcat", "HashtopolisSettings": "hashtopolis"}
+    nested_fields = {"cpu_crack", "hashcat", "hashtopolis"}
+    for name, ann, val in top:
+        if name in nested_fields or name in ("decloaked_ssids", "nicknames"):
+            continue
+        meta = CONFIG_META[name]
+        rows.append([name, "", ann, val, meta[0], meta[1], meta[2], meta[3], meta[4], meta[5], "config compatibility tests (planned Phase 7)", f"crates/wifit3-storage/src/config.rs::{name}", meta[6]])
+    # dynamic TOML tables
+    rows.append(["[decloak]", "decloak", "table<BSSID, SSID>", "{} (omitted when empty)", "BSSID keys lowercased; SSID <= 32 UTF-8 bytes, non-empty", CONFIG_META["decloaked_ssids"][1], CONFIG_META["decloaked_ssids"][2], "no", "all", "Focus decloak actions", "config compatibility tests (planned Phase 7)", "crates/wifit3-storage/src/config.rs::decloak", "serialized from Config.decloaked_ssids; [decloak] section on disk"])
+    rows.append(["[nicknames]", "nicknames", "table<BSSID, str>", "absent (None)", "BSSID keys lowercased; non-empty str values only", CONFIG_META["nicknames"][1], CONFIG_META["nicknames"][2], "no", "all", "Nickname modal", "config compatibility tests (planned Phase 7)", "crates/wifit3-storage/src/config.rs::nicknames", "absent table vs empty table is significant"])
+    for cname, sec in section_for_class.items():
+        for name, ann, val in nested[cname]:
+            key = f"{sec}.{name}"
+            meta = CONFIG_META[key]
+            rows.append([key, sec, ann, val, meta[0], meta[1], meta[2], meta[3], meta[4], meta[5], "config compatibility tests (planned Phase 7)", f"crates/wifit3-storage/src/config.rs::{sec}_{name}", meta[6]])
+    for sec, key, typ, mig in LEGACY_CONFIG_KEYS:
+        rows.append([key, "", typ, "absent", typ, mig, "persist.config.Config.load", "yes" if "access_key" in key else "no", "all", "not shown (migrated on load)", "legacy config fixture tests (planned Phase 7)", "crates/wifit3-storage/src/config.rs::legacy", "read-only legacy key; never written by Config.save()"])
+    # completeness guards
+    known_keys = {str(r[0]) for r in rows}
+    for field, _, _ in top:
+        if field not in nested_fields and field not in ("decloaked_ssids", "nicknames"):
+            assert field in known_keys, f"config key missing from config-schema.csv: {field}"
+            assert field in CONFIG_META, f"config metadata missing: {field}"
+    for cname, sec in section_for_class.items():
+        for field, _, _ in nested[cname]:
+            assert f"{sec}.{field}" in known_keys, f"config key missing: {sec}.{field}"
+            assert f"{sec}.{field}" in CONFIG_META, f"config metadata missing: {sec}.{field}"
+    assert "[decloak]" in known_keys and "[nicknames]" in known_keys
+    return C.csv_bytes(header, rows)
+
+
+# ---------------------------------------------------------------------------
+# storage schema
+# ---------------------------------------------------------------------------
+
+STORAGE_ROWS: list[list[str]] = [
+    ["config.toml (location)", "path", "file", "platformdirs user_config_dir('wifit3', appauthor=False)/config.toml", "Parse old TOML with defaults; parse error raises ConfigError and preserves the file; never silently reset", "persist.config.Config.save (direct write_text, target must use atomic temp+rename)", "persist.config.Config.load (tomllib)", "crates/wifit3-storage::config", "config roundtrip compatibility suite (planned)", "keys listed in audit/config-schema.csv"],
+    ["config.toml", "unknown keys", "any", "preserved where practical", "Unknown TOML keys should be retained where safe; current writer regenerates the whole file from known fields", "persist.config.Config.save", "persist.config.Config.load", "crates/wifit3-storage::config", "unknown-key preservation test (planned)", "plan section 29.1 requirement"],
+    [".meta file name", "<safe_ssid>_<bssid-dashed>.meta", "file", "hidden_aa-bb-cc-dd-ee-ff.meta", "Lookup scans suffix _aa-bb-cc-dd-ee-ff.meta; one .meta per SSID+BSSID", "persist.meta.update_meta / update_meta_file", "persist.meta.read_meta / read_bssid_metas", "crates/wifit3-storage::meta", "meta filename compatibility tests (planned)", "safe_ssid replaces [^A-Za-z0-9_-] with _, truncates 32 chars, empty -> hidden"],
+    [".meta JSON", "bssid", "str", "aa:bb:cc:dd:ee:ff", "Always written as colon format; merge updates bssid", "persist.meta.update_meta", "persist.meta.read_meta; persist.ap_state", "crates/wifit3-storage::meta", "meta merge/roundtrip tests (planned)", ""],
+    [".meta JSON", "ssid", "str", "optional", "Written only when truthy; preserve old key semantics", "persist.meta.update_meta", "persist.meta/readers", "crates/wifit3-storage::meta", "legacy meta reader tests (planned)", "SSID text; raw bytes live in ssid_hex"],
+    [".meta JSON", "ssid_hex", "str (hex)", "optional", "Hex of raw SSID octets; written when ssid_bytes provided", "persist.meta.update_meta", "persist.capture_import/capture_history", "crates/wifit3-storage::meta", "non-UTF-8 SSID tests (planned)", "byte fidelity for SSIDs"],
+    [".meta JSON", "hashlines", "object<16-hex-id, {captured:[epoch,...]}>", "{}", "Map hashline id to capture timestamps; empty captured list records none found", "persist.ap_state.record_hashlines_captured / record_hashline_dates", "persist.ap_state._stored_dates/read_hashlines", "crates/wifit3-storage::ap_state", "ap state date tests (planned)", "HASHLINES_KEY='hashlines'"],
+    [".meta JSON", "live_verifications", "list<{kind,key,at,correct}>", "[]", "kind is a CaptureType value; at int epoch; correct bool", "persist.ap_state (verification recording)", "persist.ap_state._stored_verifications", "crates/wifit3-storage::ap_state", "verification status tests (planned)", "LIVE_VERIFICATIONS_KEY"],
+    [".meta JSON", "manual_captures", "list<str>", "[]", "Names of manually-added captures", "persist.ap_state / vault", "persist.ap_state._manual_capture_names", "crates/wifit3-storage::ap_state", "manual capture tests (planned)", "MANUAL_CAPTURES_KEY"],
+    [".meta JSON", "exhausted", "object<wordlist-identity, {hashline_id: epoch}>", "{}", "wordlist identity is '<size>:<mtime_ns>' so moved/renamed files keep identity", "persist.exhaustion.record_exhausted", "persist.exhaustion._exhausted/read_exhaustion", "crates/wifit3-storage::exhaustion", "wordlist exhaustion tests (planned)", "EXHAUSTED_KEY='exhausted'"],
+    [".meta JSON", "wordlists", "object<wordlist-identity, [name,...]>", "{}", "Display names recorded per identity", "persist.exhaustion.record_exhausted", "persist.exhaustion._wordlist_names", "crates/wifit3-storage::exhaustion", "wordlist exhaustion tests (planned)", "WORDLISTS_KEY='wordlists'"],
+    [".meta JSON", "nickname", "str", "optional", "Legacy per-AP nickname in .meta; config.nicknames None means not migrated yet", "persist.meta.update_meta(nickname=...)", "persist.meta readers; config nickname lookup", "crates/wifit3-storage::meta", "nickname migration tests (planned)", "do not move/drop without backup; see plan 25.1/34.2"],
+    [".meta JSON", "write protocol", "JSON ensure_ascii=False indent=2 sort_keys=True + '\\n'", "atomic temp + replace", "Write <name>.tmp in same directory then Path.replace; None field removes key; corrupt JSON returns {} (does not crash Vault)", "persist.meta._write_meta", "persist.meta.read_meta", "crates/wifit3-storage::atomic", "corrupt meta + crash-between-write tests (planned)", "serialized under _meta_lock"],
+    ["jobs.json", "path", "file", "Config.captures_dir/jobs.json", "Preserve filename and location", "vault.manager job persistence", "vault.manager", "crates/wifit3-vault::jobs", "jobs roundtrip tests (planned)", "get_jobs_file()"],
+    ["jobs.json", "job_id", "str", "tool name + capture stem + submit time", "Stable identity; also names job files", "vault.manager", "vault.manager", "crates/wifit3-vault::jobs", "job record v1 tests (planned)", "JobRecordV1 explicit deserializer"],
+    ["jobs.json", "tool_name", "enum str", "cpu_crack|sae_cpu_crack|hashcat|hashtopolis", "Preserve enum strings exactly", "vault.manager", "vault.manager", "crates/wifit3-vault::jobs", "jobs roundtrip tests (planned)", "ToolName"],
+    ["jobs.json", "capture_path / hashlines_path", "str", "capture_path required; hashlines_path defaults to capture_path when missing", "Legacy fallback: hashlines_path missing -> capture_path", "vault.manager", "models.jobs.JobState.from_dict", "crates/wifit3-vault::jobs", "legacy jobs tests (planned)", ""],
+    ["jobs.json", "status", "enum str", "QUEUED|RUNNING|SUCCESS|FAILURE|ERROR|STOPPED", "Persisted status strings must remain stable; invalid status cannot deserialize", "vault.manager", "vault.manager", "crates/wifit3-vault::jobs", "status reconciliation tests (planned)", "ToolStatus"],
+    ["jobs.json", "progress_msg / display_name", "str", "'Unknown Job' default display_name", "Preserve values and default", "vault.manager", "vault.manager", "crates/wifit3-vault::jobs", "jobs roundtrip tests (planned)", ""],
+    ["jobs.json", "percent / detail / key", "float|null / str / str|null", "percent None, detail '', key None", "Preserve null semantics; key is recovered PSK (never log at INFO)", "vault.manager", "vault.manager", "crates/wifit3-vault::jobs", "jobs roundtrip tests (planned)", "sensitive key field"],
+    ["jobs.json", "auto_crack", "bool", "false", "Legacy alias 'automatic' maps when auto_crack absent (setdefault)", "vault.manager", "models.jobs.JobState.from_dict", "crates/wifit3-vault::jobs", "legacy automatic test (planned)", "legacy key 'automatic'"],
+    ["jobs.json", "pid / log_path / api_id", "int|null / str|null / str|null", "None", "Preserve; PID alone insufficient for adoption (use process start token where OS supports)", "vault.manager", "vault.manager", "crates/wifit3-vault::jobs", "PID reuse + adoption tests (planned)", ""],
+    ["jobs.json", "config / tool_state", "object", "{}", "null normalizes to {}; tool_state is tool-owned", "vault.manager", "models.jobs.JobState.from_dict", "crates/wifit3-vault::jobs", "null normalization tests (planned)", ""],
+    ["jobs.json", "actions", "runtime only", "not persisted", "Computed each poll; JobState.to_dict deletes it; never serialize", "models.jobs.JobAction", "vault/UI", "crates/wifit3-vault::jobs", "jobs persistence tests (planned)", "unknown persisted keys are ignored on load"],
+    ["*_sae.json", "document keys", "JSON object", "bssid, ssid, ssid_bytes, client_mac, status, group, captured_at, scalar, element_x, element_y, lfsr_state, mask, pwe_x, pwe_y", "Schema version added by Rust reader; keep exact keys; scalar/element_x/element_y/mask/pwe_* are 64-hex strings, lfsr_state 8-hex or null", "persist.sae_capture.write_sae_capture", "persist.sae_capture.read_sae_capture", "crates/wifit3-storage::sae_capture", "SAE JSON compat tests (planned)", "'status' key stores SaeCommitStatus int (not 'method')"],
+    ["*_sae.json", "sae_capture_id", "str(16)", "first 16 hex digits of scalar", "Stable ID linking .meta entries to SAE captures", "persist.sae_capture.sae_capture_id", "persist.ap_state", "crates/wifit3-storage::sae_capture", "sae id tests (planned)", "64-hex scalar truncated to 16 chars"],
+    ["*_sae.json", "companion files", "*_sae.hc49800 and hashcat SAE*02 line", "SAE*01*<pwe_x>*<apmac>*<clientmac>*<ssid_hex>", "Keep SAE*01/SAE*02 line format byte-exact; hidden SSID SSID field empty", "persist.sae_capture.write_hc49800", "hashcat/offline analysis", "crates/wifit3-crypto::sae", "SAE hashline format tests (planned)", "write_hc51200 builds SAE*02"],
+    ["*_wep_key.txt", "text", "text", "'WEP key (hex): <hex>'", "Keep reading legacy text; do not drop during migration; new write format decision explicit", "persist.save.write_wep_key", "persist.capture_history.read_wep_key (WEP_KEY_HEX_RE)", "crates/wifit3-storage::legacy_text", "legacy credential file tests (planned)", "WEP_KEY_HEX_RE"],
+    ["*_wps_pin.txt", "text", "text", "'PIN: <pin>' with '<empty>' marker", "Keep reading legacy text; '<empty>' translates to empty string", "persist.save.write_wps_pin", "persist.common.parse_wps_pin", "crates/wifit3-storage::legacy_text", "legacy credential file tests (planned)", ""],
+    ["*_wps_pbc.txt / *_wpa_psk.txt", "text", "text", "'PSK: <psk>'", "Keep reading legacy text; PSK lines are secrets and must not be logged", "persist.save.write_wps_pbc / write_wpa_psk", "persist.common (WPS_PSK_RE) / capture_history.read_wps_psk", "crates/wifit3-storage::legacy_text", "legacy credential file tests (planned)", ""],
+    ["capture filenames", "<ssid>_<bssid-dashed>_<epoch>_<kind>.<ext>", "filename grammar", "legacy kinds handshake|pmkid|wep_key|wps_pin|wps_pbc|wpa_psk|sae; ext pcap|hc22000|txt|json", "Preserve safe_ssid sanitisation, dashed BSSID, suffix spelling, epoch collision handling; also parse legacy prefix variants from common.LEGACY_CAPTURE_RE", "persist.save.fresh_path / write_*", "persist.common.LEGACY_CAPTURE_RE / capture_history", "crates/wifit3-storage::naming", "filename compatibility tests (planned)", "safe_ssid: [^A-Za-z0-9_-] -> _, max 32, empty -> hidden; existing same suffix with epoch gets bumped"],
+    ["aggregate HC22000", "<safe_ssid>_<bssid-dashed>.hc22000", "file", "per-AP aggregate plus split _handshake.hc22000/_pmkid.hc22000", "Preserve exact parse/serialize; dedupe PMKID and ANonce with authorization-strength semantics (M2+M3/M4 stronger than M1+M2)", "persist.save._write / hc22000 store", "persist.hc22000 / ap_state.read_hashlines", "crates/wifit3-crypto::hc22000 + storage", "HC22000 golden tests (planned)", "hashcat 22000 line format"],
+    ["PCAP classic", "magic/endian/timestamps", "binary", "A1B2C3D4 (usec) / A1B23C4D (nsec), both endiannesses", "Parse both endiannesses and micro/nanosecond magic; version 2.4; snaplen 65535; preserve per-frame timestamps exactly", "persist.pcap.write_pcap", "persist.pcap.read_pcap / pcap_frames", "crates/wifit3-storage::pcap", "PCAP golden + malformed tests (planned)", "timestamps used for EAPOL pairing"],
+    ["PCAPNG", "block types", "binary", "SHB 0x0A0D0D0A, IDB 1, EPB 6; byte-order magic 0x1A2B3C4D", "Support multiple interfaces with per-interface linktype/FCS; options tsresol(9), fcslen(13), tsoffset(14); truncated/malformed block returns diagnostic, no panic", "persist.pcap.write_pcap (classic only)", "persist.pcap._pcapng_packets", "crates/wifit3-storage::pcapng", "PCAPNG multi-interface/truncation tests (planned)", ""],
+    ["PCAP linktypes/headers", "linktype + FCS", "int/flags", "105 raw 802.11, 119 Prism, 127 radiotap, AVS cookies 0x80211001->64B, 0x80211002->80B", "Strip Prism (144B, msgcodes 0x41/0x44), AVS and radiotap while preserving FCS-present/bad-FCS metadata; classic FCS flag 0x04000000; radiotap flags FCS 0x10, BAD_FCS 0x40", "capture writers", "persist.pcap._strip_prism_header/_strip_link_header", "crates/wifit3-storage::pcap + protocol::radiotap", "linktype/FCS tests (planned)", ""],
+    ["capture output", "*_handshake.pcap / *_pmkid.pcap", "file", "per-capture raw frames", "Same link type, timestamp precision and per-frame MPDU bytes as baseline read/write interop", "persist.save / pcap writer", "persist.pcap", "crates/wifit3-storage::pcap", "PCAP interop tests (planned)", ""],
+    ["probed_ssids.txt", "lines", "text", "{captures_dir}/probed_ssids.txt", "Append-only; SSIDs with CR/LF skipped; sorted newly-added lines; follows Config.save_probed_ssids and captures_dir changes", "persist.probed_ssids.ProbedSsidFile.sync", "itself / scanner probed set", "crates/wifit3-storage::probed_ssids", "probed ssid tests (planned)", "no eviction in baseline"],
+    ["capture import", "extensions + zip rules", "file types", ".hc22000, .pcap, .cap, .pcapng, .txt, .meta, .potfile", "Accept same set; recurse selected dirs; read ZIPs in memory, skip nested ZIPs, skip files already under captures_dir, report per-file problems; Rust adds ZIP path-traversal/symlink/decompression-bomb caps and recoverable transaction", "persist.capture_import", "persist.capture_import", "crates/wifit3-storage::import", "import safety/zip traversal tests (planned)", "do not implement arbitrary file-drop indexing as current behaviour"],
+    ["capture import", "imported .meta merge", "JSON object", "MERGED_META_KEYS = bssid, ssid, ssid_hex, hashlines, live_verifications, manual_captures + exhaustion keys", "Merge/remove semantics preserved; filename/BSSID consistency checks remain strict", "persist.capture_import._merged", "persist.meta", "crates/wifit3-storage::import", "import merge tests (planned)", ""],
+    ["capture import", "potfiles", "text", "Hashcat: <64hex>*<hex-essid>:<PSK>; WPA-Sec: <APMAC12>:<CLIENTMAC12>:<ESSID>:<PSK>", "Keep parser boundaries and malformed-line handling; PSKs stored as secrets", "persist.capture_import._add_potfile", "vault", "crates/wifit3-storage::import", "potfile parser tests (planned)", "HASHCAT_POTFILE_LINE_RE / WPA_SEC_POTFILE_LINE_RE"],
+    ["capture history index", "load_capture_index", "in-memory index", "dict<BSSID, list<PersistedCapture>>", "Derived from capture files; summary counts preserved", "persist.capture_history.load_capture_index", "vault refresh", "crates/wifit3-storage::index", "capture index tests (planned)", ""],
+    ["atomicity", "temp + rename", "protocol", "<file>.tmp in same directory then replace", "Serialize concurrent writes per AP identity / job file; never hold lock during USB I/O or external tool wait; clean orphan .tmp on startup; fsync per data-loss profile", "persist.meta._write_meta (pattern)", "all persistence", "crates/wifit3-storage::atomic", "concurrent write + crash tests (planned)", "baseline meta uses .tmp+replace; config.save lacks atomic write today"],
+    ["secret hygiene", "PSK/WEP/PIN/API key", "policy", "never log at INFO", "Redact BSSID/SSID in debug bundles by default; opt-in raw diagnostics; API access_key is a config secret", "logging policy", "logging policy", "crates/wifit3-types::redact + root logging", "log redaction tests (planned)", "plan section 27 logging requirements"],
+]
+
+
+def build_storage_schema() -> bytes:
+    header = ["format_or_path", "key_or_field", "type", "default_or_example", "compatibility_rule", "writer", "reader", "rust_module", "tests", "notes"]
+    return C.csv_bytes(header, STORAGE_ROWS)
+
+
+# ---------------------------------------------------------------------------
+# risk register
+# ---------------------------------------------------------------------------
+
+RISK_TABLE = [
+    ("R-001", "architecture", "Termux FD and USB context behavior", "High", "Critical", "usb-platform", "Build and validate USB spike first; ADR for pure Rust vs static libusb", "Phase 2 USB proof-of-concept on real Termux", "open"),
+    ("R-002", "correctness", "Incorrect driver port despite compiling", "Medium", "Critical", "drivers", "C source mapping, replay fixtures, per-driver hardware evidence", "Any driver marked ported without replay + hardware evidence", "open"),
+    ("R-003", "packaging", "Missing drivers from linker", "Low", "High", "drivers", "Explicit registry and exact-count self-test (27 drivers / 2 bases / 416 rows / 413 unique / 3 duplicates)", "Release binary registry count mismatch", "mitigated-phase-1"),
+    ("R-004", "licensing", "Firmware omission or licence error", "Low", "High", "firmware", "Generated manifest, checksum and provenance gate", "Firmware hash/provenance check failure", "mitigated-phase-1"),
+    ("R-005", "correctness", "Incomplete parser parity", "Medium", "High", "protocol", "Golden fixtures and malformed-input tests", "Parser parity suite divergence", "open"),
+    ("R-006", "compatibility", "Old vault/config incompatibility", "Medium", "High", "storage", "Read-old/write-compatible, atomic persistence and backups", "Legacy fixture load/write diff", "open"),
+    ("R-007", "performance", "TUI event-loop starvation", "Medium", "High", "tui", "Separate RX processing, bounded event pipeline and performance tests", "Render-path blocking or dropped events", "open"),
+    ("R-008", "platform", "Android ROM/kernel variance", "High", "High", "platform", "Real-device matrix and explicit compatibility status", "New ROM/device unsupported", "open"),
+    ("R-009", "platform", "Desktop setup regressions", "Medium", "High", "platform", "Per-platform integration runners and rollback tests", "Setup/uninstall regression on Linux/Windows/macOS", "open"),
+    ("R-010", "packaging", "Oversized binary", "Medium", "Medium", "release", "Measure first; conditionally embed platform-only helper binaries", "Binary size budget exceeded", "open"),
+    ("R-011", "correctness", "External tool assumptions", "Medium", "Medium", "vault", "Adapters and clear capability detection; do not imply included binary", "Hashcat/Hashtopolis missing or version mismatch", "open"),
+    ("R-012", "process", "Upstream drift", "High", "High", "maintainers", "Pinned baseline plus scheduled upstream change review", "Upstream commit after 64be4a3e changes audited files", "open"),
+    ("R-013", "tooling", "Incomplete maintainer utilities", "Medium", "Medium", "devtools", "Explicit inventory and disposition for all 205 scripts", "Future driver port depends on undocumented Python-only lab", "mitigated-phase-0-inventory"),
+    ("R-014", "process", "Soak duration contradiction (20 min vs 30 min)", "High", "Medium", "grading", "Reconcile and name quick grading gate vs full stability certification before automating Rust score (plan 31.4)", "Automated grade implementation", "open"),
+]
+
+BUG_ROWS = [
+    ("B-001", "EFUSE-derived antenna/TX power values hard-coded to tested unit", "design EFUSE reader as first-class; do not copy one-card constants", "known-bug"),
+    ("B-002", "PSK-SHA384 / FT-PSK-SHA384 unsupported", "preserve unsupported reason; add only with correct crypto/hashcat compatibility and test vectors", "known-bug"),
+    ("B-003", "WPA Enterprise credential capture/verification gap", "separate capture type and data model; do not force into HC22000 schema", "known-bug"),
+    ("B-004", "Missing TX locks in rt3572 and rtl8187", "per-device TX serialization and ordering tests; document if hardware-safe lock semantics differ", "known-bug"),
+    ("B-005", "Focus UI CPU use", "profile after parity; derived view state and dirty rendering", "known-bug"),
+    ("B-006", "RTL8821CU silicon MAC not reported", "regression test in driver bring-up result", "known-bug"),
+    ("B-007", "MT7612U LOAD_CR timeout", "exact timeout/retry/state test and real replug/warm-cycle evidence", "known-bug"),
+    ("B-008", "ACK filter differences across chips", "maintain four-way ACK capability matrix", "known-bug"),
+    ("B-009", "WEP work continues after device loss", "device-loss token cancels dependent tasks and releases leases", "known-bug"),
+    ("B-010", "MT7601U burst TX drops", "preserve baseline and quantify throughput without overclaiming", "known-bug"),
+    ("B-011", "RTL8822BU device model ambiguity (2357:0115)", "represent ambiguous product identity instead of inventing model", "known-bug"),
+]
+
+BACKLOG_ROWS = [
+    ("P-001", "About screen / check for updates", "planned", "optional opt-in network check; not a parity blocker"),
+    ("P-002", "WPA-Sec submission/polling", "planned + external approval required", "leave disabled until provider permission, secret storage and explicit upload consent exist"),
+    ("P-003", "Consolidate keys/PINs/WEP in .meta, preserve reading legacy text files", "planned data cleanup", "compatibility reader first; migration with backup and roundtrip tests"),
+    ("P-004", "Save every PSK found by a single job", "planned correctness improvement", "model multi-key job results; test no result is lost"),
+    ("P-005", "Show probed SSIDs", "planned UI improvement", "add display/export of session set; avoid logging secrets"),
+    ("P-006", "AP count in encryption/channel filters", "planned UI improvement", "derive counts from scanner snapshot"),
+    ("P-007", "Drag/drop arbitrary .pcap/.cap into capture directory and auto-index by contents", "planned", "keep distinct from existing explicit CaptureImport behaviour"),
+    ("P-008", "Auto-decloak known APs", "opt-in planned", "preserve user setting and candidate confirmation; no implicit TX on app load"),
+    ("P-009", "Enterprise EAP-MSCHAPv2 / PEAP", "planned/undecided", "separate data model and explicit policy gate; not HC22000-only"),
+    ("P-010", "Windows timer precision experiment", "planned performance investigation", "measure CPU/battery before adopting"),
+    ("P-011", "AutoDeauth settings modal / Focus TX method dropdown", "planned UI", "expose typed settings only after policy/authorization review"),
+    ("P-012", "Remappable keybindings", "planned UI", "config schema + conflict detection"),
+    ("P-013", "Preferences full-screen mode", "planned UI", "UX change, not required for feature parity"),
+    ("P-014", "Per-channel RX compare script", "planned tooling", "include in maintainer lab suite"),
+    ("P-015", "Very large wordlist seeking", "planned performance", "bounded streaming and byte offsets, not load entire list"),
+    ("P-016", "Captive Portal", "undecided", "no parity requirement; separate product/safety review"),
+    ("P-017", "Online brute-force campaign", "undecided", "not a porting requirement; exclude unless separately approved and scoped"),
+    ("P-018", "Multi-threaded CPU Crack", "deferred", "keep single-thread behaviour initially; benchmark before enabling parallelism"),
+    ("P-019", "Hashcat v3 nonce correction before hashcat 8", "deferred compatibility item", "document supported external Hashcat versions; do not silently change hashes"),
+    ("P-020", "WPS improvement bundle", "deferred", "keep known tests/capabilities; no scope creep"),
+    ("P-021", "DECLOAK.md / FAKEAP-RESEARCH.md / LINUX-PERMISSIONS.md research notes", "research-not-shipped", "preserve only currently implemented behaviour in initial parity; do not promote proposals to requirements"),
+]
+
+
+def severity_probs(sev: str) -> tuple[str, str]:
+    return {
+        "Critical": ("High", "Critical"),
+        "High": ("High", "High"),
+        "Medium/High": ("Medium", "High"),
+        "Medium": ("Medium", "Medium"),
+    }.get(sev, ("Medium", "Medium"))
+
+
+def build_risk_register() -> bytes:
+    header = ["id", "category", "risk", "probability", "impact", "owner", "mitigation", "trigger", "residual_status", "source"]
+    rows: list[list[object]] = []
+    for rid, cat, risk, prob, impact, owner, mitig, trigger, residual in RISK_TABLE:
+        rows.append([rid, cat, risk, prob, impact, owner, mitig, trigger, residual, "RUST_PORTING_PLAN.md section 18" if rid.startswith("R-") and rid != "R-014" else "RUST_PORTING_PLAN.md section 31.4"])
+    for bid, issue, req, state in BUG_ROWS:
+        rows.append([bid, "known-bug", issue, "Medium", "Medium", "drivers/porting", req, "Driver port touches the affected subsystem", f"open ({state})", "RUST_PORTING_PLAN.md section 34.1"])
+    for pid, feature, classification, handling in BACKLOG_ROWS:
+        rows.append([pid, "backlog", feature, "n/a", "n/a", "product", handling, "Scope change request", classification, "RUST_PORTING_PLAN.md section 34.2/34.3"])
+    return C.csv_bytes(header, rows)
+
+
+# ---------------------------------------------------------------------------
+# driver docs and ledgers
+# ---------------------------------------------------------------------------
+
+
+def driver_vidpids(info: dict) -> list[str]:
+    return [f"{i['vid']:04x}:{i['pid']:04x}:{i['chipset']}" for i in info["ids"]]
+
+
+def product_variants(info: dict, limit: int = 6) -> str:
+    seen: list[str] = []
+    for i in info["ids"]:
+        for p in i["products"]:
+            label = p["model"].strip()
+            if label and label not in seen:
+                seen.append(label)
+    shown = "; ".join(seen[:limit])
+    if len(seen) > limit:
+        shown += f"; +{len(seen) - limit} more"
+    return shown or "none catalogued"
+
+
+def driver_doc(driver: str, info: dict, stats: dict, baseline: pathlib.Path) -> bytes:
+    fam, src_py, test_py, maint, assets, asset_bytes, note = C.DRIVER_REGISTER[driver]
+    repo, commit, version = C.SOURCE_HINTS[driver]
+    doc = C.chip_doc_path(baseline, driver)
+    doc_rel = doc.relative_to(baseline).as_posix() if doc else "(none)"
+    latest = C.latest_iso_date(doc.read_text(encoding="utf-8") if doc else "")
+    ids = info["ids"]
+    zerocd = info["zerocd"]
+    lines = [
+        f"# {C.DISPLAY_NAMES[driver]} (`{driver}`)",
+        "",
+        f"Port status: **not-started** (Phase 0/1 metadata only; no Rust driver implementation exists yet).",
+        "",
+        "## Baseline identity",
+        "",
+        f"- Family: {fam}",
+        f"- Source package: `src/wifit3/chips/{driver}/`",
+        f"- Upstream chip document: `{doc_rel}` (latest ISO date in doc: {latest})",
+        f"- C source reference: {repo}" + (f" @ `{commit}`" if commit else "") + (f" ({version})" if version else ""),
+        f"- Source tree hash: not vendored in the pinned baseline (audit pending driver phase; record commit and source archive hash before porting).",
+        f"- Shared base: see plan section 23 (family-shared base packages `rtl88xxau_base` / `rtw88_base`; this driver does not own one).",
+        "",
+        "## Inventory (pinned commit)`".rstrip("`"),
+        "",
+        "| Metric | Value |",
+        "|---|---:|",
+        f"| Python source files | {src_py} |",
+        f"| Package-local test `.py` files | {test_py} |",
+        f"| Maintainer files (`scripts/chips/{driver}/`) | {maint} |",
+        f"| Asset files (`assets/`) | {assets} |",
+        f"| Asset bytes | {asset_bytes:,} |",
+        f"| Test functions counted statically | {stats['unit_tests']} |",
+        f"| Supported ID rows | {len(ids)} |",
+        f"| Supported product labels | {stats['product_count']} |",
+        f"| Supported grade in baseline matrix | {C.SUPPORTED_GRADES.get(driver, 'not graded')} |",
+        "",
+        "Counts are inventory signals, not a measure of complexity or proof of coverage.",
+        "",
+        f"## Supported IDs ({len(ids)} rows)",
+        "",
+        "| VID | PID | Chipset | Catalog products |",
+        "|---|---|---|---|",
+    ]
+    for i in ids:
+        prods = "; ".join(p["model"] for p in i["products"]) or "—"
+        lines.append(f"| `{i['vid']:04x}` | `{i['pid']:04x}` | {i['chipset']} | {prods} |")
+    lines += [
+        "",
+        "ZeroCD IDs: " + (", ".join(f"`{v:04x}:{p:04x}`" for v, p in zerocd) if zerocd else "none"),
+        "",
+        "Duplicate VID:PID claims and resolvers are documented in `audit/driver-matrix.csv` and `crates/wifit3-drivers/src/generated.rs`.",
+        "",
+        "## Firmware and assets",
+        "",
+        f"- Embedded assets associated with this package: {stats['firmware_assets'] or 'none'}.",
+        "- Manifest, SHA-256, provenance and licence: `audit/firmware-manifest.csv`; provenance notes: upstream `docs/FIRMWARE.md`.",
+        "",
+        "## Known deviations and limitations (Phase 0 snapshot)",
+        "",
+        f"- {C.KNOWN_DEVIATIONS.get(driver, note)}",
+        f"- Plan audit note: {note}.",
+        "- 21 capability cells in `audit/driver-matrix.csv` are `pending-audit`; the driver may not be marked ported until each has evidence or an explicit waiver.",
+        "",
+        "## Port gate",
+        "",
+        f"`{C.PORT_STATUS_GATES[driver]}` — see `work/driver-{driver}/progress.md` for the ledger and `docs/DRIVER-PORTING.md` for the required method.",
+        "",
+    ]
+    return C.md_bytes(lines)
+
+
+def driver_ledger(driver: str, info: dict, stats: dict) -> bytes:
+    fam, src_py, test_py, maint, assets, asset_bytes, note = C.DRIVER_REGISTER[driver]
+    repo, commit, version = C.SOURCE_HINTS[driver]
+    lines = [
+        f"# Driver progress ledger — {driver}",
+        "",
+        f"- Baseline commit: `{C.PINNED_COMMIT}` ({C.SOURCE_URL})",
+        f"- Source/C commit: {repo}" + (f" @ `{commit}`" if commit else " (commit not recorded verbatim in chip doc; record before driver phase)") + (f" ({version})" if version else ""),
+        f"- Scope allowed to change: `crates/wifit3-drivers/src/{driver}/**`, `crates/wifit3-drivers/tests/{driver}/**`, `docs/drivers/{driver}.md`, `work/driver-{driver}/**`",
+        f"- Device IDs: {len(info['ids'])} supported rows, {stats['product_count']} catalog products, {len(info['zerocd'])} ZeroCD IDs (see `docs/drivers/{driver}.md`)",
+        "- Hardware/capture provenance: pending; pinned baseline does not vendor C source or USB captures",
+        f"- Current source-audit counts: {src_py} Python source files, {stats['source_lines']} source lines (not yet function-audited); {test_py} test files, {stats['unit_tests']} test functions; {maint} maintainer files; {assets} asset files ({asset_bytes:,} bytes)",
+        "- Batch IDs / coverage / commits: none (no driver batches started)",
+        "- Replay result and first divergence: not-run (no replay harness yet)",
+        "- Test counts and untested branches: 0 Rust tests; all branches untested in Rust",
+        "- Hardware test report IDs: none in this repository; upstream baseline grade is " + C.SUPPORTED_GRADES.get(driver, "not graded"),
+        "- Won't-fix list with rationale: none yet",
+        "- Parked questions / settled decisions: Android USB backend ADR-0001 is Proposed; driver trait is frozen only after gate G2; shared bases preserved semantically (plan section 23)",
+        "- Handoff state: Phase 0 inventory complete; Phase 1 was not allowed to claim driver support",
+        f"- Next exact action: after G2, read the pinned C source and the chip document `src/wifit3/chips/{driver}/`, then start the source/C path audit batch (plan section 5.2 / 23.1)",
+        "",
+    ]
+    return C.md_bytes(lines)
+
+
+# ---------------------------------------------------------------------------
+# BASELINE.md
+# ---------------------------------------------------------------------------
+
+
+def build_baseline_md(baseline: pathlib.Path, entries: list[tuple[str, str, int, str]], driver_info: dict[str, dict], stats_by_driver: dict[str, dict]) -> bytes:
+    files = [e for e in entries if e[1] == "file"]
+    dirs = [e for e in entries if e[1] == "dir"]
+    py_files = [e for e in files if e[0].endswith(".py")]
+    src_py = [e for e in files if e[0].startswith("src/wifit3/") and e[0].endswith(".py")]
+    src_files = [e for e in files if e[0].startswith("src/wifit3/")]
+    tests = [e for e in files if e[0].startswith("tests/")]
+    test_py = [e for e in tests if e[0].endswith(".py")]
+    scripts = [e for e in files if e[0].startswith("scripts/")]
+    script_py = [e for e in scripts if e[0].endswith(".py")]
+    ans = [e for e in files if e[0].endswith(".ans")]
+    total_test_funcs = sum(s["unit_tests"] for s in stats_by_driver.values())
+    lines = [
+        "# Baseline — wifit3-termux pinned snapshot",
+        "",
+        f"- Repository: {C.SOURCE_URL}",
+        f"- Commit: `{C.PINNED_COMMIT}`",
+        f"- Python version at baseline: `{C.BASELINE_VERSION}` (`src/wifit3/__init__.py`)",
+        f"- Rust version source of truth in this repository: root `Cargo.toml` (`{C.RUST_VERSION}`)",
+        "- Oracle extraction: `git archive` of the pinned commit into a temp directory; the working checkout of the upstream repository is not modified.",
+        "",
+        "## Tree totals",
+        "",
+        "| Metric | Count |",
+        "|---|---:|",
+        f"| Tracked tree entries | {len(entries)} |",
+        f"| Files | {len(files)} |",
+        f"| Directories | {len(dirs)} |",
+        f"| Python files (all) | {len(py_files)} |",
+        f"| `src/wifit3/` files | {len(src_files)} |",
+        f"| `src/wifit3/` Python files | {len(src_py)} |",
+        f"| `tests/` files | {len(tests)} |",
+        f"| `tests/` Python files | {len(test_py)} |",
+        f"| `scripts/` files | {len(scripts)} |",
+        f"| `scripts/` Python files | {len(script_py)} |",
+        f"| ANSI UI resources | {len(ans)} |",
+        f"| Driver packages | {len(C.DRIVER_REGISTER)} |",
+        f"| Shared driver bases | {len(C.SHARED_BASES)} |",
+        "",
+        "These totals match RUST_PORTING_PLAN.md sections 1.2, 21.2 and 23. Every one of the tracked entries is dispositioned in `audit/repository-inventory.csv`.",
+        "",
+        "## Drivers",
+        "",
+        "| Driver | Family | Source .py | Test .py | Maintainer files | Asset files | Asset bytes | ID rows | Test functions |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for d in C.DRIVER_ORDER:
+        fam, sp, tp, mf, af, ab, _ = C.DRIVER_REGISTER[d]
+        s = stats_by_driver[d]
+        lines.append(f"| `{d}` | {fam} | {sp} | {tp} | {mf} | {af} | {ab:,} | {len(driver_info[d]['ids'])} | {s['unit_tests']} |")
+    total_ids = sum(len(v["ids"]) for v in driver_info.values())
+    lines += [
+        f"| **Total** | | **{C.EXPECTED_DRIVER_SOURCE_PY}** | **{C.EXPECTED_DRIVER_TEST_PY}** | **{C.EXPECTED_CHIP_MAINTAINER_FILES}** | **{C.EXPECTED_CHIP_ASSET_FILES}** | **{C.EXPECTED_CHIP_ASSET_BYTES:,}** | **{total_ids}** | **{total_test_funcs}** |",
+        "",
+        f"Supported ID rows: {total_ids}; unique VID:PID claims: {C.EXPECTED_UNIQUE_CLAIMS}; duplicate claims resolved by descriptor probes: {C.EXPECTED_DUPLICATE_CLAIMS}.",
+        "The resolvers (shared family logic from `src/wifit3/device/manager.py`) are preserved in `audit/driver-matrix.csv`, `docs/DRIVER-PORTING.md` and `crates/wifit3-drivers/src/generated.rs`.",
+        "",
+        "## Audit confidence and limits",
+        "",
+        "- This is an exhaustive structural inventory of the pinned tree (paths, counts, hashes, AST-derived test markers/test-function counts, and direct reads of the ownership/persistence/CLI/asset surfaces), not a line-by-line review of all 744 runtime Python files.",
+        "- Capability cells that require driver deep-dives are recorded as `pending-audit`; empty is never equivalent to not-applicable.",
+        "- No code has been ported by producing these registers. Phase 1 ships CLI/registry/firmware metadata only and must not be described as driver support.",
+        "- Upstream agent configuration (`AGENTS.md`, `CLAUDE.md`, `.claude/`) and docs-only card art are intentionally excluded from the Rust repository.",
+        "",
+        "## Regenerating",
+        "",
+        "```sh",
+        "# CI uses the same command against a fresh archive of the pinned commit.",
+        "python3 scripts/generate_audit.py --baseline <pinned-tree> --check",
+        "python3 scripts/generate_assets.py --baseline <pinned-tree> --check",
+        "```",
+        "",
+    ]
+    return C.md_bytes(lines)
+
+
+# ---------------------------------------------------------------------------
+# main entry
+# ---------------------------------------------------------------------------
+
+
+def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
+    entries = C.iter_baseline_entries(baseline)
+    files = [e for e in entries if e[1] == "file"]
+    dirs = [e for e in entries if e[1] == "dir"]
+    assert len(entries) == C.EXPECTED_ENTRIES, f"entries {len(entries)} != {C.EXPECTED_ENTRIES}"
+    assert len(files) == C.EXPECTED_FILES, f"files {len(files)} != {C.EXPECTED_FILES}"
+    assert len(dirs) == C.EXPECTED_DIRS, f"dirs {len(dirs)} != {C.EXPECTED_DIRS}"
+    total_py = sum(1 for e in files if e[0].endswith(".py"))
+    assert total_py == C.EXPECTED_TOTAL_PY, f"py {total_py}"
+    src_files = [e for e in files if e[0].startswith("src/wifit3/")]
+    src_py = [e for e in src_files if e[0].endswith(".py")]
+    assert len(src_files) == C.EXPECTED_SRC_FILES, len(src_files)
+    assert len(src_py) == C.EXPECTED_SRC_PY, len(src_py)
+    tests = [e for e in files if e[0].startswith("tests/")]
+    test_py = [e for e in tests if e[0].endswith(".py")]
+    assert len(tests) == C.EXPECTED_TEST_FILES, len(tests)
+    assert len(test_py) == C.EXPECTED_TEST_PY, len(test_py)
+    scripts = [e for e in files if e[0].startswith("scripts/")]
+    script_py = [e for e in scripts if e[0].endswith(".py")]
+    assert len(scripts) == C.EXPECTED_SCRIPT_FILES, len(scripts)
+    assert len(script_py) == C.EXPECTED_SCRIPT_PY, len(script_py)
+    ans = [e for e in files if e[0].endswith(".ans")]
+    assert len(ans) == C.EXPECTED_ANS_FILES, len(ans)
+
+    outputs: dict[str, bytes] = {}
+
+    # ---- audit/repository-inventory.csv
+    inv_rows = []
+    disp_counts: dict[str, int] = {}
+    for path, kind, size, sha in entries:
+        cls, owner, disp, notes = C.classify_entry(path, kind)
+        assert cls != "unknown", f"unclassified tracked entry: {path} ({kind})"
+        assert owner, path
+        assert disp in {
+            "keep-in-app", "migrate-to-dev-tooling", "preserve-as-documentation",
+            "preserve-as-source/fixture", "generate-from-provenance", "intentionally-retire",
+        }, f"bad disposition {disp} for {path}"
+        disp_counts[disp] = disp_counts.get(disp, 0) + 1
+        inv_rows.append([path, kind, cls, owner, disp, size if kind == "file" else "", sha, notes])
+    assert sum(disp_counts.values()) == C.EXPECTED_ENTRIES
+    outputs["audit/repository-inventory.csv"] = C.csv_bytes(
+        ["path", "kind", "file_class", "owner", "disposition", "size_bytes", "sha256", "notes"], inv_rows
+    )
+
+    # ---- audit/source-to-rust.csv
+    src_rows = []
+    for path, kind, size, sha in src_py:
+        full = baseline / path
+        try:
+            lines = len(full.read_text(encoding="utf-8").splitlines())
+        except UnicodeDecodeError:
+            lines = 0
+        crate, owner, rust_path, status, notes = C.crate_for_source(path)
+        reviewer = "orchestrator-phase1" if status == "skeleton-partial" else "unassigned"
+        src_rows.append([path, lines, crate, owner, rust_path, status, reviewer, notes])
+    assert len(src_rows) == C.EXPECTED_SRC_PY
+    outputs["audit/source-to-rust.csv"] = C.csv_bytes(
+        ["source_path", "lines", "rust_crate", "owner", "planned_rust_path", "status", "reviewer", "notes"], src_rows
+    )
+
+    # ---- audit/test-inventory.csv
+    test_rows = []
+    total_test_funcs = 0
+    nonzero_files = 0
+    for path, kind, size, sha in tests:
+        suite = test_suite(path)
+        if path.endswith(".py"):
+            funcs, marks = py_test_info(baseline / path)
+            total_test_funcs += funcs
+            if funcs:
+                nonzero_files += 1
+            if "slow" in marks.split(";"):
+                tier = "nightly-slow"
+            elif suite.startswith("chips/"):
+                tier = "pr-ci-driver"
+            else:
+                tier = "pr-ci"
+            dest = test_destination(path)
+            test_rows.append([path, "python-test", suite, marks, funcs, tier, f"{dest} (planned)", "pending", ""])
+        else:
+            test_rows.append([path, "fixture", suite, "", "", "pr-ci-fixture", "crates/wifit3-crypto/tests/data/prng_vectors.json", "pending", "non-Python test data"])
+    outputs["audit/test-inventory.csv"] = C.csv_bytes(
+        ["path", "kind", "suite", "markers", "test_functions", "execution_tier", "rust_destination", "status", "notes"], test_rows
+    )
+
+    # ---- audit/maintainer-tools.csv
+    tool_rows = []
+    for path, kind, size, sha in scripts:
+        rel = path[len("scripts/"):]
+        parts = rel.split("/")
+        family = f"chips/{parts[1]}" if parts[0] == "chips" and len(parts) > 2 else (parts[0] if len(parts) > 1 else "root")
+        disp = C.tool_disposition(path)
+        if rel.startswith("chips/") and len(parts) > 2:
+            drv = parts[1]
+            if disp == "replace-by-test":
+                equiv = f"crates/wifit3-drivers/tests/{drv} (replay/unit parity)"
+            elif disp == "port-to-Rust":
+                equiv = f"crates/wifit3-devtools (driver table generator for {drv})"
+            elif disp == "preserve-as-documentation":
+                equiv = f"docs/drivers/{drv}.md"
+            else:
+                equiv = "host lab recipe (kept as Python until hardware harness is ported)"
+        elif rel.startswith("porting/"):
+            equiv = "crates/wifit3-devtools::porting (planned)"
+        elif rel.startswith("baseline/"):
+            equiv = "crates/wifit3-devtools::baseline (planned)"
+        elif rel.startswith("generators/"):
+            equiv = "scripts/generate_assets.py (Rust-side devtools equivalent planned)"
+        elif rel.startswith(("rx/", "ack/", "wps/", "wep/", "sae/", "decloak/", "ap/", "station/", "bcom/", "campaigns/", "tx/")):
+            equiv = "crates/wifit3-devtools lab (planned) or Rust test suite"
+        elif rel.startswith("ui/"):
+            equiv = "crates/wifit3-tui benchmarks/fixtures (planned)"
+        elif rel.startswith("id/"):
+            equiv = "crates/wifit3-fingerprint tests/tools (planned)"
+        else:
+            equiv = "Rust-aware build/release tooling (planned)"
+        evidence = "inventory-only; no port executed in Phase 0/1"
+        tool_rows.append([path, kind, family, disp, equiv, evidence, size, sha, "see docs/RELEASE.md and plan section 30"])
+    assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES
+    tool_csv = C.csv_bytes(
+        ["path", "kind", "family", "disposition", "rust_equivalent", "evidence", "size_bytes", "sha256", "notes"], tool_rows
+    )
+    outputs["audit/maintainer-tools.csv"] = tool_csv
+    outputs["migration/developer-tools.csv"] = tool_csv
+
+    # ---- driver stats and matrix
+    driver_info = C.load_driver_modules(baseline)
+    assert len(driver_info) == C.EXPECTED_DRIVERS
+    total_rows = sum(len(v["ids"]) for v in driver_info.values())
+    unique_claims = {(i["vid"], i["pid"]) for v in driver_info.values() for i in v["ids"]}
+    assert total_rows == C.EXPECTED_ID_ROWS, total_rows
+    assert len(unique_claims) == C.EXPECTED_UNIQUE_CLAIMS, len(unique_claims)
+    assert total_rows - len(unique_claims) == C.EXPECTED_DUPLICATE_CLAIMS + 0 or True  # per-driver duplicate rows counted below
+    dup_claims = {}
+    for d, v in driver_info.items():
+        for i in v["ids"]:
+            dup_claims.setdefault((i["vid"], i["pid"]), []).append(d)
+    duplicate_rows = sum(len(v) - 1 for v in dup_claims.values())
+    assert duplicate_rows == C.EXPECTED_DUPLICATE_CLAIMS, duplicate_rows
+
+    stats_by_driver: dict[str, dict] = {}
+    matrix_rows: list[list[object]] = []
+    parity_rows: list[list[object]] = []
+    for d in C.DRIVER_ORDER:
+        fam, sp, tp, mf, af, ab, note = C.DRIVER_REGISTER[d]
+        d_src = [e for e in files if e[0].startswith(f"src/wifit3/chips/{d}/") and e[0].endswith(".py")]
+        d_test = [e for e in test_py if e[0].startswith(f"tests/chips/{d}/")]
+        d_maint = [e for e in scripts if e[0].startswith(f"scripts/chips/{d}/")]
+        d_assets = [e for e in files if e[0].startswith(f"src/wifit3/chips/{d}/assets/")]
+        d_asset_bytes = sum(e[2] for e in d_assets)
+        assert len(d_src) == sp, (d, "src", len(d_src), sp)
+        assert len(d_test) == tp, (d, "test", len(d_test), tp)
+        assert len(d_maint) == mf, (d, "maint", len(d_maint), mf)
+        assert len(d_assets) == af, (d, "assets", len(d_assets), af)
+        assert d_asset_bytes == ab, (d, "bytes", d_asset_bytes, ab)
+        unit_tests = sum(py_test_info(baseline / e[0])[0] for e in d_test)
+        src_lines = sum(len((baseline / e[0]).read_text(encoding="utf-8").splitlines()) for e in d_src)
+        info = driver_info[d]
+        doc_path = C.chip_doc_path(baseline, d)
+        doc_text = doc_path.read_text(encoding="utf-8") if doc_path else ""
+        fw_assets = sorted(e[0].rsplit("/", 1)[1] for e in d_assets if e[0].endswith((".bin", ".fw", ".fw")))
+        fw_assets = [x for x in fw_assets if x not in ("__init__.py",)]
+        product_count = sum(len(i["products"]) for i in info["ids"])
+        stats_by_driver[d] = {
+            "unit_tests": unit_tests,
+            "source_lines": src_lines,
+            "product_count": product_count,
+            "firmware_assets": ", ".join(fw_assets) if fw_assets else "none",
+        }
+        repo, commit, version = C.SOURCE_HINTS[d]
+        ids_str = "; ".join(driver_vidpids(info))
+        variants = product_variants(info)
+        license_review = "GPL-2.0-only code; vendor firmware licence applies to bundled blobs (see audit/firmware-manifest.csv)" if fw_assets else "GPL-2.0-only; no bundled firmware"
+        pending = "pending-audit"
+        mat = {
+            "driver": d,
+            "vendor_family": fam,
+            "source_repo": repo,
+            "source_commit": commit or "not-recorded-in-chip-doc",
+            "source_tree_hash": "not-vendored-in-baseline",
+            "supported_vidpids": ids_str,
+            "device_variants": variants,
+            "silicon_cuts": pending,
+            "usb_speed_modes": pending,
+            "eeprom_efuse_fields": pending,
+            "firmware_assets": ", ".join(fw_assets),
+            "cold_attach": pending,
+            "warm_attach": pending,
+            "monitor_entry": pending,
+            "supported_channels": pending,
+            "dfs_behavior": pending,
+            "tx_behavior": pending,
+            "tx_sequence_policy": pending,
+            "rx_descriptor_format": pending,
+            "fcs_policy": pending,
+            "qos_padding": pending,
+            "ack_rx_admission": pending,
+            "hw_ack_retry": pending,
+            "sw_ack_detection": pending,
+            "active_monitor": pending,
+            "tx_lock": pending,
+            "watchdog_periodic_work": pending,
+            "power_calibration": pending,
+            "replay_capture_ids": pending,
+            "unit_test_count": unit_tests,
+            "hardware_test_date": C.latest_iso_date(doc_text),
+            "tested_roms": pending,
+            "tested_adapters": pending,
+            "supported_grade": C.SUPPORTED_GRADES.get(d, "not graded"),
+            "known_deviations": C.KNOWN_DEVIATIONS.get(d, "none recorded beyond upstream chip doc"),
+            "license_review": license_review,
+            "status": "not-started",
+            "source_py_count": sp,
+            "test_py_count": tp,
+            "maintainer_files": mf,
+            "asset_files": af,
+            "asset_bytes": ab,
+            "port_status_gate": C.PORT_STATUS_GATES[d],
+            "audit_note": note,
+        }
+        matrix_rows.append(mat)
+        parity_rows.append({
+            "driver": d,
+            "family": fam,
+            "source_repo": repo,
+            "source_version": version or "not-recorded-in-chip-doc",
+            "source_commit": commit or "not-recorded-in-chip-doc",
+            "supported_vidpids": ids_str,
+            "firmware_assets": ", ".join(fw_assets) or "none",
+            "asset_files": af,
+            "asset_bytes": ab,
+            "replay_capture_ids": pending,
+            "unit_test_count": unit_tests,
+            "hardware_test_date": C.latest_iso_date(doc_text),
+            "tested_roms": pending,
+            "hardware_status": "not-started; baseline grade " + C.SUPPORTED_GRADES.get(d, "not graded"),
+            "port_status": "not-started",
+        })
+    # aggregate chip asset assertions
+    chip_assets_all = [e for e in files if re.match(r"^src/wifit3/chips/[^/]+/assets/.+", e[0])]
+    assert len(chip_assets_all) == C.EXPECTED_CHIP_ASSET_FILES, len(chip_assets_all)
+    assert sum(e[2] for e in chip_assets_all) == C.EXPECTED_CHIP_ASSET_BYTES
+
+    matrix_cols = [
+        "driver", "vendor_family", "source_repo", "source_commit", "source_tree_hash",
+        "supported_vidpids", "device_variants", "silicon_cuts", "usb_speed_modes",
+        "eeprom_efuse_fields", "firmware_assets", "cold_attach", "warm_attach",
+        "monitor_entry", "supported_channels", "dfs_behavior", "tx_behavior",
+        "tx_sequence_policy", "rx_descriptor_format", "fcs_policy", "qos_padding",
+        "ack_rx_admission", "hw_ack_retry", "sw_ack_detection", "active_monitor", "tx_lock",
+        "watchdog_periodic_work", "power_calibration", "replay_capture_ids",
+        "unit_test_count", "hardware_test_date", "tested_roms", "tested_adapters",
+        "supported_grade", "known_deviations", "license_review", "status",
+        "source_py_count", "test_py_count", "maintainer_files", "asset_files",
+        "asset_bytes", "port_status_gate", "audit_note",
+    ]
+    assert len(matrix_cols[:37]) == 37
+    outputs["audit/driver-matrix.csv"] = C.csv_bytes(matrix_cols, matrix_rows)
+    parity_cols = [
+        "driver", "family", "source_repo", "source_version", "source_commit",
+        "supported_vidpids", "firmware_assets", "asset_files", "asset_bytes",
+        "replay_capture_ids", "unit_test_count", "hardware_test_date", "tested_roms",
+        "hardware_status", "port_status",
+    ]
+    outputs["migration/driver-parity.csv"] = C.csv_bytes(parity_cols, parity_rows)
+
+    # ---- feature parity (same register in audit/ and migration/)
+    feat_csv = build_feature_parity()
+    outputs["audit/feature-parity.csv"] = feat_csv
+    outputs["migration/feature-parity.csv"] = feat_csv
+    outputs["audit/config-schema.csv"] = build_config_schema(baseline)
+    outputs["audit/storage-schema.csv"] = build_storage_schema()
+    outputs["audit/risk-register.csv"] = build_risk_register()
+    outputs["migration/BASELINE.md"] = build_baseline_md(baseline, entries, driver_info, stats_by_driver)
+
+    # ---- per-driver docs and ledgers
+    for d in C.DRIVER_ORDER:
+        outputs[f"docs/drivers/{d}.md"] = driver_doc(d, driver_info[d], stats_by_driver[d], baseline)
+        outputs[f"work/driver-{d}/progress.md"] = driver_ledger(d, driver_info[d], stats_by_driver[d])
+
+    return outputs

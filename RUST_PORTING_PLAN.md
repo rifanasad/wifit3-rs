@@ -1,0 +1,1823 @@
+# Wifit3 Termux → Rust: Comprehensive Porting Blueprint v2
+
+**Status:** Proposed engineering plan, not an implementation report; v2 expands the repository audit and adds traceability registers  
+**Audit baseline:** `OliverRhyme/wifit3-termux`, branch `termux-port`  
+**Baseline commit:** `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`  
+**Baseline version:** `0.9.0+termux.1`  
+**Audit date:** 26 December 2026  
+**Upstream parent:** `derv82/wifit3`  
+**Primary target:** Android ARM64 / Termux; secondary targets Linux x86_64, Linux ARM64, Windows x86_64, macOS universal2  
+**Distribution contract:** one standalone executable per OS/architecture, with all 27 chipset drivers, both shared driver bases, firmware, protocol tables, vendor fingerprints and UI assets embedded.
+
+---
+
+## 0. Executive decision
+
+Port the application and its maintained developer tooling to Rust as a **Cargo workspace that produces a single application executable per target**. The workspace is a source-organization and testing boundary only; it is not a multi-binary runtime distribution.
+
+Do not translate Python modules mechanically. Reconstruct explicit Rust domain contracts, platform boundaries, driver interfaces, data schemas, task lifecycles and a native TUI. Preserve the existing behavior and on-disk formats where practical, and use the Python baseline as a behavioral oracle during migration.
+
+The hardest risk is not Rust or the TUI. It is **Android USB access in Termux**. The current Termux port obtains a permission-granted file descriptor using `termux-usb`, forwards it over a Unix-domain socket using `SCM_RIGHTS`, and creates a separate libusb context for each granted descriptor. A desktop USB backend cannot simply be reused on Android. Prove the Android path before migrating the chipset families.
+
+The second major risk is driver correctness. The project contains 27 chipset-specific driver packages and two existing shared bases. Each chipset package must remain independently represented and must be ported against its corresponding kernel/vendor C source and its recorded USB behavior—not approximated from another chip's implementation.
+
+### Non-negotiable outcomes
+
+1. All 27 driver implementations are present in every applicable release executable; no runtime plugin or external driver directory.
+2. Both existing shared bases are retained.
+3. Firmware and required chipset data are embedded; checksums and provenance are verified.
+4. The Termux executable works without Python, pip, uv, proot or a separate app-specific `.so` supplied by this project.
+5. Android's own USB authorization service remains a platform prerequisite. `termux-usb` and the Termux:API Android app are not chipset drivers and cannot realistically be embedded into the executable.
+6. All user data formats, captures and vault data remain readable, or an explicit tested migration is supplied.
+7. No chipset is marked supported merely because it compiles or appears in the static registry.
+8. All features are mapped and accounted for. Active wireless operations are subject to explicit authorization and safety controls; this plan does not specify attack procedures.
+9. CI builds and smoke-tests the actual artifacts for each target, including Android ARM64.
+10. The Python baseline is not deleted until Rust reaches documented feature parity and regression gates pass.
+
+---
+
+## 1. Repository baseline and audit scope
+
+### 1.1 Pinned revision
+
+The audited branch points at:
+
+- Commit: `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`
+- Commit message: `chore(release): wifit3 0.9.0+termux.1`
+- Commit date: 25 December 2026
+- Git tree: `e1df3390f81a9d4053920fb8a6e10c7d2abb3d2c`
+
+The plan must be tied to this exact commit. If the branch moves before implementation starts, regenerate the inventory and review all changed paths before porting.
+
+### 1.2 Inventory observed in the pinned tree
+
+| Area | Inventory |
+|---|---:|
+| Git tree entries | 1,910 (recursive tree not truncated) |
+| Python files across the entire repository | 1,454 |
+| Files under `src/wifit3/` | 888 total: 744 Python + 144 non-Python assets/data/docs |
+| Files under `tests/` | 518 total: 517 Python + 1 JSON fixture |
+| Files under `scripts/` | 205 total: 192 Python + 13 supporting files |
+| Root build / metadata Python file | `hatch_build.py` (1) |
+| Files under `docs/` | 18 Markdown documents |
+| Files under `.github/` | 9 (3 workflows, 4 issue templates, 2 repository config files) |
+| Files under top-level `assets/` | 53 (51 PNG, 1 GIF, 1 ICO) |
+| Chipset directories | 29 = 27 driver packages + 2 existing shared bases |
+| Actual chipset driver packages | 27 |
+| Existing shared driver bases | 2 (`rtl88xxau_base`, `rtw88_base`) |
+| Python source files under `src/wifit3/chips/` | 527 (506 inside the 27 chip packages; remainder shared/root modules) |
+| Per-chip test Python files | 322 in the 27 package directories; `tests/chips/` contains 327 overall |
+| Per-chip maintainer files | 127 under `scripts/chips/` |
+| Files under per-chip `assets/` directories | 64 (not all are firmware blobs) |
+| `.bin` / `.fw` files under chipset assets | 36 paths |
+| Firmware blobs documented in `docs/FIRMWARE.md` | 26 logical entries |
+| Chipset binary asset bytes | 7,696,654 bytes (~7.34 MiB) |
+| `id/vendors.py` data file | 2,059,964 bytes (~1.96 MiB) |
+| Windows `wdi-simple.exe` helpers | 2 files, ~14.7 MB combined |
+| Runtime dependencies declared in `pyproject.toml` | libusb-package (conditional), platformdirs, pyusb, rich, textual |
+
+The 36 chipset `.bin`/`.fw` paths are not equivalent to 36 unique firmware images: some paths are shared copies or device tables. The firmware provenance document records 26 logical firmware entries and their vendor licensing. Keep that distinction in generated manifests.
+
+### 1.3 Source directory map
+
+| Existing Python path | Responsibility | Rust destination |
+|---|---|---|
+| `device/` | USB backend, enumeration, device manager, hotplug, ZeroCD/PnP handling | `wifit3-usb`, `wifit3-platform`, `wifit3-core` |
+| `chips/` | driver contract, 27 device drivers, two shared bases, RX reader/logging | `wifit3-drivers` |
+| `dot11/` | 802.11 structures, parsers, information elements, RSN/WPA/WSC/SAE/WEP primitives | `wifit3-protocol` |
+| `wlan/` | interface array, channel model, station/AP aggregation, packet sink, leases, counters | `wifit3-wireless` |
+| `models/` | AP, client, device, identity, handshake and job types | `wifit3-types` |
+| `campaigns/` | workflow orchestration and campaign state | `wifit3-audit` |
+| `crack/` | offline credential/capture verification and conversion | `wifit3-crypto` |
+| `vault/` | capture inventory, job orchestration and external-tool adapters | `wifit3-vault` |
+| `persist/` | configuration, AP state, captures, PCAP, vault and metadata | `wifit3-storage` |
+| `id/` | vendor/OUI, product, SSID and client identity data | `wifit3-fingerprint` |
+| `watchers/` | AP/event watcher | `wifit3-wireless` or `wifit3-audit` |
+| `setup/` | Linux, Windows, macOS and Termux device setup | `wifit3-platform` |
+| `ui/` | Textual app, screens, widgets, modals, themes and ANSI artwork | `wifit3-tui` |
+| `__main__.py`, `host.py`, `errors.py`, `text.py` | entry point, platform detection, error types and text helpers | `wifit3-app`, `wifit3-platform`, `wifit3-types` |
+
+### 1.4 Developer tooling is part of the port scope
+
+The 205 files under `scripts/` are not application runtime modules, but they are essential to developing, validating and maintaining the driver ports. They include:
+
+- ACK and hardware diagnostics;
+- AP and station probes;
+- Linux baseline capture and comparison;
+- USB capture, PCAP slicing and driver replay;
+- chipset register/table extractors and generators;
+- RX/TX diagnostics and verification;
+- Termux release helpers;
+- UI and protocol diagnostics;
+- WEP/WPS/SAE research and regression utilities.
+
+Create Rust maintainer binaries/modules or test-support crates for the tools still needed after the migration. Do not accidentally bundle developer-only hardware tools into the end-user executable. It is acceptable to keep a small number of one-off source archaeology scripts outside the production Rust app temporarily, but they must be listed in `migration/developer-tools.csv` with an owner, reason and disposition. “Forgotten Python script” is not an acceptable final state for a claimed 100% Rust port.
+
+---
+
+## 2. Feature parity map
+
+The port needs a feature ledger rather than a vague “same features” claim. Every row must have: source path(s), Rust module, data dependencies, platform support, parity status, test references and evidence.
+
+| Feature group | Current locations | Required Rust destination | Parity conditions |
+|---|---|---|---|
+| Startup/CLI/version/logging | `__main__.py`, `host.py`, `errors.py` | `wifit3-app`, `wifit3-platform` | CLI flags, exit codes, TTY checks, log levels and diagnostics retained |
+| USB discovery and multiple adapters | `device/backend.py`, `manager.py`, `watch.py`, `termux_usb.py` | `wifit3-usb` | enumerate, identify, attach, detach, reconnect, multiple devices and per-platform errors |
+| Device identity and matching | `models/device_id.py`, chip `__init__.py`, `manager.py` | `wifit3-drivers::registry` | every VID:PID, shared-ID resolver and setup key preserved |
+| Chipset driver lifecycle | `chips/<driver>/` | `wifit3-drivers` | independent state per adapter, correct bring-up, receive path, channel support, shutdown and reattach |
+| Embedded firmware/data | `chips/*/assets/` | `wifit3-firmware` generated module | byte-for-byte checksum parity and provenance/licence retained |
+| 802.11 parsing | `dot11/` | `wifit3-protocol` | identical normalized fields and robust malformed/truncated frame handling |
+| AP/client models | `models/`, `wlan/station.py`, `wlan/array.py` | `wifit3-types`, `wifit3-wireless` | stable identity, deduplication, updates and multi-device aggregation |
+| Channel model and scanning state | `wlan/channels.py`, `interface.py`, `array.py` | `wifit3-wireless` | supported-channel intersection, per-adapter state and timer behavior preserved |
+| Passive recon/packet dashboard | `wlan/sink.py`, `packet_stats.py`, `ui/` | `wifit3-wireless`, `wifit3-tui` | event throughput, counters, filters, sort order and rendering parity |
+| AP/client fingerprinting | `id/`, `vendors.py`, `product.py`, `ssid.py` | `wifit3-fingerprint` | exact vendor table, update workflow, deterministic lookup results |
+| Capture formats | `persist/pcap.py`, `hc22000.py`, `capture_*`, `crack/hc22000_format.py` | `wifit3-storage`, `wifit3-protocol` | existing captures import/export and remain byte/semantically compatible |
+| Configuration and settings | `persist/config.py`, `ui/pref.py`, `ui/themes.py` | `wifit3-storage`, `wifit3-tui` | old config loads, defaults preserved, unknown keys handled predictably |
+| Capture history and AP state | `persist/ap_state.py`, `capture_history.py`, `save.py` | `wifit3-storage` | no data loss, atomic writes and recovery after interrupted process |
+| Vault | `persist/vault.py`, `vault/manager.py`, `ui/screens/vault/` | `wifit3-vault`, `wifit3-storage`, `wifit3-tui` | import, search, annotate, status, verify and display old vault entries |
+| Offline analysis/crypto | `crack/`, relevant `dot11/` modules | `wifit3-crypto` | fixed vectors, exact format handling, bounded CPU/RAM and error parity |
+| Campaign orchestration | `campaigns/` | `wifit3-audit` | state transitions, cancellation, progress and cleanup retained; active functions safety-gated |
+| WEP/WPS/SAE campaign state | `campaigns/wep/`, `campaigns/wps/`, `campaigns/saenguine.py` | `wifit3-audit` | preserve documented state, storage and audit reporting; implementation details restricted to authorized validation |
+| External cracking adapters | `vault/tools/` | `wifit3-vault::adapters` | executable discovery, argument-safe process launch, pause/resume/result parsing and graceful absence |
+| Linux device setup | `setup/linux.py`, `device/zerocd.py` | `wifit3-platform::linux` | privilege boundary, rules, backup/restore and uninstall parity |
+| Windows setup/PnP | `setup/windows.py`, `windows_pnp.py`, `setup/bin/` | `wifit3-platform::windows` | WinUSB/PnP lifecycle; embedded helper only in Windows build if still required |
+| macOS setup | `setup/macos.py` | `wifit3-platform::macos` | permission behavior and user-facing guidance |
+| Termux setup | `setup/termux.py`, `device/termux_usb.py` | `wifit3-platform::android` | `termux-usb` permission, FD passing, reconnect and no root/proot |
+| TUI screens | `ui/app.py`, `screens/*` | `wifit3-tui` | Splash, Scanner, Focus, Vault, error/replug/setup screens and modals |
+| UI artwork/themes | `ui/assets/`, `ansi_art.py`, `themes.py`, `colors.py` | `wifit3-assets`, `wifit3-tui` | embedded assets; theme selection and persistence retained |
+| Maintainer/dev utilities | `scripts/` | `wifit3-devtools` and Rust integration tests | each script ported, replaced, or explicitly retired with rationale |
+| Release and CI | `.github/workflows/*`, `wifit3.spec`, `pyproject.toml` | Cargo manifests + GitHub Actions | Rust-only build and test pipelines; Android release binary added |
+
+### Active wireless workflows
+
+The source tree has campaign modules for deauthentication, PMKID collection, WPS, EvilTwin, WEP, probing and related functions. Keep these represented in the feature ledger so feature parity is honest. Their port must be reviewed as **active wireless functionality**, not treated as ordinary parsing or UI work. Require explicit user-selected authorized test targets, clear warning/confirmation, bounded job lifetime, cancellation, visible transmit status and a safe default that does not initiate disruptive operations automatically. The engineering plan does not prescribe attack sequences or implementation steps.
+
+---
+
+## 3. Target Rust architecture
+
+### 3.1 Cargo workspace and single-executable output
+
+Use a workspace for maintainability, but ship only the `wifit3` executable for each target. Internal crates are statically linked into that executable. No runtime `dlopen`, driver plugins, Python runtime, Node runtime, or per-chip `.so` modules.
+
+```text
+wifit3-rs/
+├── Cargo.toml                  # workspace; root release profile
+├── Cargo.lock
+├── rust-toolchain.toml
+├── .cargo/config.toml
+├── migration/
+│   ├── feature-parity.csv
+│   ├── driver-parity.csv
+│   ├── data-assets.csv
+│   ├── developer-tools.csv
+│   └── schema-compatibility.md
+├── crates/
+│   ├── wifit3-types/            # shared IDs, AP/client/job models, typed errors
+│   ├── wifit3-protocol/         # frame structures, parsers and protocol encoders
+│   ├── wifit3-firmware/         # generated embedded firmware manifest and byte slices
+│   ├── wifit3-usb/              # transport trait, handles, endpoint and transfer abstractions
+│   ├── wifit3-drivers/          # static registry, driver contract, all chipset modules
+│   ├── wifit3-wireless/         # WLAN interfaces, AP/client aggregation, event stream
+│   ├── wifit3-fingerprint/      # vendor/OUI/product database and lookups
+│   ├── wifit3-storage/          # config, captures, metadata, vault and compatibility
+│   ├── wifit3-crypto/           # offline parsing/verification and bounded CPU jobs
+│   ├── wifit3-vault/            # vault domain and external-tool adapters
+│   ├── wifit3-audit/            # workflow state machines and cancellation
+│   ├── wifit3-platform/         # Android/Termux, Linux, Windows, macOS integration
+│   ├── wifit3-tui/              # component tree, layout, state, events and screens
+│   └── wifit3-devtools/         # maintainer-only CLI and test helpers
+├── src/main.rs                 # sole production binary entry point
+├── assets/                     # source assets; generated into firmware/assets modules
+└── .github/workflows/           # lint/test/build/release and asset verification
+```
+
+### 3.2 Dependency direction
+
+```mermaid
+flowchart TD
+  APP["wifit3 executable"] --> TUI["TUI / component system"]
+  APP --> AUDIT["Audit workflow coordinator"]
+  APP --> PLATFORM["Platform services"]
+  TUI --> WIRELESS["Wireless domain"]
+  TUI --> STORAGE["Storage / vault"]
+  AUDIT --> WIRELESS
+  AUDIT --> PROTO["Protocol + models"]
+  AUDIT --> VAULT["Vault / offline jobs"]
+  WIRELESS --> DRIVERS["Static driver registry"]
+  WIRELESS --> PROTO
+  DRIVERS --> USB["USB transport abstraction"]
+  DRIVERS --> FW["Embedded firmware/data"]
+  PLATFORM --> USB
+  STORAGE --> TYPES["Shared domain types"]
+  PROTO --> TYPES
+  DRIVERS --> TYPES
+  WIRELESS --> TYPES
+```
+
+Rules:
+
+- `wifit3-types` must not depend on UI, platform or driver implementations.
+- `wifit3-protocol` must be pure where possible: no terminal, OS, USB or async-runtime dependency.
+- `wifit3-drivers` may depend on protocol, types, firmware and USB traits; it must not depend on the TUI.
+- `wifit3-wireless` coordinates drivers but does not import screen/UI types.
+- `wifit3-storage` owns file-format compatibility and should not depend on a live USB device.
+- `wifit3-audit` coordinates domain services; UI only starts/cancels jobs and renders their events.
+- Platform-specific code is isolated behind traits and `cfg(target_os = ...)` modules.
+- No circular crate dependencies.
+
+### 3.3 Suggested core contracts
+
+Define and document these contracts before porting large modules:
+
+1. `UsbTransport`: enumerate/open a USB device, expose descriptor identity, claim/release an interface, perform supported control/bulk/interrupt transfers, clear endpoint halt where supported, report disconnect and close resources.
+2. `UsbDeviceHandle`: owns the platform handle and its lifetime. It must not be freely cloneable unless the underlying backend explicitly supports shared ownership and synchronized access.
+3. `DriverDescriptor`: stable chipset key, supported VID:PID entries, product labels, supported bands/channels, required firmware assets, platform capability flags, and a static constructor.
+4. `ChipDriver`: per-device instance with explicit attach/bring-up, receive lifecycle, channel configuration, transmit abstraction, event callback/sink, disconnect handling and deterministic shutdown.
+5. `DeviceManager`: static registry lookup, duplicate VID:PID resolution, per-device instances, attach/detach/replug state and multi-adapter aggregation.
+6. `WirelessEvent`: typed AP/client/frame/statistics/device events; bounded queues and backpressure policy.
+7. `AuditJob`: explicit state machine, progress, cancellation token, target scope and completion/error result.
+8. `StorageRepository`: atomic save/load, schema version and compatibility/migration logic.
+9. `PlatformSetup`: permission/setup/uninstall capabilities; unsupported operations return typed capability errors rather than silently succeeding.
+
+Do not leak PyUSB-shaped objects, Python exception semantics or dynamic import patterns into Rust interfaces.
+
+---
+
+## 4. USB architecture: make-or-break subsystem
+
+### 4.1 Current Termux behavior to preserve
+
+`src/wifit3/device/termux_usb.py` currently:
+
+- lists visible USB node paths through `termux-usb -l`;
+- requests permission per device with `termux-usb -r`;
+- starts a callback and transfers the granted descriptor over an AF_UNIX socket using `SCM_RIGHTS`;
+- keeps one entry and one USB backend context per granted FD;
+- checks descriptors for hangup/error and removes stale entries;
+- polls for device arrival/departure in the background;
+- applies retry backoff after denied/failed permission requests;
+- aggregates multiple device contexts;
+- avoids blocking the UI while waiting on USB permission.
+
+All those semantics are part of the Termux port's behavior. A simplified “run termux-usb once at startup” implementation is not feature parity.
+
+### 4.2 Android FD bridge in the Rust executable
+
+Implement an internal-only command mode such as `wifit3 __termux-usb-callback --socket <path>`. The normal executable and callback mode must use the same built artifact. The callback process reads the environment-provided granted FD and sends it through a Unix-domain socket using ancillary FD passing. The parent receives the descriptor, validates the control message, adopts ownership exactly once and closes it on every failure path.
+
+Important implementation requirements:
+
+- Use argument arrays with `std::process::Command`; do not shell-interpolate device paths or callback arguments.
+- Bind the socket before spawning the permission command to avoid callback races.
+- Use a unique socket path under the Termux prefix/runtime temp location, restrictive permissions, cleanup on every exit and a bounded timeout.
+- Validate ancillary message length, credentials/peer expectations where feasible, and received FD count.
+- Never accidentally close an FD still owned by a live USB context.
+- Handle denial, timeout, process exit, malformed callback, stale socket, unplug and replug.
+- Keep the permission watcher independent from the TUI event loop.
+- Do not busy-loop; retain bounded exponential retry behavior.
+- Keep each granted device context independent, then aggregate device enumeration at the manager boundary.
+
+### 4.3 USB backend decision gate
+
+Do not assume `nusb` automatically solves Android Termux. Its supported platform set does not establish compatibility with Termux's permission-granted FD handoff. Evaluate these approaches with a small proof of concept:
+
+**Option A — pure Rust backend:** implement the Android USBFS/FD path natively in Rust, with an explicit transport implementation for the required descriptor and transfer operations. This best satisfies a strict pure-Rust goal but has the largest correctness burden. It must pass device discovery, descriptor parsing, interface ownership, transfers, timeout, disconnect/replug and multi-device tests before it becomes the chosen architecture.
+
+**Option B — statically linked libusb compatibility layer:** build/patch libusb for Android and link it statically into the Rust executable, while the Rust bridge owns the `termux-usb` permission and descriptor handoff. This can still ship as one executable and avoids requiring a separate app-specific `.so`, but it is not a strictly 100% Rust implementation because the USB engine contains C. Record that trade-off explicitly; do not describe it as pure Rust.
+
+**Option C — desktop backend versus Android backend:** use a Rust-native USB backend on desktop and a separate Android-specific implementation. This is acceptable if both satisfy the same `UsbTransport` contract and both are fully included in the one executable.
+
+The selected option must be based on a tested spike, not preference. Decision record must include API coverage, supported platforms, binary dependencies, Android ROM compatibility, test results and maintenance cost.
+
+### 4.4 Desktop backends
+
+- Linux: device permission model, interface claiming, kernel-driver ownership/conflict detection and disconnect handling.
+- Windows: WinUSB binding, PnP arrival/removal and ZeroCD handling; never assume Linux USB node semantics.
+- macOS: USB authorization and system permission handling.
+- Android/Termux: `termux-usb`, callback FD bridge, no root/proot and no Linux udev/modprobe operations.
+
+Do not put Linux-specific setup assumptions in the generic USB layer.
+
+---
+
+## 5. Driver migration program
+
+### 5.1 Full static catalogue
+
+The audited tree contains 29 directories under `src/wifit3/chips/`: 27 driver packages and two existing shared bases. The Rust `DriverRegistry` must include all of them explicitly.
+
+**Atheros (1)**
+- `ar9271_v2`
+
+**MediaTek (5)**
+- `mt7601u`
+- `mt76x0u`
+- `mt76x2u`
+- `mt7921au`
+- `mt7925au`
+
+**Ralink / RT2x00 (7)**
+- `rt2500usb`
+- `rt2870`
+- `rt3070`
+- `rt3572`
+- `rt5370`
+- `rt5372`
+- `rt5572`
+
+**Realtek (14)**
+- `rtl8187`
+- `rtl8188eus_dkms`
+- `rtl8188ftv_dkms`
+- `rtl8192cu`
+- `rtl8192eu`
+- `rtl8192fu`
+- `rtl8812au_dkms`
+- `rtl8814au_dkms`
+- `rtl8821au_dkms`
+- `rtl8821cu_dkms`
+- `rtl8822bu_dkms`
+- `rtl8822cu`
+- `rtl8852au`
+- `rtl8922au`
+
+**Existing shared bases (2)**
+- `rtl88xxau_base`
+- `rtw88_base`
+
+Keep the two shared bases because they already exist in the source and are part of several driver paths. Do not create new generic cross-chip bases just because two chips look similar. The current porting methodology explicitly warns that apparently identical register sequences diverge and can introduce regressions when merged.
+
+### 5.2 Per-chip work package
+
+Every driver gets its own migration issue/PR and its own `migration/driver-parity.csv` row. Required contents:
+
+1. Source driver provenance: exact Linux mainline tag or vendor/DKMS commit.
+2. Original chipset package path and complete file list.
+3. Every VID:PID, product mapping, shared-ID ambiguity and resolver.
+4. Firmware and non-firmware binary assets, checksums and licence references.
+5. Register constants, tables and branch conditions mapped to source C references.
+6. Driver state model and per-device state ownership.
+7. Bring-up, warm/cold attach, channel, RX, TX and shutdown behavior mapped to Rust functions.
+8. Every path/branch in the relevant C source accounted for; not just the path observed on one adapter.
+9. Replay/golden fixtures and Rust regression tests.
+10. Hardware verification record, platform tested, adapter tested, limitations and grade.
+
+### 5.3 Migration order
+
+Order is based on dependency and diagnostic value, not a claim that the first driver is “most important”. Use one representative with a strong existing baseline from each major family to validate the core contract, then expand within that family. The final release still requires every driver.
+
+**Wave A — contract and reference driver:** validate the USB/driver interfaces and test harness with one well-documented driver; ensure the method supports cold and warm lifecycle where applicable.
+
+**Wave B — Ralink family:** port each RT2x00 package independently; verify family-specific shared register/data behavior without merging driver identities.
+
+**Wave C — MediaTek family:** cover MT7601U, MT76x0U, MT76x2U, MT7921AU and MT7925AU, preserving each package's MCU/firmware and attach behavior.
+
+**Wave D — Realtek 802.11n/legacy family:** RTL8187, RTL8188EUS, RTL8188FTV, RTL8192CU, RTL8192EU and RTL8192FU.
+
+**Wave E — Realtek 802.11ac/ax/be family:** RTL8812AU, RTL8814AU, RTL8821AU, RTL8821CU, RTL8822BU, RTL8822CU, RTL8852AU and RTL8922AU.
+
+**Wave F — full sibling/variant audit:** review every branch, VID:PID alias, silicon cut, EFUSE/EEPROM path, thermal/power path, channel capability and device-specific quirk not exercised by the representative card.
+
+The precise per-driver order should be confirmed after the source capture and test fixture audit. Never claim a driver works on Android solely because the equivalent desktop backend passed.
+
+### 5.4 Driver correctness rules inherited from upstream documentation
+
+- The corresponding kernel/vendor C source is the implementation reference; a USB capture is a verification oracle, not a source from which to copy unexplained bytes.
+- Preserve source ordering where device state can be affected by read/write order.
+- Do not omit a branch merely because the currently owned physical card does not trigger it. Keep the real runtime condition and unit-test the branch when possible.
+- Do not hardcode one adapter's EFUSE, EEPROM, MAC, cut, crystal, thermal or power values.
+- No module-global mutable state shared between two instances of the same chipset.
+- Make warm/cold attach behavior explicit and test repeated app launches.
+- Keep RX processing off the TUI event loop; use a bounded reader/channel strategy that prevents UI load from starving capture.
+- Treat disconnect as a normal lifecycle event, not an unhandled exception.
+- Keep frame parsing and device-specific RX descriptor decoding separable.
+- Do not write one-time EFUSE/EEPROM fuses. Preserve the repository's existing prohibition.
+- Any change to the driver contract requires a full regression run across existing driver packages.
+
+### 5.5 Registry and linker guarantees
+
+Python currently discovers driver packages through a package walk and imports a driver only after a matching VID:PID. The Rust executable must replace that with a static registry.
+
+The registry must contain:
+
+- stable chipset key;
+- exact set of VID:PID entries;
+- product descriptions and setup keys;
+- constructor function/reference;
+- firmware/data dependencies;
+- capability metadata;
+- platform availability and known limitations.
+
+Use an explicit generated table or a compile-time macro that expands to direct static references. Do not depend on runtime dynamic library loading. Link-time dead-code elimination must not remove a driver simply because CI hardware is absent. A registry completeness test must assert the expected exact catalogue and driver count, not merely “non-empty”.
+
+---
+
+## 6. Protocol, models and wireless engine
+
+### 6.1 `dot11/` → `wifit3-protocol`
+
+Port the 27 source paths in this group, including packet representation, parser, information elements, RSN/WPA/EAP/EAPOL, WSC, SAE-related structures, PMF, channel switching, BTM/CSA, AES-CMAC and WEP primitives.
+
+Requirements:
+
+- use checked slices and explicit endianness;
+- validate length before every offset access;
+- preserve FCS/no-FCS conventions consistently;
+- handle unknown information elements without panicking;
+- preserve raw bytes when a parser encounters an extension it does not understand;
+- ensure malformed frames cannot create unbounded allocations or CPU loops;
+- build parser golden tests from anonymized frame fixtures;
+- compare normalized parser output with Python on the same fixtures.
+
+### 6.2 `models/` → `wifit3-types`
+
+Port the AP, client, device, handshake, identity and job types. Define stable IDs and explicit update semantics. Decide which values are owned, shared or reference-counted; do not scatter `Arc<Mutex<_>>` as a substitute for a domain model.
+
+### 6.3 `wlan/` → `wifit3-wireless`
+
+Port:
+
+- adapter/interface aggregation;
+- channel support and channel state;
+- AP and client registry;
+- station handling;
+- duplicate-frame/event suppression;
+- packet sink and fan-out;
+- packet statistics;
+- interface leases and state transitions;
+- WEP capture storage where applicable.
+
+Use a bounded async event pipeline. Define explicit policies for slow consumers: coalesce replaceable telemetry, count drops, and never silently discard critical device-disconnect or job-state events. Ensure one adapter's error does not collapse unrelated adapter state.
+
+---
+
+## 7. Persistence and data compatibility
+
+The port must not force users to start with an empty vault.
+
+### 7.1 Inventory existing data formats
+
+Audit every reader/writer in `persist/`, `vault/` and `crack/` and record:
+
+- configuration TOML keys and defaults;
+- platform-specific data/config/cache paths;
+- AP state and metadata schema;
+- capture history and timestamps;
+- PCAP/PCAPNG inputs and output conventions;
+- HC22000/hashline import/export;
+- WPS/SAE capture metadata;
+- vault entry fields, status values, annotations and credential records;
+- wordlist and probed-SSID files;
+- job history/progress persistence;
+- file naming, backup and temporary-file behavior.
+
+Do not assume SQLite unless the source uses it. Preserve the actual current file formats.
+
+### 7.2 Compatibility strategy
+
+- Rust reads existing Python-generated files before it writes any replacement format.
+- Keep stable filenames, extensions and field semantics by default.
+- Add explicit schema versions for any new Rust-only format.
+- Unknown config keys must be retained or reported safely, not silently dropped.
+- Write via temp file + fsync where appropriate + atomic rename.
+- Protect secrets/credentials with restrictive file permissions where supported.
+- Test interrupted writes and corrupted partial records.
+- Provide backup before any one-way conversion.
+- Never rewrite imported capture bytes unnecessarily.
+
+### 7.3 Golden compatibility suite
+
+Create sanitized fixtures for each persisted format. For each fixture:
+
+1. parse with Python baseline and record normalized domain output;
+2. parse with Rust and compare normalized output;
+3. write back using Rust;
+4. reopen the Rust output with Rust;
+5. compare with the original or document intentional canonicalization;
+6. verify no identifiers or real user network data entered the repository.
+
+---
+
+## 8. Offline analysis and job management
+
+### 8.1 `crack/` → `wifit3-crypto`
+
+Migrate pure parsing, offline validation, format conversion and cryptographic verification into isolated Rust modules. Define stable input/output types, deterministic test vectors and bounded CPU/memory usage. Avoid coupling the cryptographic functions to USB, TUI or storage paths.
+
+Port fixed vectors and regression tests before replacing live callers. Use established Rust cryptographic primitives where possible, but verify algorithm parameters, byte ordering and serialization with known vectors rather than assuming similarly named APIs are interchangeable.
+
+### 8.2 `vault/` → `wifit3-vault`
+
+Split the vault domain from tool adapters:
+
+- domain layer: capture entries, identity, status, annotations, result association and history;
+- job layer: queued/running/paused/cancelled/failed/completed states;
+- adapter layer: CPU worker and optional external tools;
+- presentation layer: emitted events, not UI references.
+
+For external programs, use `Command` with explicit argument vectors, controlled working directories, bounded output capture, cancellation and process cleanup. Do not interpolate user-controlled paths into a shell command. Hashcat/Hashtopolis are integrations; a one-binary wifit3 build does not imply those external tools are embedded. Their absence must degrade gracefully with a precise UI explanation.
+
+### 8.3 CPU and mobile resource policy
+
+- Use `spawn_blocking` or a bounded worker pool for CPU-heavy operations; never block the async runtime or TUI renderer.
+- Provide cancellation and progress checkpoints.
+- Use configurable worker ceilings, with mobile-safe defaults.
+- Avoid automatic “use all CPU cores” behavior on low-RAM Android.
+- Measure RSS, CPU, battery/thermal behavior and cold-start time on representative devices.
+- Test process shutdown while a worker is active; do not leave orphaned child processes.
+
+---
+
+## 9. Campaign/workflow orchestration and safety policy
+
+`campaigns/` includes workflow families such as deauth, decloak, EvilTwin, PBC, PIN, PMKID, probing, verification, WEP and WPS. Port the **workflow engine architecture** as explicit state machines with typed events, cancellation, target scope, timeouts, cleanup and audit logs.
+
+The TUI must never own the workflow logic. Closing a modal must not accidentally detach a running job; cancelling a job must release resources and return the device to a known state.
+
+Active wireless functions require an additional safety design review:
+
+- passive observation is the default startup mode;
+- active tasks require explicit user action and explicit authorized target selection;
+- show the selected adapter, target scope and impact class before execution;
+- have a global stop/cancel path;
+- apply conservative rate/time bounds and avoid automatic retries that can disrupt bystanders;
+- make background/automatic active execution opt-in and visible;
+- record task start/stop/result without logging credentials or private network identifiers unnecessarily;
+- test only against controlled equipment and networks the operator owns or is authorized to assess.
+
+This is a release-policy requirement, not merely a README disclaimer.
+
+---
+
+## 10. TUI migration: Textual → native Rust UI
+
+### 10.1 Do not translate screens as terminal print statements
+
+The current UI has substantial stateful behavior: Splash/device discovery, Scanner filtering and sorting, Focus view, packet dashboard, client list, campaign controls, Vault browsing, job panes, modals, themes, clipboard and terminal-aware setup prompts.
+
+Ratatui is a rendering/widget toolkit, not a direct replacement for Textual's full reactive component framework. Build an internal retained component/state layer above Ratatui so screens do not become one giant `draw()` function.
+
+### 10.2 TUI subsystems
+
+1. **Application state:** one root model for device state, selected adapter, screen route, AP selection, preferences, vault and jobs.
+2. **Component tree:** parent/child composition, reusable components, stable IDs and local component state.
+3. **Layout:** responsive constraints, row/column, panels, split views, scroll areas and breakpoints. Evaluate Taffy or an internal constraint engine; do not claim full CSS Flexbox if only Ratatui constraints are used.
+4. **Renderer:** render to a buffer and let Ratatui/Crossterm present the diff efficiently.
+5. **Event loop:** keyboard, mouse, resize, timer, device, wireless and job events; prioritize shutdown and disconnect events.
+6. **Focus manager:** tab order, modal focus trapping, focus restoration and keyboard-only navigation.
+7. **Theme system:** named theme definitions, semantic colors, contrast checks and persisted theme selection.
+8. **Widgets:** AP table, signal bar, logs, packet dashboard, client list, capture/vault table, job pane, text input, selection list, modal, toast and progress view.
+9. **Terminal lifecycle:** raw mode, alternate screen, panic hook and guaranteed terminal restoration on normal exit, panic or signal.
+10. **Text/Unicode:** grapheme width, truncation, ANSI artwork, color capability detection and narrow terminal behavior.
+11. **Clipboard/path picker:** platform-specific adapters with graceful fallback.
+
+### 10.3 Screen migration order
+
+- Splash: device list, permission/help messages, adapter select and bring-up progress.
+- Scanner: live AP table, filters, sorting, channel/status summary and packet dashboard.
+- Focus: selected AP, client list, capture/vault association, logs, safe task controls and verify menus.
+- Vault: list, detail, handshakes, hashlines, job pane, import/add credential modals and filters.
+- Shared UI: confirmation/error dialogs, replug, setup errors, preferences, themes, toasts, clipboard, path picker.
+
+Every screen must have keyboard navigation and narrow-screen tests. Mouse support is additive, not mandatory for basic operation.
+
+---
+
+## 11. One-binary packaging contract
+
+### 11.1 What is embedded
+
+The release executable must include:
+
+- all 27 chipset implementations;
+- both existing shared driver bases;
+- all 26 logical firmware entries and all required chipset data files;
+- static VID:PID registry and product metadata;
+- vendor/OUI fingerprint data currently represented by `id/vendors.py`;
+- default password/wordlist assets that are part of the application;
+- ANSI logos, adapter art, themes and other UI assets;
+- platform-specific installer/helper resources only in the matching platform build;
+- version/build metadata and licence/provenance notices.
+
+### 11.2 What is not realistically embedded
+
+- Android's Termux:API app and Android OS permission service;
+- the `termux-usb` command supplied by the installed Termux:API package;
+- OS-level drivers such as WinUSB/USB host services;
+- optional external tools such as Hashcat or remote Hashtopolis services.
+
+The one-binary promise applies to the wifit3 application and its own driver/firmware/assets, not to the operating system or external third-party programs.
+
+### 11.3 Generated asset manifest
+
+Add a build-time generator that emits a checked manifest containing:
+
+- logical asset ID;
+- source path;
+- asset kind (firmware, register table, vendor DB, ANSI art, helper binary, wordlist);
+- byte length;
+- SHA-256;
+- chipset/platform association;
+- source provenance;
+- redistribution licence reference;
+- whether included in every target or conditionally included.
+
+The generator must fail if an expected file disappears, a checksum changes unexpectedly, or an asset lacks provenance. Build output exposes an internal self-test that verifies embedded hashes without enumerating USB hardware.
+
+### 11.4 Binary layout and linking
+
+- One executable per OS/architecture, not one universal file for all operating systems.
+- Linux: choose a static/musl strategy only after confirming the chosen USB backend and libc dependencies support it. If using a static libusb backend, ensure its build and licensing are accounted for.
+- Android: build `aarch64-linux-android` with the NDK toolchain; target Android's Bionic environment. Verify the USB bridge and Termux command invocation on real Termux.
+- Windows: use the correct MSVC/Windows target and include only Windows helper assets.
+- macOS: build Intel + Apple Silicon slices and merge/test universal2 only if all native dependencies contain both architectures.
+- Release profile: LTO, one codegen unit, strip symbols and optimize for size after correctness is established. Do not use aggressive optimization to hide UB or driver timing mistakes.
+
+Keep `panic = "unwind"` during development so terminal restoration and cleanup can run; review whether `abort` is appropriate only for final release and only with a deliberate panic strategy.
+
+---
+
+## 12. Test and verification strategy
+
+### 12.1 Test inventory and ownership
+
+The current tree has 518 files under `tests/`, including 327 chipset test files. Port test semantics and fixture coverage, not merely the filenames. Some tests are pure unit tests, some test driver contracts, some replay captures and some require physical hardware. Label each test `unit`, `golden`, `replay`, `integration`, `platform`, `hardware` or `manual`.
+
+### 12.2 Test layers
+
+**Layer 1 — pure unit tests**
+
+- frame and IE parsers;
+- model identity and state transitions;
+- channel calculations;
+- deduplication and counters;
+- config, serialization and persistence;
+- error mapping and CLI parsing;
+- fingerprint database lookup;
+- firmware manifest/hash validation.
+
+**Layer 2 — golden parity tests**
+
+- same anonymized input fixture through Python and Rust;
+- compare normalized model/parser output;
+- compare capture and hashline format output;
+- compare state transition sequences;
+- maintain intentional-difference records with rationale.
+
+**Layer 3 — mocked transport tests**
+
+- USB descriptors, control/bulk/interrupt transfer abstraction;
+- timeouts, short transfers and endpoint failures;
+- device gone, reconnect and multiple handles;
+- permission denied, permission timeout and FD transfer failure;
+- callback and Unix socket cleanup;
+- two instances of the same chipset without shared mutable state.
+
+**Layer 4 — replay tests**
+
+- keep the existing chipset USB capture/replay fixtures and verifier concepts;
+- replay every available capture, not only one “happy path”;
+- drive the driver's own public bring-up/channel/read/write paths through the test harness;
+- compare the implementation's observable USB behavior to the reference while allowing documented asynchronous traffic;
+- mutation tests must prove the verifier notices changed table values, reordered operations and missing reads;
+- replay success is necessary but not proof of hardware timing correctness.
+
+**Layer 5 — platform integration tests**
+
+- Android Termux binary launch, `--version`, `--list-usb`, permission acceptance/denial, unplug/replug, multiple devices;
+- Linux device permission and kernel-driver-conflict diagnostics;
+- Windows WinUSB/PnP/ZeroCD lifecycle;
+- macOS USB authorization behavior.
+
+**Layer 6 — controlled hardware validation**
+
+- one card for every supported chipset package;
+- cold start and repeated warm attach where applicable;
+- per-band RX baseline and supported-channel coverage;
+- sustained soak and reconnect;
+- device shutdown and resource release;
+- only controlled, explicitly authorized test networks for any active validation;
+- record test hardware, OS/kernel/ROM, date, result, sample size and known limitations.
+
+**Layer 7 — actual binary smoke tests**
+
+Run the built release executable—not `cargo test` alone—to validate:
+
+- `--version` and help;
+- embedded driver count exactly equals expected catalogue;
+- all firmware/data hashes pass;
+- UI can render in a headless test mode;
+- no Python/Node runtime is invoked;
+- expected dynamic library dependencies are absent or explicitly allowed;
+- Android callback mode can be launched as a child of the same executable.
+
+### 12.3 Regression gates
+
+- no driver is missing from registry;
+- no existing supported VID:PID disappears;
+- no firmware byte changes without a documented reason;
+- no user-data format becomes unreadable;
+- no panic on malformed packet or device removal;
+- no terminal left in raw mode on exit;
+- no unbounded queue or worker growth during sustained scan;
+- no hanging child process after cancellation;
+- no active operation begins automatically on launch;
+- no real SSID/BSSID/MAC/credential appears in committed fixture/log.
+
+---
+
+## 13. CI/CD and release pipeline
+
+Replace Python CI and PyInstaller release packaging with Rust workflows. Keep a Termux-specific job; the current workflow tests Termux detection and wheel metadata but does not publish a Termux executable.
+
+### 13.1 Pull request CI
+
+1. `cargo fmt --all -- --check`
+2. `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+3. `cargo test --workspace`
+4. run integration tests for the USB mock backend;
+5. exact driver-registry count and VID:PID snapshot;
+6. asset manifest generation/check and firmware SHA-256 verification;
+7. golden parser/storage compatibility tests;
+8. Linux x86_64 compile;
+9. Android ARM64 cross-compile;
+10. dependency/license audit (`cargo deny` or equivalent);
+11. `cargo audit` or equivalent vulnerability scan;
+12. verify no forbidden dynamic plugin loading and no Python runtime invocation in release paths.
+
+### 13.2 Release matrix
+
+| Runner/build target | Artifact |
+|---|---|
+| Linux x86_64 | `wifit3-linux-x64` |
+| Linux ARM64 | `wifit3-linux-arm64` |
+| Android ARM64 / NDK | `wifit3-android-arm64` |
+| Windows x86_64 | `wifit3-windows-x64.exe` |
+| macOS universal2 | `wifit3-macos-universal` |
+
+Each build must:
+
+- verify tag/version;
+- build release profile;
+- run artifact `--version` and headless `--self-test`;
+- validate embedded driver and asset counts;
+- inspect dynamic library dependencies;
+- generate checksums and build metadata;
+- attach licence notices and source references;
+- upload one executable per target.
+
+Android release validation needs a real Termux device lane in addition to the cross-compile. Cross-compilation alone does not test Termux permission flow.
+
+### 13.3 Provenance and reproducibility
+
+- Pin Rust toolchain and dependency lockfile.
+- Record target triple, toolchain version, commit SHA and build flags.
+- Build from a clean checkout.
+- Publish SHA-256 for every artifact.
+- Preserve GPL-2.0-only source obligations and firmware vendor licences.
+- Keep a source archive and all build scripts alongside binary release assets.
+
+---
+
+## 14. Security, reliability and maintainability review
+
+1. **Memory and bounds:** parsers must reject malformed lengths safely; no unchecked offsets from USB/frame bytes.
+2. **FD ownership:** every Android descriptor has one owner; close exactly once; no use-after-close or leak.
+3. **Concurrency:** no global mutable state for per-device driver state; use clear ownership and bounded channels.
+4. **Process safety:** never pass user-controlled text through a shell; use explicit executable and argument vectors.
+5. **Filesystem:** validate imported paths; use atomic writes; avoid world-readable credential/capture files.
+6. **Logging:** redact sensitive values; never log captured credentials or full private network identifiers by default.
+7. **USB errors:** distinguish denied permission, no device, busy interface, unsupported chipset, disconnect, transfer timeout and firmware/bring-up failure.
+8. **Terminal safety:** always restore TTY state even on panic or signal.
+9. **Wireless safety:** passive by default; active functions explicit, target-scoped, visible, cancellable and tested only under authorization.
+10. **Licence provenance:** GPL-2.0-only code and vendor firmware redistribution must remain distinguishable in source and release bundles.
+11. **Driver hardware risk:** do not write EFUSE/EEPROM fuses; hardware testing can brick adapters, so only use test devices the operator can afford to lose.
+12. **Upstream maintenance:** preserve source C references, per-chip documentation and maintainers' ability to update driver ports when upstream changes.
+
+---
+
+## 15. Performance and footprint plan
+
+No honest binary-size or RAM target can be guaranteed before a Rust prototype is measured. The 7.34 MiB of chipset binary assets plus ~1.96 MiB vendor data and platform-specific support assets already contribute a non-trivial minimum before code and UI. The Windows helper executables are platform-specific and should not be included in Android/Linux artifacts.
+
+Measure Python baseline and Rust build using the same device, adapter, terminal size, workload and observation window:
+
+- executable size (compressed release artifact and on-disk size);
+- cold-start time and warm-start time;
+- idle RSS after the TUI stabilizes;
+- scanning RSS and CPU;
+- one adapter versus multiple adapters;
+- peak memory during capture/vault load;
+- CPU worker concurrency and cancellation;
+- sustained event rate, dropped/coalesced UI events and RX reader lag;
+- Termux battery/thermal behavior;
+- no-adapter startup behavior;
+- device disconnect/reconnect resource recovery.
+
+Use LTO, strip, codegen-units and asset compression only after measurements. Do not compress firmware in a way that changes the bytes sent to hardware; decompress into memory if a compressed embedded representation is chosen.
+
+---
+
+## 16. Phased execution plan and exit criteria
+
+### Phase 0 — Freeze and machine-readable inventory
+
+**Work:** pin commit; generate complete tree manifest; identify all runtime modules, tests, scripts, data assets, licenses, driver source provenance, supported IDs and known limitations. Build `feature-parity.csv`, `driver-parity.csv`, `data-assets.csv`, `developer-tools.csv`.
+
+**Exit:** every tracked runtime file, driver directory, test file, asset and developer script has an owner/disposition. No unknown assets or unexplained omissions.
+
+### Phase 1 — Rust skeleton and build matrix
+
+**Work:** create Cargo workspace, toolchain pin, app CLI, logging, typed errors, release profile, CI skeleton and artifact self-test. Create only the static registry metadata initially; do not claim drivers ported yet.
+
+**Exit:** all release targets compile a minimal executable; the Android ARM64 artifact launches on Termux and prints version/help without Python.
+
+### Phase 2 — Android USB proof of concept
+
+**Work:** implement internal callback mode, FD transfer, FD ownership, device listing, permission denial/timeout/backoff, unplug/replug and multi-device context. Decide pure Rust vs statically linked libusb path via written ADR.
+
+**Exit:** the executable can discover and hold an authorized USB device on real Termux, recover from disconnect, and pass mocked fault-injection tests. No full chipset migration before this gate.
+
+### Phase 3 — Domain model and protocol compatibility
+
+**Work:** port `models/`, `dot11/`, simple `id/` logic and frame normalization. Add Python-vs-Rust golden tests.
+
+**Exit:** all existing anonymized parser/model fixtures match; malformed input is panic-free; no UI or USB dependency leaks into protocol.
+
+### Phase 4 — Device manager and driver contract
+
+**Work:** implement static registry, VID:PID resolution, driver instance ownership, async lifecycle and generic transport. Preserve ambiguous/shared VID:PID resolver logic.
+
+**Exit:** exact 27 driver keys + 2 base modules are expected by tests; each VID:PID maps to the same logical package; mock transport can instantiate and cleanly close test drivers.
+
+### Phase 5 — Driver-family migration
+
+**Work:** port driver packages in waves and one package per review unit. Reuse each chip's documentation, source C, firmware provenance and replay fixtures. Add exact status per driver.
+
+**Exit:** every driver compiles, passes its unit/replay suite and has a hardware status; no unported branches hidden behind misleading support claims. Drivers with missing hardware validation remain explicitly “compiled/replay-tested, hardware validation pending”.
+
+### Phase 6 — Wireless engine and watchers
+
+**Work:** port `wlan/`, `watchers/`, packet fan-out, multi-adapter aggregation, dedupe and device events.
+
+**Exit:** mock and replay loads demonstrate bounded queues, stable state, no UI starvation and independent adapter failure handling.
+
+### Phase 7 — Persistence, fingerprint and compatibility
+
+**Work:** port config, capture history, PCAP, HC22000, AP state, vault and metadata; embed vendor data; implement schema compatibility.
+
+**Exit:** old user data opens; round-trip/golden tests pass; interrupted writes recover; vendor lookup output matches.
+
+### Phase 8 — Offline analysis, vault and external adapters
+
+**Work:** port offline crypto/format modules and vault job states; add safe child-process adapters for optional external tools; bound CPU resources.
+
+**Exit:** known vectors pass; job cancellation/cleanup passes; absence of optional tools is handled cleanly; no external tool is misrepresented as embedded.
+
+### Phase 9 — Audit workflow orchestration
+
+**Work:** port campaign state machines and reporting at the workflow boundary, with explicit authorization and impact controls. Keep UI independent of implementation.
+
+**Exit:** all workflows in the feature ledger have an implementation status and controlled test plan; active jobs cannot start automatically; cancellation releases resources.
+
+### Phase 10 — Platform setup
+
+**Work:** Linux, Windows, macOS and Termux setup abstractions; platform capability detection; Windows helper asset handling; remove Python-specific startup paths.
+
+**Exit:** each OS reports accurate supported setup actions; Termux requires no root/proot/Python; unsupported operations are explicit.
+
+### Phase 11 — TUI replacement
+
+**Work:** build component/state/event/focus/theme layer; migrate Splash, Scanner, Focus, Vault and shared widgets; embed assets.
+
+**Exit:** screen and widget parity checklist passes; keyboard-only navigation works; terminal restores after panic/exit; rendering does not block device I/O.
+
+### Phase 12 — Maintainer tooling and documentation
+
+**Work:** port/replace 205 developer scripts; move hardware/replay tools to Rust dev binaries/tests; update driver docs, Termux docs, supported hardware, firmware manifest, feature matrix and contributor guide.
+
+**Exit:** every old script has a disposition; there are no undocumented Python runtime dependencies; contributors can add a driver using Rust instructions.
+
+### Phase 13 — Single-binary packaging and release hardening
+
+**Work:** static registry link guarantee, embed all assets, target-specific helper inclusion, static-link strategy, checksums, SBOM/licence review and GitHub release matrix.
+
+**Exit:** each artifact is one executable; expected driver count and asset hash validation pass; no unapproved runtime libraries, Python or Node are required; Termux artifact tested on hardware.
+
+### Phase 14 — Cutover and upstream synchronization
+
+**Work:** compare Rust against pinned Python baseline; publish limitations; retain Python reference branch until signoff; establish upstream merge/rebase policy and per-driver source version updates.
+
+**Exit:** feature ledger is fully accounted for; no critical regression; every supported claim has evidence; migration owners approve cutover.
+
+---
+
+## 17. Required planning artefacts in the Rust repository
+
+Create these before implementation becomes large:
+
+- `migration/BASELINE.md` — repository URL, commit SHA, version, source ancestry and audit notes.
+- `migration/feature-parity.csv` — every feature and its Rust implementation/test state.
+- `migration/driver-parity.csv` — 27 drivers, source C version, VID:PIDs, assets, replay and hardware status.
+- `migration/data-assets.csv` — all binary/text assets, hashes, provenance, licence and inclusion target.
+- `migration/developer-tools.csv` — all 205 scripts and their port/replace/retire decision.
+- `migration/schema-compatibility.md` — persisted formats, field maps, versioning and migration test references.
+- `migration/platform-matrix.md` — OS/arch USB and setup capability matrix.
+- `docs/architecture.md` — crate boundaries and lifecycle diagrams.
+- `docs/USB-ANDROID.md` — FD/permission/Termux behavior and tested ROM/device matrix.
+- `docs/DRIVER-PORTING.md` — Rust driver contract and chip-specific port method.
+- `docs/RELEASE.md` — artifact matrix, build provenance and one-binary definition.
+- Per-driver docs retaining original source references, evidence and limitations.
+
+---
+
+## 18. Risks and decision log
+
+| Risk | Severity | Why it matters | Required mitigation / decision |
+|---|---|---|---|
+| Termux FD and USB context behavior | Critical | All hardware support depends on Android permission handoff | Build and validate USB spike first; ADR for pure Rust vs static libusb |
+| Incorrect driver port despite compiling | Critical | Device may not initialize, may lose RX or become unstable | C source mapping, replay fixtures, per-driver hardware evidence |
+| Missing drivers from linker | High | App launches but cannot recognize hardware | explicit registry and exact-count self-test |
+| Firmware omission or licence error | High | hardware fails to initialize or binary redistribution is non-compliant | generated manifest, checksum and provenance gate |
+| Incomplete parser parity | High | AP/client classification and capture interpretation regress | golden fixtures and malformed-input tests |
+| Old vault/config incompatibility | High | users lose history or cannot access credentials/captures | read-old/write-compatible, atomic persistence and backups |
+| TUI event-loop starvation | High | scan loses events or app appears frozen | separate RX processing, bounded event pipeline and performance tests |
+| Android ROM/kernel variance | High | USB permissions and kernel driver binding differ | real-device matrix and explicit compatibility status |
+| Desktop setup regressions | Medium/High | Windows/Linux/macOS no longer claim USB device correctly | per-platform integration runners and rollback tests |
+| Oversized binary | Medium | distribution and update friction | measure first; conditionally embed platform-only helper binaries |
+| External tool assumptions | Medium | optional cracking UI reports false success/failure | adapters and clear capability detection; do not imply included binary |
+| Upstream drift | High | fork diverges while Rust work is underway | pinned baseline plus scheduled upstream change review |
+| Incomplete maintainer utilities | Medium | future drivers become hard to validate | explicit inventory and disposition for all 205 scripts |
+
+### Decision log template
+
+For every unresolved architectural decision, record: context, options, constraints, experiment, measurements, decision, rejected alternatives, consequences and date. The Android USB backend must have an ADR before Phase 5 begins.
+
+---
+
+## 19. Definition of Done
+
+The Rust port is not “done” when it builds. It is done only when all of the following are true:
+
+### Source and feature completeness
+- [ ] All runtime Python modules have a Rust implementation or an explicitly accepted disposition.
+- [ ] All feature groups are accounted for in `feature-parity.csv`.
+- [ ] All 27 chipset driver packages are represented in Rust.
+- [ ] Both shared bases are represented.
+- [ ] All 205 maintainer scripts have a Rust replacement, test/tool equivalent or documented retirement decision.
+- [ ] No Python runtime path remains in the production executable.
+
+### One-binary integrity
+- [ ] Driver registry is static and complete.
+- [ ] Firmware and required assets are embedded.
+- [ ] Embedded asset hashes match the manifest.
+- [ ] No driver plugin directory or per-chip shared library is required.
+- [ ] No app-specific external `.so` is required for the selected release USB backend.
+- [ ] Only OS/Android services and explicitly optional third-party tools remain external.
+- [ ] Each platform release consists of one wifit3 executable.
+
+### Functional correctness
+- [ ] Parser/model golden tests pass.
+- [ ] Storage compatibility tests pass against real anonymized legacy fixtures.
+- [ ] USB mock/fault tests pass.
+- [ ] Driver replay tests pass for all available fixtures.
+- [ ] Hardware support claims are backed by dated evidence.
+- [ ] Multi-device, detach/replug and shutdown tests pass.
+- [ ] TUI navigation, focus, modal and terminal restoration tests pass.
+- [ ] Job cancellation and external process cleanup pass.
+
+### Platform and release
+- [ ] Android ARM64 executable runs in Termux without Python/proot/root.
+- [ ] Termux USB permission/FD path has real-device test evidence.
+- [ ] Linux, Windows and macOS builds pass their target smoke tests.
+- [ ] Release dependencies are reviewed; embedded firmware licences are preserved.
+- [ ] Checksums, source code and build provenance are published.
+- [ ] README, Termux guide, supported hardware matrix, firmware provenance and contributor docs are updated.
+
+### Safety and maintenance
+- [ ] Passive mode is the startup default.
+- [ ] Active wireless jobs require explicit target selection and confirmation.
+- [ ] Every active job can be stopped and cleans up its resources.
+- [ ] Logs and test fixtures contain no real private network identifiers or credentials.
+- [ ] Upstream synchronization policy and driver source provenance are documented.
+
+---
+
+## 20. Immediate implementation order
+
+Do these in order; do not start with TUI redesign or attempt to port all chipset code at once:
+
+1. Freeze the audited commit and generate the four migration manifests.
+2. Build a minimal Rust executable for `aarch64-linux-android` and run it inside Termux.
+3. Prove `termux-usb` callback/FD transfer from the same executable.
+4. Complete the USB backend ADR and test the chosen backend on real hardware.
+5. Implement domain types, error model, protocol golden tests and static driver registry.
+6. Port one representative driver per family with its verification harness.
+7. Expand to every driver one package at a time.
+8. Port WLAN engine and persistence before the full TUI; this keeps UI work grounded in stable services.
+9. Port offline analysis, vault and campaign state machines with bounded jobs and safety gates.
+10. Replace Textual with the native TUI component layer.
+11. Port maintainer tools, rewrite CI/release and publish the one-binary artifacts.
+12. Cut over only after the complete Definition of Done is satisfied.
+
+**Final recommendation:** Rust workspace + one statically linked executable per target + explicit static driver registry + embedded firmware/assets + dedicated Termux FD bridge. Treat Android USB as the first engineering proof, every chipset as a separate verified migration, and the Python implementation as a reference oracle until parity is demonstrated.
+
+
+---
+
+# v2 audit expansion: missing maps and implementation controls
+
+The sections below are additive to Sections 0–20. They make the plan actionable at file-family level, capture the non-runtime repository surface, and add explicit migration controls that were too implicit in v1. Where a source file has not been read line-by-line, this document records the *inventory and responsibility*, not a fabricated function-level description. The implementer must still perform the source-to-Rust trace before implementing that file.
+
+## 21. Audit confidence, corrections and limits
+
+### 21.1 What was actually audited
+
+The pinned Git tree was fetched recursively and was not truncated. Counts, directory topology, extensions, all 27 per-chip source/test/tool counts, the complete docs listing, and the complete maintainer-script path listing were derived from that tree. The following high-value documents and source areas were read directly: `README.md`, `CONTRIBUTING.md`, `pyproject.toml`, `hatch_build.py`, `wifit3.spec`, all three GitHub workflow files, `docs/TERMUX.md`, `docs/GRADING.md`, `docs/LINUX-PERMISSIONS.md`, `docs/ACKS.md`, `docs/DEFAULT-PSKS.md`, `docs/THEMES.md`, `docs/SUPPORTED-HARDWARE.md`, `docs/porting/METHODOLOGY.md`, `docs/porting/GOTCHAS.md`, `docs/porting/SET-CHANNEL-INJECT-FRAME.md`, `docs/porting/FINAL-CHECKLIST.md`, `docs/planning/FEATURES.md`, `docs/planning/BUGS.md`, `docs/planning/DECLOAK.md`, `docs/planning/FAKEAP-RESEARCH.md`, and selected entry point / USB / driver contract / persistence / vault / model / UI sources.
+
+This is an exhaustive *structural* inventory at the pinned tree, not a claim that every line of all 744 Python runtime files, 517 tests and 192 scripts has been manually reviewed. The implementation must close that gap using the traceability workflow in Sections 30–33. No code has been ported by producing this plan.
+
+### 21.2 Corrections to avoid carrying forward
+
+1. The repository has 1,454 Python files total, not 1,453; the total is 744 under `src/wifit3/`, 517 under `tests/`, 192 under `scripts/`, and one root `hatch_build.py`.
+2. `src/wifit3/` has 888 files in total, of which 744 are Python. The other 144 include 46 ANSI files, 35 `.bin`, 34 Markdown files, 20 text files, 3 MediaTek-named data files, 2 Ralink-named firmware files, 2 Windows `.exe` helpers, one Atheros firmware-named file and one `.fw` file.
+3. The 29 chipset directories mean 27 drivers plus two existing shared support packages—not 29 drivers.
+4. The 64 files under per-chip `assets/` are not all firmware. A generated manifest must label each asset by semantic role and provenance.
+5. There are 322 Python tests inside the 27 individual driver test packages; the overall `tests/chips/` subtree has 327 Python files. Preserve the extra top-level test files too.
+6. The full test suite's default command deliberately ignores `tests/chips/` and slow tests. Green `cargo test` equivalent must not silently omit either class.
+7. The Termux implementation is experimental and hardware evidence currently names only RTL8821AU `2357:0120` on a Samsung device and Pixel 8 Pro. Do not advertise 27-chip Android support from static code presence.
+8. Existing Termux distribution is a Python wheel, not an Android executable. Android binary release is a new release target, not a simple repackaging of the existing wheel workflow.
+9. A single *wifit3 executable* is achievable as the distribution unit. It does not mean Android permission broker, Termux:API app, Android system libraries, or optional Hashcat/Hashtopolis services can be embedded into it. The selected libusb strategy must state whether Termux's `libusb` package remains required or libusb is statically linked into the executable.
+
+## 22. Complete source-surface ownership map
+
+### 22.1 Runtime code under `src/wifit3/`
+
+| Path / package | Observed size | Porting obligation | Rust owner |
+|---|---:|---|---|
+| `__init__.py`, `__main__.py` | 2 files | version constant, command parser, signal path, `--smoke`, `--list-usb`, app launch | `app-cli` |
+| `host.py`, `errors.py`, `text.py` | 3 files | Termux detection, typed error taxonomy, shared text rules | `platform`, `domain` |
+| `device/` | 8 files | backend selection, device identity, USB scans, hotplug, setup orchestration, Windows PnP and ZeroCD | `usb`, `platform` |
+| `chips/` root | shared modules | `Driver` contract, registry support, RX reader, products mapping, trace logging | `drivers-api`, `drivers-registry`, `drivers-runtime` |
+| 27 `chips/<driver>/` dirs | 506 Python files | per-chip independent implementation and tables | 27 dedicated driver modules/crates under `drivers` |
+| `chips/rtl88xxau_base/`, `chips/rtw88_base/` | 16 Python files combined | preserve existing family support code and all its current semantics | `drivers::rtl88xxau_base`, `drivers::rtw88_base` |
+| `dot11/` | 27 Python files | raw frame model, parser, IE/RSN/WPA/EAP/EAPOL/SAE/WSC/PMF/BTM/CSA/crypto primitives | `protocol` |
+| `wlan/` | 10 Python files | interface array, channel plan, leases, dedupe, packet sink, station tracking, packet counters, WEP IV state | `wireless` |
+| `models/` | 7 Python files | AP/client/device identity/handshake/job domain schemas | `domain` |
+| `campaigns/` | 37 Python files | long-lived state machines, event subscriptions, resource arbitration, campaign logs | `audit-workflows` |
+| `crack/` | 11 Python files | handshake eligibility, PMK derivation/verification, WEP/SAE/PRNG/PSK functions, HC22000 formatting, default PSK catalogue | `analysis` |
+| `vault/` | 12 Python files | tool registry, process/API adapters, job polling and restart reconciliation | `vault` |
+| `persist/` | 14 Python files | TOML config, AP meta, save paths, PCAP/PCAPNG, import, capture index/history, HC22000, SAE capture, exhaustion, AP state | `storage` |
+| `id/` | 6 Python files | vendor OUI lookup and product/client/SSID identity fingerprints | `fingerprints` |
+| `watchers/` | 2 Python files | AP event watcher and event derivation | `wireless-events` |
+| `setup/` | 6 Python files | common setup contract + Linux/Windows/macOS/Termux behavior | `platform-setup` |
+| `ui/` | 70 Python files + 47 non-Python files | app, view models, all screens/modal/widgets, themes, clipboard, card/mascot art | `tui` + embedded assets |
+| `scripts/capture.py` under package | 1 Python file | durable USB capture tool consumed by driver verification workflow | `capture-tool` (ship only if its runtime use remains intended) |
+
+The `scripts/capture.py` package exception is important. The other 205 files under top-level `scripts/` are maintainer tools and are not imported by the application. Preserve that separation rather than embedding development probes into the production binary.
+
+### 22.2 `dot11/` file-level decomposition
+
+| Existing file | New module / responsibility | Compatibility tests required |
+|---|---|---|
+| `packet.py`, `parser.py`, `ap.py`, `mac.py` | frame structures, typed packet variants, parser dispatch and MAC addressing | all management/data/control frame fixture variants; malformed/truncated input |
+| `ie.py`, `rsn.py`, `chan.py` | information elements, RSN suite decode and channel/frequency utilities | unknown IE, repeated IE, invalid length, unknown suite, channel edge cases |
+| `wpa.py`, `eapol.py`, `eap.py` | WPA state and EAP/EAPOL parsing and classification | all EAPOL message classes, key-info bits, MIC lengths and unsupported AKM cases |
+| `wsc/element.py`, `messages.py`, `assoc_ie.py`, `identity.py`, `crypto.py` | WPS/WSC element and message schema, association IE, identity exchange and WSC cryptographic helpers | ordering, duplicate attributes, unknown attributes, invalid lengths, byte-exact parse/build |
+| `sae.py`, `pmf.py`, `aes_cmac.py` | SAE and PMF classification / cryptographic primitive support | RFC vectors and project-collected frame fixtures |
+| `btm.py`, `csa.py`, `probe.py`, `auth_assoc.py`, `deauth.py` | typed protocol elements and builders | exact wire encoding and validation; no accidental mutation of caller buffers |
+| `wep/crypto.py` | WEP frame/ICV helper primitives | independent known-answer vectors and malformed packet tests |
+
+Keep raw protocol parsing free of `USB`, UI and campaign imports. Parser output must be usable by file-based offline analysis with no adapter attached.
+
+### 22.3 `wlan/` and watcher decomposition
+
+| Existing module | Rust service | Non-obvious behavior that must survive |
+|---|---|---|
+| `array.py` | `RadioArray` | aggregate multiple adapters without collapsing same-model instances; select RX/TX roles and preserve per-radio channels |
+| `interface.py` | `WirelessInterface` | per-radio current channel, leases, channel hopping, TX arbitration and frame fan-out |
+| `channels.py` | `ChannelPlan` | bands, DFS and regulatory/capability distinctions; a driver's silicon channel list is not a legal transmit policy |
+| `lease.py` | `RadioLeaseManager` | exclusive/compatible ownership between scanner and long-running jobs; RAII release on error/cancel |
+| `sink.py` | `PacketSink` | update AP/client models, handshakes, counters and events from parsed packets without UI dependency |
+| `station.py` | `StationTracker` | client identity, AP relation, timestamps and stale-entry policy |
+| `dedupe.py` | `FrameDeduper` | bounded cache and time window; test duplicate and sequence rollover |
+| `packet_stats.py` | `PacketRateWindow` | exact sampling window and rate calculation used by dashboard |
+| `wep_store.py` | `WepIvStore` | IV uniqueness and bounded state; ensure no runaway memory |
+| `watchers/ap_watcher.py` | `ApEventService` | derive events for AP state change, decloak and WPS PBC window; consumers should receive typed events, not poll UI internals |
+
+### 22.4 Models and domain schema
+
+| Existing model | Required Rust type | Fields/semantics to inspect and freeze |
+|---|---|---|
+| `AccessPoint` | `AccessPoint` | BSSID identity, raw SSID bytes + display SSID, hidden state, channel, signal, encryption/AKM/PMF, WPS, vendor/product fingerprint, sibling relationships, first/last seen, decloak provenance |
+| `Client` | `ClientStation` | client MAC (possibly randomized), associated AP, vendor and category, signal/last seen, capability and frame-derived identity |
+| `DeviceID` | `UsbDeviceIdentity` | VID/PID, bus/address and stable instance key, manufacturer/product/serial, driver key, products; distinguish catalog identity from live instance |
+| `Handshake` / `HandshakeMessage` | `EapolHandshake` | station/AP address direction, ANonce/SNonce, replay counter, MIC, key-info, timestamp, authorization/completeness and crackability reason |
+| `Identity` | `ApIdentity` / `ClientIdentity` | fingerprint key, source, confidence and display label |
+| `JobState` / `ToolResult` | `JobRecord`, `JobProgress` | status, job id, input capture path, hashline path, percent, detail, tool-specific state, recovered keys, action capabilities |
+| Persisted capture types | `PersistedCapture`, `CaptureKind` | legacy capture kind strings and file extensions; stable serialization is mandatory |
+
+Use newtypes for `MacAddress`, `Bssid`, `SsidBytes`, `Channel`, `FrequencyMhz`, `UsbVid`, `UsbPid`, `Timestamp`, and `CaptureId`. `SSID` must preserve arbitrary bytes and never be represented only by a normalized display `String`.
+
+## 23. Per-driver work register and migration granularity
+
+Every driver is an independent work package. Counts are inventory signals only—not a measure of complexity or proof of coverage. The source count includes only Python files inside that driver package; the test count includes only its package-local test files; maintainer count is the number of files directly under `scripts/chips/<driver>/` recursively; asset counts are all files below that driver's `assets/` directory.
+
+| Family | Driver package | Source `.py` | Test `.py` | Maintainer files | Asset files | Asset bytes (all asset files, not just firmware) | Port status gate |
+|---|---|---:|---:|---:|---:|---:|---|
+| Atheros | `ar9271_v2` | 25 | 36 | 5 | 2 | 52,954 | source/C path audit + replay + hardware |
+| MediaTek | `mt7601u` | 18 | 12 | 9 | 2 | 47,512 | source/C path audit + replay + hardware |
+| MediaTek | `mt76x0u` | 17 | 20 | 7 | 3 | 161,529 | source/C path audit + replay + hardware |
+| MediaTek | `mt76x2u` | 15 | 19 | 5 | 3 | 110,358 | source/C path audit + replay + hardware |
+| MediaTek | `mt7921au` | 16 | 5 | 8 | 6 | 894,884 | source/C path audit + replay + hardware |
+| MediaTek | `mt7925au` | 11 | 4 | 2 | 3 | 1,445,321 | source/C path audit + replay + hardware |
+| Ralink | `rt2500usb` | 10 | 5 | 2 | 0 | 0 | source/C path audit + replay + hardware |
+| Ralink | `rt2870` | 14 | 5 | 3 | 2 | 10,295 | source/C path audit + replay + hardware |
+| Ralink | `rt3070` | 15 | 7 | 3 | 2 | 10,295 | source/C path audit + replay + hardware |
+| Ralink | `rt3572` | 14 | 8 | 1 | 2 | 10,295 | source/C path audit + replay + hardware; status currently unsupported/untested in docs |
+| Ralink | `rt5370` | 14 | 6 | 1 | 2 | 10,295 | source/C path audit + replay + hardware |
+| Ralink | `rt5372` | 14 | 7 | 2 | 2 | 10,295 | source/C path audit + replay + hardware |
+| Ralink | `rt5572` | 16 | 7 | 3 | 2 | 10,295 | source/C path audit + replay + hardware |
+| Realtek | `rtl8187` | 12 | 6 | 2 | 0 | 0 | source/C path audit + replay + hardware |
+| Realtek | `rtl8188eus_dkms` | 26 | 20 | 5 | 2 | 17,377 | source/C path audit + replay + hardware |
+| Realtek | `rtl8188ftv_dkms` | 37 | 24 | 4 | 2 | 23,135 | source/C path audit + replay + hardware |
+| Realtek | `rtl8192cu` | 22 | 7 | 1 | 4 | 50,463 | source/C path audit + replay + hardware |
+| Realtek | `rtl8192eu` | 10 | 7 | 6 | 2 | 34,401 | source/C path audit + replay + hardware |
+| Realtek | `rtl8192fu` | 10 | 7 | 4 | 2 | 33,251 | source/C path audit + replay + hardware |
+| Realtek | `rtl8812au_dkms` | 20 | 6 | 7 | 2 | 29,145 | source/C path audit + replay + hardware |
+| Realtek | `rtl8814au_dkms` | 28 | 17 | 14 | 2 | 70,435 | source/C path audit + replay + hardware |
+| Realtek | `rtl8821au_dkms` | 23 | 14 | 7 | 2 | 32,995 | only presently documented Android-tested chipset; other ROMs still require proof |
+| Realtek | `rtl8821cu_dkms` | 28 | 13 | 3 | 2 | 141,099 | source/C path audit + replay + hardware |
+| Realtek | `rtl8822bu_dkms` | 30 | 13 | 2 | 2 | 163,355 | source/C path audit + replay + hardware |
+| Realtek | `rtl8822cu` | 23 | 18 | 5 | 7 | 573,051 | source/C path audit + replay + hardware |
+| Realtek | `rtl8852au` | 24 | 21 | 5 | 2 | 1,960,763 | source/C path audit + replay + hardware |
+| Realtek | `rtl8922au` | 14 | 8 | 11 | 2 | 1,851,341 | source/C path audit + replay + hardware |
+| Shared | `rtl88xxau_base` | 10 | — | — | shared | — | preserve as-is semantically; do not expand into new shared abstraction |
+| Shared | `rtw88_base` | 6 | — | — | shared | — | preserve as-is semantically; do not expand into new shared abstraction |
+
+**Totals:** 506 driver-package source files, 322 package-local driver tests, 127 chip-specific maintainer files, 64 per-chip asset files (7,755,139 bytes across those paths, including non-firmware files and possible duplicates). The separately inventoried 36 `.bin`/`.fw` paths account for 7,696,654 bytes. In addition, `chips/driver.py`, `chips/log_trace.py`, `chips/products.py` and `chips/rx_reader.py` are shared/root driver files and must be accounted for separately. `tests/chips/` has 327 Python files overall, so do not use only the sum of package-local rows as the complete test count.
+
+### 23.1 Per-driver audit sheet template
+
+Create one record for each of 27 drivers with these columns:
+
+`driver, vendor_family, source_repo, source_commit, source_tree_hash, supported_vidpids, device_variants, silicon_cuts, usb_speed_modes, eeprom_efuse_fields, firmware_assets, cold_attach, warm_attach, monitor_entry, supported_channels, dfs_behavior, tx_behavior, tx_sequence_policy, rx_descriptor_format, fcs_policy, qos_padding, ack_rx_admission, hw_ack_retry, sw_ack_detection, active_monitor, tx_lock, watchdog_periodic_work, power_calibration, replay_capture_ids, unit_test_count, hardware_test_date, tested_roms, tested_adapters, supported_grade, known_deviations, license_review, status`.
+
+A driver can be marked `ported` only when all applicable cells have evidence or an explicit per-driver waiver. Empty is not equivalent to not applicable.
+
+## 24. Feature parity: full behavior inventory, not just README bullets
+
+The README is not a full specification. The parity register must include these individual feature domains and the sub-behaviors beneath them:
+
+| Domain | Features that must be mapped separately | Required Rust subsystem |
+|---|---|---|
+| App lifecycle | first-run startup, splash, signal handling, graceful shutdown, terminal restore, fatal vs recoverable errors, `--version`, `--quiet`, `--debug`, `--trace`, `--smoke`, Termux-only `--list-usb` | app/CLI/runtime |
+| Device enumeration | enumerate all supported VID/PIDs, distinguish same VID/PID by endpoint signature, same-model multi-instance identity, hot plug/unplug, permission-denied state, ZeroCD mode, Windows PnP / WinUSB state | USB/platform |
+| Device bring-up | driver selection, progress events, setup/permission prompt, warm vs cold detection, replug flow, bring-up failure stage and recovery | drivers/platform |
+| Multi-adapter | several simultaneous RX adapters, channel split, per-device leases, dedicated TX selection, multi-card cleanup and detach survival | wireless/resource manager |
+| Discovery/scanner | 2.4 GHz and 5 GHz, per-driver channel capabilities, DFS preference, dwell/sort delay, AP dedupe, hidden APs, AP/client counts, RSSI/signal presentation, filters, packet rate | scanner/wireless |
+| Fingerprinting | OUI vendor table, product mapping, client category, WPS manufacturer/model, vendor-specific IEs, router/chipset identification, SSID-based rules | fingerprint |
+| Security classification | open/WEP/WPA/WPA2/WPA3, AKM, transition mode, PSK-SHA256, FT-PSK, EAP enterprise, PMF capable/optional/required, WPS flags and lock states | protocol/domain |
+| Packet processing | raw MPDU, beacon/probe/auth/association, control frames, QoS, EAPOL, WSC, SAE commit/confirm, CSA, BTM, PMF, FCS, radiotap/Prism/AVS wrappers | protocol/wireless |
+| Event observation | handshake message progress, PMKID sighting, hidden SSID discovery, AP decloak, WPS PBC window, client arrival/departure, WEP IV threshold, packet dashboard | event model |
+| Capture persistence | raw PCAP output, capture timestamp, aggregate HC22000, split/legacy file compatibility, dedupe, metadata, capture history, import and export | storage |
+| Offline analysis | handshake pair validation, authorized vs incomplete pair, MIC / PMKID hashline conversion, WEP analysis, SAE capture/recovery, PRNG recovery, default PSK candidates, wordlist generation | analysis |
+| Vault | capture index, CURRENT/STALE/NOT VERIFIED PSK status, nickname, manually-added credentials, imported keys, job persistence, auto-crack, multiple candidate keys, wordlist history/exhaustion | vault/storage |
+| Cracking adapters | internal CPU WPA PSK, SAE CPU, Hashcat, Hashcat console/process, Hashcat keypress control, Hashtopolis API; optional external tool discovery | vault/process |
+| Job lifecycle | queued/running/success/failure/error/stopped, pause/resume/skip/stop/clear, singleton jobs, killable/adoptable jobs, resume/reconcile after app restart, progress and logs | jobs |
+| Audit workflow | explicit campaigns, eligibility reason, exclusive radio resource, active campaign ownership, start/progress/stop/final result, event correlation | workflow |
+| UI | Splash, Scanner, Focus, packet dashboard, campaign controls, client list, AP/router/card endpoint, Decloak/EvilTwin dialogs, Verify menu, Vault drawer/tables/rows/job pane, handshake/hashline/SAE views, preferences, themes, path picker, clipboard, toasts, focus and key bindings | TUI |
+| OS integration | Termux FD handoff, Termux permission prompt, Linux udev + modprobe, Windows WinUSB / WDI and PnP, macOS device access, terminal and clipboard adapters | platform |
+| Maintainer UX | USB capture recording, driver replay, PCAP slicer, register/table extraction, baseline comparison, RX/TX/ACK labs, firmware checks, release versioning | developer tools |
+
+### 24.1 Explicit behavior that is easy to lose
+
+- **AP identity is not just SSID text.** Keep BSSID + raw SSID bytes, display encoding and source/provenance separate. Empty SSID is meaningful for hidden BSSIDs.
+- **Capture status is multi-axis.** `CURRENT`, `STALE`, `NOT VERIFIED`, handshake completeness and crackability reason must not be collapsed into a single boolean.
+- **Handshake authorization matters.** An M1+M2 or incomplete pair cannot automatically override a stronger M2+M3/M4 record for the same ANonce. Preserve this dedupe hierarchy.
+- **Timestamp fidelity matters.** Per-frame capture times are used by downstream EAPOL pairing and must not be flattened to a single PCAP export timestamp.
+- **SSID is a byte sequence.** 802.11 permits up to 32 octets; a Rust string-only design corrupts non-UTF-8 SSIDs and breaks filenames/hashlines.
+- **AP/client MAC randomization is normal.** Do not assume client OUI is a permanent identity.
+- **Device instance identity includes bus and address.** Two identical adapters must be independently addressable. Replug may change the USB address and must produce a departed + arrived lifecycle.
+- **Jobs outlive UI components.** UI unmounting must not accidentally destroy a subprocess that the job manager intends to adopt after restart.
+- **A denied Android USB permission must not prompt in a tight loop.** Preserve bounded backoff and give the user a way to retry or relaunch.
+- **Scanner channel hopping and campaigns contend for radio ownership.** Use a lease/resource manager, not independent timers that race.
+
+## 25. Persistence schema and backward compatibility specification
+
+### 25.1 File inventory and intended handling
+
+| Existing format/path | Current role | Rust rule |
+|---|---|---|
+| `config.toml` | user preferences, captures dir, theme, scanner settings, decloak/silence data and other toggles | Parse old TOML with defaults; preserve unknown future keys where practical; atomic write; never silently reset on a parse error |
+| AP-specific `*.meta` JSON | BSSID, SSID, SSID bytes, capture hashline dates, verification metadata, exhaustion/wordlist data and manual captures | preserve JSON key names and merge/remove semantics; temp-file + atomic rename; corrupt JSON must not crash entire Vault |
+| `jobs.json` | persisted job records | preserve field names and enum strings; retain legacy aliases and startup reconciliation |
+| `*.hc22000` | aggregate and split Hashcat 22000 hashlines | exact parse/serialize; retain timestamps/sidecar dates where tracked; dedupe PMKID and ANonce with authorization-strength semantics |
+| `*_handshake.pcap`, `*_pmkid.pcap` | per-capture raw frames | same timestamp precision, link type and per-frame MPDU bytes; preserve read/write interop |
+| `*_sae.json` | SAE commit capture data | schema version + backward-compatible reader; stable binary-to-hex/byte representation |
+| `*_wep_key.txt`, `*_wps_pin.txt`, `*_wps_pbc.txt`, `*_wpa_psk.txt` | legacy human-readable credential records | keep reading old text formats; do not drop during migration; new write format decision must be explicit |
+| `*_meta`, imported `.meta` | transferable AP state | merge conflict rules and filename/BSSID consistency checks remain strict |
+| Hashcat potfiles and WPA-Sec-style potfiles | imported recovered key formats | keep parser boundaries and malformed-line handling |
+| capture directory naming | AP identity, epoch, type and extension encoded in names | preserve safe SSID sanitization, dashed BSSID, suffix spelling, epoch collision handling |
+
+### 25.2 `jobs.json` versioning
+
+Implement `JobRecordV1` as an explicit deserialization type. Preserve:
+
+- `job_id`, `tool_name`, `capture_path`, `hashlines_path`, `status`, `progress_msg`, `display_name`;
+- `percent`, `detail`, `key`, `auto_crack`;
+- `pid`, `log_path`, `api_id`, `config`, `tool_state`;
+- actions are derived at runtime and are **not persisted**.
+
+Legacy behavior to test: when `automatic` exists and `auto_crack` does not, map the old value; when `hashlines_path` is missing, default it from `capture_path`; when `config` or `tool_state` is null, normalize to empty objects; unknown keys are ignored. Persisted status strings must remain stable. Introduce a version field only with a migration reader that can consume the current unversioned schema.
+
+Startup reconciliation must distinguish at least:
+- a process that can be adopted and is still alive;
+- an unadoptable tool that was `RUNNING` at the prior shutdown (mark stopped with a user-facing reason);
+- a `RUNNING` record with no process/API/tool state (mark interrupted/error);
+- completed/failed state persisted after tool poll;
+- process identity reuse (PID alone is insufficient; include process start time or another stable token where the OS supports it).
+
+### 25.3 PCAP / PCAPNG exactness
+
+The existing parser understands:
+- classic PCAP in both endiannesses and microsecond/nanosecond magic values;
+- PCAPNG Section Header, Interface Description and Enhanced Packet blocks;
+- link types: raw IEEE 802.11 (105), Prism (119), radiotap (127), plus existing AVS handling;
+- radiotap presence flags including FCS-present and bad-FCS metadata;
+- interface FCS length, timestamp resolution, timestamp offset and per-interface metadata.
+
+Required Rust tests include big/little-endian files, nano/microsecond timestamps, several interfaces with different linktypes, unsupported link type, truncated block, malformed radiotap extended presence, Prism/AVS header lengths, FCS-present and invalid-FCS frames, timestamp overflow/underflow and zero-length packet. Keep the current tolerance for unreadable/corrupt entries where it is intentional, but return diagnostics to the user rather than silently losing the whole import.
+
+### 25.4 Capture import safety and robustness
+
+Current import accepts `.hc22000`, `.pcap`, `.cap`, `.pcapng`, selected `.txt`, `.meta` and `.potfile` types; recursively imports selected directories; reads ZIPs in memory; skips nested ZIPs; skips anything already under the configured captures directory; reports per-file problems; merges metadata. Rust import must enforce path traversal defenses for ZIP member names, reject symlink escapes, cap decompressed bytes / item counts, handle UTF-8 replacement consistently for legacy files, and make an import transaction recoverable if the process stops halfway. Do not implement the separate backlog request for arbitrary file-drop indexing as if it were already current behavior.
+
+### 25.5 Atomicity and concurrency
+
+Centralize persistence behind a repository API. Requirements:
+- write temp in the same filesystem directory, flush and sync when the data-loss profile requires it, then rename;
+- serialize concurrent writes by AP identity / job file rather than a single global lock;
+- never hold a file lock while doing USB I/O or waiting for an external tool;
+- avoid duplicate hashline insertion when scanner and import paths race;
+- recover or clean orphan `.tmp` files on startup;
+- preserve original unknown JSON/TOML fields when doing read-modify-write, where compatibility demands it.
+
+## 26. USB and OS platform integration: complete contract
+
+### 26.1 Common `UsbBackend` contract
+
+Required operations are enumeration, exact match by VID/PID plus optional bus/address, find-all, optional node path, and a platform status hint. Driver code must not call `termux-usb`, invoke shell commands or inspect sysfs directly. Platform backends return a common `UsbDeviceHandle` with an explicit lifetime and per-device identity.
+
+### 26.2 Termux implementation parity
+
+Port and test the complete lifecycle, not only “open one USB file”:
+1. call `termux-usb -l` and parse the exposed device paths defensively;
+2. request permission using `termux-usb -r <device-path>`;
+3. consume the permission callback and retrieve the granted FD through the local Unix-domain socket / `SCM_RIGHTS` transfer;
+4. validate the received descriptor and ensure ownership/close semantics are unambiguous;
+5. create a separate libusb context for that FD because the patched Termux libusb reads `TERMUX_USB_FD` at context initialization;
+6. enumerate the device through that context and aggregate visible devices from all contexts;
+7. maintain path ↔ FD ↔ context ↔ device-instance mapping;
+8. detect detach and invalid FD, stop the corresponding RX task and release all interface/endpoint/context resources;
+9. watch for replug, request permission again when needed, and bring the new instance up;
+10. deny/failure backoff: initially 30 seconds and bounded up to 600 seconds, without repeated dialogs;
+11. app shutdown cancels the watcher, closes sockets, contexts and child processes, and restores the terminal;
+12. permission prompts and shell invocation never run on the TUI render/event thread.
+
+**Resource ownership invariant:** one granted FD is owned by exactly one context/handle bundle; one USB interface claim is released exactly once; one endpoint reader is stopped before its handle closes. Use RAII plus cancellation tokens. A stale callback must not resurrect a removed device.
+
+### 26.3 Android target and ABI gate
+
+Primary target: `aarch64-linux-android` for Termux ARM64. A separate ABI decision is required before promising Android 32-bit ARM, x86_64 or emulator support. The release must declare its Android API level / NDK baseline, minimum Termux version assumptions, architecture and dynamic dependency list. Build host architecture must not decide target link flags implicitly.
+
+The `termux-usb` executable and the Termux:API Android app are external Android services. The executable cannot bundle Android package privileges, USB host permission dialogs or a different app's signer/UID authority. Document these as install prerequisites. The Termux `libusb` package remains an external dependency unless the Android backend links a verified, license-compliant libusb build into the wifit3 executable. This is an ADR, not an assumption.
+
+### 26.4 Linux / Windows / macOS are separate parity targets
+
+- **Linux:** current setup installs udev access and modprobe blacklists; it can require pkexec/sudo and a physical replug. Preserve exact detection, generated files, idempotency, rollback, sibling/shared module handling and uninstall semantics. `docs/LINUX-PERMISSIONS.md` describes a *proposed* per-kernel-module redesign, not current behavior: do not mix that redesign into a parity port without a distinct decision.
+- **Windows:** preserve WinUSB installation/uninstallation through WDI, UAC elevation, WDI error translation, x64/arm64 helper selection, PnP re-scan and ZeroCD eject logic. The two `wdi-simple.exe` files are platform-specific helper binaries, not Rust driver plugins. Decide whether to retain WDI helper subprocesses or replace them with a native API; test both install and rollback. Preserve terminal hand-off during password/elevation prompts.
+- **macOS:** no-op setup behavior plus USB device access and permission/error surfacing. Build universal2 only if it remains a supported target; verify x86_64 and arm64 slices independently.
+- **Unsupported OS:** must fail with explicit message, not fall through to a false success setup.
+
+## 27. CLI, startup, logging and shutdown contract
+
+Implement and test this exact product CLI surface before the UI port:
+
+| Option | Behavior | Notes |
+|---|---|---|
+| `--version` | print `wifit3 <version>` and exit | version from one Cargo package source; tag gate reads same source |
+| `--quiet` | suppress app logs | not the same as suppressing fatal user-facing errors |
+| `--debug` | verbose diagnostic logs | log formatting and level policy must be stable |
+| `--trace` | highly verbose trace logs | should be compile/runtime gated to avoid performance penalty when off |
+| `--smoke` | headless packaging/self-test then exit | prove embedded assets, USB backend loadability, driver registry non-empty and all UI screens can mount without hardware |
+| `--list-usb` | Termux-only list of currently exposed USB paths and exit | clear failure/help if run on desktop or no Termux:API device paths visible |
+
+Retain `wifit3` console entry point behavior and support launching as the single binary; `--help` should list stable descriptions and examples. Do not invent new command names for features formerly only available through the TUI unless an intentional CLI expansion is separately approved.
+
+Logging requirements:
+- structured logs internally with time, level, target subsystem and device instance key;
+- human-readable terminal logs by default;
+- never log passphrases, PSKs, WPS PINs, API keys, full WPA handshakes or personally identifying network data at INFO;
+- redact BSSID/SSID in debug bundles by default, with opt-in raw diagnostics only;
+- per-chip trace output can be enabled without affecting unrelated drivers;
+- rotate/limit persistent logs; do not put giant USB payloads into the main app log.
+
+Shutdown order:
+1. stop accepting new UI actions / campaign launches;
+2. mark application as shutting down and cancel event producers;
+3. stop active workflow tasks and await bounded cleanup;
+4. stop RX readers before closing endpoints;
+5. stop/reap child processes and external tool jobs according to their adoption contract;
+6. release radio leases and device interfaces;
+7. close Termux contexts, socket and permission watcher;
+8. persist job/config state;
+9. restore signal handlers and terminal state.
+
+A fatal USB backend error must be latched and shown once, matching the current `DeviceWatch` behavior; a temporary single-device disconnect must not be promoted to a global fatal state.
+
+## 28. Full TUI migration map
+
+Textual provides reactive properties, message bubbling, timers, workers, widgets, focus, bindings, modal screen stack, CSS layout, themes and terminal lifecycle. Ratatui alone is not the behavioral equivalent. Build an app framework around it before reproducing screens.
+
+### 28.1 Required native TUI runtime services
+
+| Textual capability used by current app | Rust-side replacement |
+|---|---|
+| `App`, screen stack, mount/unmount | `AppRuntime`, `ScreenRouter`, explicit lifecycle hooks |
+| Reactive attributes / watchers | store + typed actions + derived view state |
+| Message bus / posted messages | bounded typed event channel with backpressure policy |
+| `set_interval`, timers | Tokio interval or one central tick scheduler with cancellation |
+| `@work(thread=True)` / workers | structured task supervisor with join handles and cancellation |
+| `call_from_thread` | event dispatch to UI thread only |
+| modal screen / dismiss callback | modal stack with typed result channel |
+| bindings / keyboard actions | keymap registry, context-sensitive actions and help labels |
+| focus / tab navigation | focus tree, traversal and visible focus ring |
+| CSS layout / widgets | explicit component tree and layout constraints |
+| Textual Theme | semantic color palette mapped to terminal capabilities |
+| Rich markup / logs | typed styled spans, not raw unchecked markup |
+| notifications / Toasts | bounded notification queue with priority/expiry |
+| terminal selection / clipboard | platform-specific clipboard adapter with graceful fallback |
+
+### 28.2 Screens and components to migrate
+
+| Existing screen/component | Rust screen/component | State/actions that must be tested |
+|---|---|---|
+| `SplashView` | `SplashScreen` | list devices, status, setup/uninstall actions, progress, retry/replug and keyboard navigation |
+| `ScannerView` | `ScannerScreen` | AP table, live sort, filters, channel controls, AP selection, refresh and transition into Focus |
+| `FocusViewV2` / `screen.py` | `FocusScreen` | selected AP model, endpoint info, campaign eligibility, logs, transition back to Scanner |
+| `campaign_controls.py` | `CampaignControlPanel` | disabled reasons, ownership, selected radio, confirmations, action lifecycle |
+| `clients_list.py` | `ClientList` | stable sort, stale clients, MAC randomization display, selection |
+| `packet_dashboard.py` | `PacketDashboard` | rate windows, peak scaling, WEP-vs-EAPOL row selection |
+| `card_endpoint.py`, `router_endpoint.py` | endpoint cards | selected RX/TX card and router-specific identity/status |
+| `decloak_modal.py`, `eviltwin_modal.py` | typed dialogs | editable inputs, visible planned action, validation, cancel, explicit target confirmation |
+| `tx_picker.py`, `verify_menu.py` | action dialogs | eligible device list and explicit operation state |
+| `VaultDrawer` | `VaultScreen` / drawer | current capture index, AP grouping, opening/closing without blocking scanner |
+| `table.py`, `rows.py`, `item.py`, `key_row.py` | tables/row components | sorting, selection, clipping, status indicators and keyboard operations |
+| `handshakes.py`, `hashlines.py`, `sae_commits.py` | capture detail views | type-specific metadata and import/export actions |
+| `job_pane.py`, `global_tracker.py` | job monitor | progress, controls, status, tool ownership and persistence |
+| `add_credential.py`, `import_results.py`, `confirm.py` | modal components | validation, error recovery and duplicate handling |
+| `pref.py`, `nickname.py`, `path_picker.py` | settings and picker modals | current config defaults, safe path selection and atomic saves |
+| `bringup_progress.py`, `setup_error.py`, `replug.py`, `confirm_install.py`, `confirm_uninstall.py`, `new_device.py` | platform/device dialogs | real state machine, cancellation, replug, failure, rollback |
+| `themes.py`, `colors.py`, `ansi_art.py`, `signal_bar.py`, `wiffy.py`, `toasts.py` | theme/assets/visual widgets | theme persistence, ANSI rendering, terminal color fallback, mascot/toast behavior |
+| `clipboard.py`, `selectable_rich_log.py`, `capture_log.py`, `pmkid_log.py`, `eapol_aggregate.py` | copy/log/detail widgets | copy fallback, safe styled text, aggregation and scroll behavior |
+
+### 28.3 TUI parity gates
+
+- Every screen has a headless test with mocked services.
+- All keyboard shortcuts and context bindings have tests.
+- Focus traversal is deterministic; dialogs trap focus and return focus to the invoking component.
+- Resize/reflow: narrow phone terminal, 80×24, 120×40, and very small terminal.
+- No long filesystem operation, `termux-usb` subprocess, or external tool polling in render path.
+- Log buffers and AP/client tables are bounded; rendering a large network does not cause unbounded allocations.
+- Colorless terminals and 16-color terminals remain usable; all status is conveyed without color alone.
+- TUI shutdown can happen while bring-up, import, capture, or tool launch is in progress.
+
+## 29. Configuration, data tables and generated source
+
+### 29.1 Configuration model
+
+Before migration, extract every field from `persist/config.py` into `config-schema.csv` with: key, TOML section, type, default, allowed range/enum, migration, consumers, whether secret, platform-specific status, UI control, tests. Do not implement from memory or only the Preferences screen: other features write config directly.
+
+Requirements:
+- unknown TOML keys should be retained where safe, so newer config is not destroyed by an older binary;
+- parse errors should surface a recoverable error and preserve the original file;
+- use atomic writes and a schema migration sequence;
+- defaults must be explicit and versioned;
+- secrets (Hashtopolis API keys or future service keys) must never be written into ordinary logs;
+- user-configured paths must not be canonicalized in a way that changes user intent unexpectedly;
+- persist selected theme and scanner sort delay exactly.
+
+### 29.2 Static data and generator provenance
+
+| Dataset | Existing source | Required handling |
+|---|---|---|
+| OUI/vendor database | `id/vendors.py`, generated from Wireshark `manuf` data | keep source URL, retrieval date, upstream license, generated timestamp and deterministic generator; compare table counts and representative lookups |
+| chipset product catalog | `chips/products.py` | compile-time static table and exact VID/PID/product mapping |
+| default PSK schemes | `crack/default_psks.py` plus data tables | retain scheme-specific applicability, candidate count/cost ceilings and known bug vectors; separate WPA PSK, raw PMK and WEP key candidate types |
+| WPS PIN database | `scripts/generators/gen_wps_pindb.py` and packaged data | keep generator provenance, normalization and generated file hash |
+| default passwords / wordlist seeds | `crack/default_psks.py`, `DEFAULT-PSKS.md` | distinguish built-in candidate generation from an external user wordlist; bounded memory and work |
+| chipset firmware | each chip's `assets/`, `docs/FIRMWARE.md` | manifest entries with SHA-256, source, vendor/version, redistribution terms and driver references |
+| chipset constant/register tables | per-chip source modules and `scripts/chips/*/gen_*.py` / `extract_*.py` | regenerate from pinned C source; store source commit, generator version and produced hash; never hand-copy addresses from memory |
+| ANSI card artwork | `ui/assets/cards/*.ans`, card art mapping | embed with a registry keyed by product id; fallback generic art when unavailable |
+| UI/mascot assets | `ui/assets/`, top-level `assets/` | include required resources; explicitly exclude screenshots used only by docs if they are not needed at runtime |
+
+Do not blindly port the full vendor table as hand-authored Rust code. Generate a versioned static data module or embed a verified data blob; keep runtime lookup O(1) or bounded and avoid a giant startup parse.
+
+### 29.3 Generated-file determinism
+
+CI must regenerate datasets and fail if the working tree changes unexpectedly. A manual refresh workflow like `update-fingerprint-data.yml` can open a PR; it must not publish generated source directly to a release branch without review. Store data source commit/hash and licensing record with every generated table.
+
+## 30. Complete maintainer tooling plan
+
+The 205 top-level `scripts/` files are part of the engineering lifecycle. The goal is not to bundle them into the app; it is to replace or preserve their *verification function* so future Rust driver work remains tractable.
+
+### 30.1 Tooling families and Rust disposition
+
+| Existing path family | Count / examples | Required Rust-side equivalent |
+|---|---|---|
+| `scripts/porting/` | USB capture, PCAP slicer/peek, USB speed, family replay engines, generic verify dispatcher | standalone dev tool or test-support crate; keep binary capture input compatible with existing fixtures |
+| `scripts/chips/<driver>/` | 127 files: `verify_pcap.py`, hardware bring-up, extractors, table generators, RF/RX/TX probes | preserve per-chip verification recipe; port data extractors where generated source needs them; live hardware labs may remain scripts but must have documented interface |
+| `scripts/baseline/` | Linux and wifit3 benchmark capture, diff and helpers | deterministic structured output (JSON/CSV) plus diff tool; retain baseline interchange format |
+| `scripts/rx/` | beacon watch, trends, soak, probes and report | Rust lab binaries or Python-free host scripts if they remain test-only; same metrics/schema |
+| `scripts/ack/` | RX auto-ACK and TX retry labs | hardware test harness; preserve separate ACK semantics and sample counts |
+| `scripts/wps/`, `scripts/wep/`, `scripts/sae/` | validation labs and sample capture conversion | protocol regression tools and offline fixture generators; no test target may depend on production-only behavior |
+| `scripts/decloak/`, `scripts/ap/`, `scripts/station/`, `scripts/bcom/` | packet/protocol diagnostic labs | dev-only utilities with fixture output; do not add them to production binary by default |
+| `scripts/campaigns/` | workflow lab / test twin harness | replace with local isolated test harness and mock AP fixtures where possible |
+| `scripts/ui/` | Textual benchmarks, fixtures, card art renderer, mascot preview | native TUI benchmark and deterministic fixture renderer |
+| `scripts/generators/` | OUI and WPS PIN table generation | deterministic host tools and provenance tests |
+| `scripts/id/` | identity packet capture and probes | fixture-generation tool with anonymization checks |
+| `scripts/dev.py`, `scripts/bringup.py`, `scripts/release.py`, `scripts/termux/*` | shared environment, bring-up and release helpers | Rust-aware build/release tools; Termux installer retained as a small shell bootstrap if still needed |
+| `src/wifit3/scripts/capture.py` | shipped USB capture recorder | decide explicitly: keep as a dev-only binary subcommand or separate dev tool; preserve output contract consumed by `verify_pcap` |
+
+### 30.2 Full top-level script path inventory
+
+Maintain a checked-in script inventory file generated from the audited tree. At minimum it must include these groups (the 127 `scripts/chips/<driver>/` files are listed under each driver in the audit CSV, not collapsed into a single generic tool):
+
+- `ack/`: `rx_autoack.py`, `tx_retries.py`.
+- `ap/`: `crack.py`, `fake_ap.py`, `twin_sniffer.py`.
+- `baseline/`: `BASELINING.md`, `baseline_diff.py`, `baseline_linux.py`, `baseline_wifit3.py`, `shared.py`.
+- `bcom/`: `beacon_dump.py`, `fingerprint.py`, `fragment_probe.py`.
+- root: `bringup.py`, `dev.py`, `release.py`.
+- `campaigns/eviltwin/`: `twin.py`; `campaigns/`: `wps_probe.py`.
+- `decloak/`: `assoc_oracle_lab.py`, `decloak_lab.py`.
+- `generators/`: `gen_fingerprint_vendors.py`, `gen_wps_pindb.py`, `scan_fingerprint_rules.py`.
+- `id/`: `frame.py`, `scan.py`, `test_frame.py`, `test_scan.py`.
+- `porting/`: `mt76_verify_replay.py`, `mt76usb_pcap_replay.py`, `pcap_slicer.py`, `peek_frame.py`, `rt2x00_pcap_replay.py`, `rtw88_pcap_replay.py`, `usb_capture.py`, `usb_speed.py`, `verify_pcap.py`.
+- `rx/`: `beacon_trend.py`, `beacon_watch.py`, `beacon_watch_usbcap.py`, `dump.py`, `hop_errors.py`, `plot_trend.py`, `report.py`, `soak.py`, `soak_all.py`, plus `README.md`, `probes/` and `reports/` assets.
+- `sae/`: `crack_sae.py`, `pcap2hashcat.py`, `pcap_to_sae.py`, `SAENGUINE-HNP.md`, `README.md`, and sample captures.
+- `station/`: `assoc.py`.
+- `termux/`: `install.sh`, `release.py`.
+- `tx/`: `tx_lab.py`.
+- `ui/`: `bench_scanner.py`, `bench_vault_add_psk.py`, `bench_vault_handshake.py`, `bench_vault_job_end.py`, `bench_vault_open.py`, `bench_vault_scroll.py`, `make_vault_fixture.py`, `render_cardart.py`, `vault_bench.py`, `wiffy_preview.py`.
+- `wep/`: `wep_lab.py`.
+- `wps/`: `pbc_probe.py`, `wps_lab.py`, `wps_probe.py`.
+
+### 30.3 Per-driver script/test rule
+
+For each driver, do not merely port `verify_pcap.py`. Its maintainer files may include register extractors, RF table generators, warm-boot probes, firmware analyzers, concurrency checks, channel validation and hardware bring-up. Create a disposition per file: `port-to-Rust`, `keep-as-host-script`, `replace-by-test`, `obsolete-with-evidence`, or `blocked-by-hardware`. The Rust driver package is not considered maintainable until its register-table generation and replay recipe have a reproducible path.
+
+## 31. Testing: expand beyond “unit tests pass”
+
+### 31.1 Test suite partition must remain visible
+
+| Existing suite | Approx count from tree | Rust destination | Gate |
+|---|---:|---|---|
+| `tests/chips/<27 packages>/` | 322 package-local Python tests | 27 Rust driver unit suites | all run in CI; no package omitted |
+| `tests/chips/` extra package/root tests | 5 Python tests beyond per-driver sums | driver API/registry/replay tests | always run |
+| other `tests/` | 190 Python tests (517 total minus 327 chip tests) | protocol, wireless, storage, vault, UI, setup and CLI tests | all run in PR CI |
+| slow-marked tests | count must be extracted from source during Phase 0 | slow integration suite | nightly/release; explicit manual command |
+| hardware labs | not all represented as pytest | per-driver lab report and raw structured measurement | required before support claims |
+
+The 190 number above is derived as 517 - 327, not a claim that all tests have been functionally classified. Add exact test-name and marker inventory in Phase 0.
+
+### 31.2 Mandatory property and fuzz tests
+
+- 802.11 parser: random byte strings, truncated headers, invalid frame control, every IE length boundary, nested/extended radiotap metadata.
+- `SSID`, `MacAddress`, BSSID and channel newtypes: invalid length, all-byte content, normalization and display round trip.
+- PCAP/PCAPNG: fuzz block lengths, endianness, timestamp resolution and offset; do not panic on corrupt user files.
+- HC22000: parser/serializer property tests, extra tab/timestamp fields, invalid hex, empty SSID, malformed line boundaries.
+- Config and metadata: random unknown keys, corrupted JSON/TOML, concurrent writes, crash between temp write and rename.
+- Capture importer: ZIP traversal, decompression bombs, nested archives, symlink escape, path collision and duplicate hashline imports.
+- USB: device disappears between enumerate/open/claim/read/write/release, permission denial, endpoint stall, short transfer and context teardown.
+- Driver registry: no duplicate VID/PID unless a resolver exists; resolver deterministic under descriptor-read errors; every entry lazily imports correct driver.
+- Job manager: PID reuse, process killed externally, child survives TUI exit, duplicate launch and crash reconciliation.
+
+### 31.3 Hardware evidence schema
+
+Each measurement must carry: driver revision, wifit3 revision, kernel/ROM, Android API level, device model, USB host path/controller, OTG/hub/power supply, adapter exact model/board revision, VID/PID, silicon cut and EFUSE summary (redacted where needed), regulatory domain, channel list, capture ids, timestamp, operator and test method. Capture the raw baseline plus summary values.
+
+Do not collapse Port fidelity (wifit3 vs vendor/Linux driver on the same card) and hardware ceiling (absolute capability) into one grade. The existing `GRADING.md` defines separate concepts.
+
+### 31.4 Resolve timing contradiction before automated grading
+
+The current docs contain at least two soak durations: `docs/GRADING.md` uses a 20-minute sustained hop while `docs/SUPPORTED-HARDWARE.md` labels a 30-minute stress soak. Decide whether one is a quick grading gate and the other a full stability certification; name them separately, update docs and make the test manifest authoritative before automating the Rust score.
+
+## 32. Contributor workflow and engineering review contract
+
+The Rust port does not need AI-agent configuration, prompt directories, or tooling-specific instruction files. Do not add such infrastructure to the target repository. Keep authoritative engineering guidance in ordinary source-controlled documentation (for example, `CONTRIBUTING.md` and `docs/porting/`), and enforce requirements through tests and CI.
+
+### 32.1 Required review responsibilities for one driver package
+
+These are engineering responsibilities, not separate tooling or configuration requirements. One person may cover multiple responsibilities; parallel reviewers may be used when available.
+
+1. Planner: freeze exact chip IDs, C source commit, capture set and allowed files.
+2. Source auditor: walk all C functions/branches reachable for the target IDs and conditions (cut, package, EFUSE, RFE, USB speed, path count).
+3. Protocol/trace reviewer: map USB transactions, async traffic, response timing and PCAP evidence.
+4. Implementer: port one bounded C function group in original order; no unrelated shared refactors.
+5. Test author: create unit tests and update replay harness before claiming progress.
+6. Debug/log analyst: diagnose first divergence and hardware failure with original source lines attached.
+7. Security/reliability reviewer: audit buffer boundaries, concurrency, lock order, credential exposure and cancellation.
+8. Edge-case reviewer: check untested silicon variants, invalid descriptors, warm/cold and error paths.
+9. Regression reviewer: run all relevant prior driver tests and comparative hardware lab.
+10. Refactor reviewer: ensure names/contracts are idiomatic Rust without obscuring correspondence to C.
+
+### 32.2 Required per-driver progress ledger
+
+`work/driver-<name>/progress.md` should include:
+- baseline commit and source/C commit;
+- scope + files allowed to change;
+- device IDs and hardware/capture provenance;
+- current source-audit counts by functional area;
+- batch IDs, file/function coverage and commits;
+- replay result and first divergence per capture;
+- test counts and untested branches;
+- hardware test report IDs;
+- won't-fix list with rationale and scope;
+- questions parked and decisions already settled;
+- handoff state and next exact action.
+
+A new session must resume from the first unfinished batch and must not re-open decisions that are already recorded.
+
+### 32.3 Driver source mapping rules
+
+- C/vendor source commit is immutable input; do not cite a moving `master` branch as proof.
+- Record all compiler flags that change behavior, firmware file hash, USB mode and vendor driver version.
+- Each register constant/table must be generated or copied from a reviewed source range; store source `file:line` or generator rule.
+- Keep read/write ordering, delays, retries, ACK wait, poll mask and error propagation faithful to C.
+- Port every runtime branch the chip can reach; branch not tested on this hardware is `ported-untested`, not omitted.
+- If one branch is not applicable, document exact reason and IDs/conditions that exclude it.
+- Do not program EFUSE/EEPROM one-time fuses. Treat any write-path to these fuses as a hard review blocker.
+- No mutable global state; two same-chip adapters in one process must have isolated runtime state.
+- Replay is a verification oracle, not the source of initialization bytes.
+
+## 33. Safety and authorization policy as an explicit subsystem
+
+The application includes features that can transmit management frames, impersonate an AP, interact with client association state, or run credential recovery. In Rust, safety checks must be centralized rather than scattered across UI button callbacks.
+
+### 33.1 Policy service
+
+Create `OperationPolicy` with typed operation categories: `PassiveObserve`, `LocalFileAnalysis`, `CredentialVerification`, `ActiveTransmit`, `NetworkServiceEmulation`, and `ExternalCredentialSubmission`. The policy layer must decide:
+- whether the operation is read-only or transmits;
+- which explicitly authorized target is selected;
+- whether the requested operation is supported by the current radio/driver;
+- whether the user has confirmed the target and impact;
+- whether a maximum duration/rate is configured and bounded;
+- whether another task holds the radio lease;
+- whether a cancel/stop path exists and is live;
+- whether data leaves the device (especially third-party API upload).
+
+### 33.2 UX and audit log
+
+- Start in passive observation mode.
+- Show the selected target, operation category and TX-capable adapter before any active operation.
+- Require explicit confirmation for operations that transmit or host a network service.
+- Provide a persistent active-state indicator and immediate stop control.
+- Record only the minimum audit metadata needed to explain what ran; avoid logging credentials or unredacted network identity by default.
+- Make third-party upload opt-in with endpoint, file/metadata scope and retention disclosure; the WPA-Sec feature is backlog and requires operator permission before being shipped.
+- Fail closed if the policy service or capability check cannot determine the authorization state.
+
+This section defines software guardrails and UI controls, not a set of offensive radio instructions.
+
+## 34. Backlog: preserve separation from strict port parity
+
+A complete plan must list backlog work so it is not forgotten, but must not silently promote proposals into current release requirements. Each item should be one of `existing-parity`, `known-bug`, `planned-feature`, `deferred`, `undecided`, or `rejected`.
+
+### 34.1 Known bugs from `docs/planning/BUGS.md`
+
+| Issue | State in the pinned docs | Rust requirement |
+|---|---|---|
+| EFUSE-derived antenna/TX power values hard-coded to tested unit | known defect | design EFUSE reader as first-class; don't copy one-card constants |
+| PSK-SHA384 / FT-PSK-SHA384 unsupported | known feature gap | preserve unsupported reason; add only with correct crypto/hashcat compatibility and test vectors |
+| WPA Enterprise credential capture/verification gap | known feature gap | separate capture type and data model; do not force into HC22000 schema |
+| Missing TX locks in `rt3572`, `rtl8187` | known concurrency bug | per-device TX serialization and ordering tests; document if hardware-safe lock semantics differ |
+| Focus UI CPU use | known performance issue | profile after parity; use derived view state and dirty rendering |
+| RTL8821CU silicon MAC not reported | known driver bug | regression test in driver bring-up result |
+| MT7612U LOAD_CR timeout | intermittent bring-up issue | exact timeout/retry/state test and real replug/warm-cycle evidence |
+| ACK filter differences across chips | incomplete survey | maintain four-way ACK capability matrix |
+| WEP work continues after device loss | cancellation bug | device-loss token cancels dependent tasks and releases leases |
+| MT7601U burst TX drops | measured driver limitation/bug | preserve baseline and quantify throughput without overclaiming |
+| RTL8822BU device model ambiguity (`2357:0115`) | identification limitation | represent ambiguous product identity instead of inventing model |
+
+### 34.2 Planned / undecided / deferred features from `FEATURES.md`
+
+| Feature | Classification | Porting handling |
+|---|---|---|
+| About screen / check for updates | planned | optional opt-in network check; not a parity blocker |
+| WPA-Sec submission/polling | planned + external approval required | leave disabled until provider permission, secret storage and explicit upload consent exist |
+| Consolidate keys/PINs/WEP in `.meta`, preserve reading legacy text files | planned data cleanup | compatibility reader first; migration with backup and roundtrip tests |
+| Save every PSK found by a single job | planned correctness improvement | model multi-key job results; test no result is lost |
+| Show probed SSIDs | planned UI improvement | add display/export of session set; avoid logging secrets |
+| AP count in encryption/channel filters | planned UI improvement | derive counts from scanner snapshot |
+| Drag/drop arbitrary `.pcap/.cap` into capture directory and auto-index by contents | planned | keep distinct from existing explicit `CaptureImport` behavior |
+| Auto-decloak known APs | opt-in planned | preserve user setting and candidate confirmation; no implicit network TX on app load by default |
+| Enterprise EAP-MSCHAPv2 / PEAP | planned/undecided | separate data model and explicit policy gate; not HC22000-only |
+| Windows timer precision experiment | planned performance investigation | measure CPU/battery before adopting |
+| AutoDeauth settings modal / Focus TX method dropdown | planned UI | expose typed settings only after policy/authorization review |
+| Remappable keybindings | planned UI | config schema + conflict detection |
+| Preferences full-screen mode | planned UI | UX change, not required for feature parity |
+| Per-channel RX compare script | planned tooling | include in maintainer lab suite |
+| Very large wordlist seeking | planned performance | use bounded streaming and byte offsets, not load entire list |
+| Captive Portal | undecided | no parity requirement; separate product/safety review |
+| Online brute-force campaign | undecided | not porting requirement; exclude unless separately approved and scoped |
+| Multi-threaded CPU Crack | deferred | keep single-thread behavior initially; benchmark before enabling parallelism |
+| Hashcat v3 nonce correction before hashcat 8 | deferred compatibility item | document supported external Hashcat versions; don't silently change hashes |
+| WPS improvement bundle | deferred | keep known tests/capabilities; no scope creep |
+
+### 34.3 Research notes that must not be interpreted as shipped code
+
+- `docs/planning/DECLOAK.md` distinguishes implemented Focus decloak from missing candidate modal, candidate source UX and persistence behaviors; it also identifies future CSA-based discovery as invasive and unimplemented. Preserve only currently implemented behavior in initial parity; track candidate modal as planned. Additional passive discovery sources such as Multiple BSSID, RNR, OWE Transition and FILS are ideas, not existing behavior.
+- `docs/planning/FAKEAP-RESEARCH.md` is comparative research and test notes, not the executable implementation spec. It distinguishes push and pull behaviors and records client-specific test observations. Do not copy comparative tool behaviors into Rust unless they are present in current `campaigns/eviltwin/` code and explicitly approved.
+- `docs/LINUX-PERMISSIONS.md` target design (one rule pair per kernel module) is a proposal only. The parity port must first mirror current code; a future permissions redesign requires a separate change record.
+
+## 35. Licensing, attribution and supply-chain gates
+
+### 35.1 Three separate license classes
+
+1. **Application and driver code:** repo's stated license is GPL-2.0-only. Confirm each Rust translation's derived-code provenance and include required GPL license/copyright notices.
+2. **Firmware and opaque binary blobs:** do not label these GPL by association. Retain vendor source, exact redistribution terms, checksum and attribution from firmware provenance records. A firmware blob with unresolved redistribution status is excluded from release until legal review.
+3. **Generated datasets/assets:** vendor/OUI feeds, default PSK tables, card artwork and generated register tables may have separate source terms. Record these individually.
+
+### 35.2 Source and build provenance
+
+- Pin upstream Linux/vendor C tree commit, source archive hash and build flags per driver.
+- Generate SBOM for Rust crates and native linked libraries.
+- Record Rust toolchain, target triple, linker, NDK version (Android), build flags and source commit.
+- Use locked dependencies in CI; audit advisories and license texts before release.
+- Validate all executable assets and firmware checksums from a manifest.
+- Sign release checksums; preserve reproducible build metadata where platform toolchains allow it.
+- Do not bundle maintainer-only binaries, shell probes, or developer credentials into production distribution.
+
+## 36. Performance and resource budget — measurable targets, not invented numbers
+
+The existing application is a TUI with substantial packet parsing and live state; a Rust rewrite should be measured against a fixed representative workload, not asserted to be “lighter” without evidence.
+
+Collect before implementation:
+- idle process RSS after first render;
+- steady scanner RSS with 1, 2 and 4 USB devices;
+- CPU time over a fixed 5-minute scanner run and fixed Focus run;
+- parser throughput (frames/s) with identical PCAP input;
+- event queue high-water mark and packet drops under UI load;
+- p50/p95/p99 USB receive-to-model latency;
+- cold start time and time-to-first-screen;
+- binary on-disk size (compressed release and uncompressed executable if applicable);
+- peak memory while importing largest fixture ZIP and PCAPNG;
+- CPU/RAM for CPU cracker separately from main app;
+- energy/thermal behavior on a real Android device over a fixed 20-minute scanner soak.
+
+Resource rules for low-memory Android:
+- bounded channels between RX reader, parser, model reducer and UI;
+- backpressure policy per event class (never drop durable handshake/capture events merely to keep UI smooth; coalesce replaceable signal/rate updates);
+- cap AP/client history and stale-object retention;
+- stream large wordlists and PCAP imports instead of buffering the whole file;
+- separate CPU-intensive offline analysis from packet RX scheduling;
+- avoid spawning one thread per adapter if an async driver can multiplex safely; preserve dedicated blocking RX threads for hardware where needed;
+- expose memory and packet-drop diagnostics.
+
+No exact RAM/CPU/binary-size promise should be written until actual target devices run the benchmark suite.
+
+## 37. Delivery sequence refinement and dependency gates
+
+The 14-phase outline in Section 16 remains, but the following *hard gates* should control whether the next stage may begin:
+
+| Gate | Required evidence | Blocks |
+|---|---|---|
+| G0 — Inventory lock | tree hash, generated manifests, file disposition for all 1,910 entries | source refactor / deleting Python files |
+| G1 — Native Android artifact | Rust binary starts in Termux, `--version`, `--help`, `--smoke`, correct ABI | claiming Android binary feasible |
+| G2 — Android USB permission FD | permission prompt, FD handoff, separate context, replug and cleanup on actual Android | all chip bring-up migration |
+| G3 — Driver API freeze | typed `Driver` trait, cancellation/lifetime rules, fake USB backend | porting all 27 drivers |
+| G4 — Protocol golden parity | parse/build golden fixtures, fuzzing and PCAP semantics | migrating campaign logic and AP state |
+| G5 — Representative family drivers | one complete validated driver per family with replay/hardware evidence | mass driver porting |
+| G6 — Complete 27-driver audit | no unreviewed C paths; replay + unit coverage + docs for each driver | deprecating Python implementation |
+| G7 — Storage migration | legacy fixtures read/write, job adoption and rollback verified | release candidate with existing users' data |
+| G8 — Wireless/app services | multiradio, watchers, resource leases and job supervision pass stress tests | native TUI full integration |
+| G9 — TUI and platform parity | all screens, shortcuts, modals, setup and shutdown behavior pass | feature-complete RC |
+| G10 — Release proof | per-target actual binaries smoke-tested, hashes/SBOM/license review | publish release |
+
+### 37.1 Pilot driver selection
+
+Do not choose a pilot only because its code is smallest. Select one driver with available C source + USB capture + reliable hardware lab for each family, and a second pilot representing a distinct USB/firmware path. A suggested set for assessment (not an order mandated by the repo) is AR9271, one RT2x00 model, one mt76 model, one MT792x model, one RTL88xxAU model and RTL8922AU. Final pilot choices require source/capture availability and a device that can be physically tested.
+
+### 37.2 Rollout and cutover
+
+- Keep Python and Rust side-by-side during parity work, but never have both processes claim the same physical USB device concurrently.
+- Add a data-only dry-run mode for importing existing captures/config without launching hardware.
+- Run Python and Rust against the same PCAP fixtures and compare model events and saved artifacts.
+- During real radio testing, assign one adapter to one process at a time and label the test run.
+- Do not migrate the user's capture directory in place until backup, dry-run diff and rollback have been tested.
+- Do not remove Python CI until Rust CI covers equivalent test classes and driver hardware acceptance evidence exists.
+
+## 38. Required machine-readable deliverables
+
+These must be checked into the Rust repo (or a dedicated `porting/` directory) before the first driver migration:
+
+1. `audit/repository-inventory.csv`: every tracked path, file class, owner, disposition, size and hash.
+2. `audit/source-to-rust.csv`: every runtime Python module mapped to Rust module(s), status and reviewer.
+3. `audit/test-inventory.csv`: every test path, marker, suite, migrated Rust test path and execution tier.
+4. `audit/maintainer-tools.csv`: every one of 205 top-level scripts/docs/assets, disposition and evidence.
+5. `audit/driver-matrix.csv`: 27 driver source/test/tool/assets counts plus C source provenance, chipset variants, capabilities and support state.
+6. `audit/feature-parity.csv`: every existing feature, current evidence, Rust path, test and status.
+7. `audit/config-schema.csv`: every TOML key and migration rule.
+8. `audit/storage-schema.csv`: every persisted format/key/enum/filename rule.
+9. `audit/firmware-manifest.csv`: asset hash/provenance/license/consumer mapping.
+10. `audit/risk-register.csv`: risk, probability, impact, owner, mitigation, trigger and residual status.
+11. `audit/decisions/ADR-*.md`: Android USB, async runtime, TUI framework, crypto implementation, static linking and binary packaging decisions.
+
+A document with prose descriptions alone is not sufficient. The CSVs allow an implementation team to resume, track coverage and prove what remains.
+
+## 39. Expanded Definition of Done (additive)
+
+- [ ] Every one of 1,910 tree entries has a recorded disposition: keep in app, migrate to dev tooling, preserve as documentation, preserve as source/fixture, generate from provenance, or intentionally retire.
+- [ ] Every one of 744 runtime Python files under `src/wifit3/` maps to a Rust file/module or a written retirement decision; all 46 ANSI resources, 35 `.bin`, docs/data files and platform helpers are classified separately.
+- [ ] `persist/config.py` fields have a complete schema table; no config key is silently lost.
+- [ ] PCAP/PCAPNG and HC22000 parity includes malformed-file behavior and byte-level output checks.
+- [ ] Job persistence adopts or safely stops every job according to its tool capability; PID reuse is handled.
+- [ ] Termux USB ownership, backoff, multiple context behavior and replug lifecycle pass on real Android; static registry alone is not accepted as hardware support.
+- [ ] Every UI screen and modal has a native replacement or documented removal approved as scope change.
+- [ ] Every existing maintenance script has an explicit disposition; no future driver port depends on an undocumented Python-only lab.
+- [ ] Known bugs and backlog remain visible; the Rust port does not claim to fix them unless the corresponding regression test and evidence are present.
+- [ ] The 20-minute vs 30-minute soak definition has been reconciled.
+- [ ] Firmware and external dataset licensing reviewed per asset, not blanket-inferred from repository license.
+- [ ] Android binary dependency list states Termux:API / `termux-usb` / libusb responsibilities explicitly.
+
+## 40. Next engineering action — create the audit registers before writing drivers
+
+The next actual development PR should not start by translating `rtl8821au` or rebuilding the TUI. It should add the machine-readable audit skeletons, generate exact path manifests from the pinned commit, establish the Rust workspace and toolchain lock, and implement the smallest Android CLI proof (`--version`, `--help`, `--smoke`). Then prove the Termux descriptor handoff independently. Only after G2 is green should the team freeze the driver trait and start a family pilot.
+
+**What this v2 adds over v1:** exact source/test/tool counts and per-chip register; corrections to the “single binary” and Android support assumptions; module-level protocol/wireless/model mapping; persistence schema, PCAPNG and import edge cases; full Termux FD lifecycle; OS setup parity; CLI/logging/shutdown contract; full TUI service and screen map; generated data lineage; maintainer-tool disposition; fuzz/property/hardware test plans; existing bug/backlog separation; contributor/review workflow; licensing/SBOM; benchmark metrics; release gates; and machine-readable coverage artefacts.
+
+
+---
+
+# Appendix A — Embedded 27-chipset audit register
+This appendix embeds the complete per-driver register that accompanied the blueprint as a separate CSV. It is included here so this Markdown file is self-contained and can be handed to an implementation team without a second artifact. Counts are from the pinned Git tree audit; they are inventory counts, **not** claims that each driver has full test or hardware coverage.
+## A.1 Coverage totals
+
+| Metric | Total across 27 drivers |
+|---|---:|
+| Python source files in the 27 chipset packages | 506 |
+| Python test files under tests/chips/<driver>/ | 322 |
+| Per-chip maintainer files under scripts/chips/ | 127 |
+| Files under each chipset package assets/ directory | 64 |
+| Bytes represented by the chipset asset paths (not firmware-only) | 7,755,139 bytes (7.40 MiB) |
+
+## A.2 Per-family summary
+
+| Family | Drivers | Source .py | Driver tests .py | Maintainer files | Asset files | Asset bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Atheros | 1 | 25 | 36 | 5 | 2 | 52,954 |
+| MediaTek | 5 | 77 | 60 | 31 | 17 | 2,659,604 |
+| Ralink | 7 | 97 | 45 | 15 | 12 | 61,770 |
+| Realtek | 14 | 307 | 181 | 76 | 33 | 4,980,811 |
+
+## A.3 Per-driver register
+
+| Family | Driver package | Source .py | Tests .py | Maintainer files | Asset files | Asset bytes | Audit notes |
+|---|---|---:|---:|---:|---:|---:|---|
+| Atheros | ar9271_v2 | 25 | 36 | 5 | 2 | 52,954 | supported hardware section; verify per-card matrix |
+| MediaTek | mt7601u | 18 | 12 | 9 | 2 | 47,512 | supported hardware section; verify burst-drop known issue |
+| MediaTek | mt76x0u | 17 | 20 | 7 | 3 | 161,529 | supported hardware section |
+| MediaTek | mt76x2u | 15 | 19 | 5 | 3 | 110,358 | supported hardware section; intermittent LOAD_CR known issue |
+| MediaTek | mt7921au | 16 | 5 | 8 | 6 | 894,884 | supported hardware section |
+| MediaTek | mt7925au | 11 | 4 | 2 | 3 | 1,445,321 | supported hardware section |
+| Ralink | rt2500usb | 10 | 5 | 2 | 0 | 0 | supported hardware section |
+| Ralink | rt2870 | 14 | 5 | 3 | 2 | 10,295 | supported hardware section |
+| Ralink | rt3070 | 15 | 7 | 3 | 2 | 10,295 | supported hardware section |
+| Ralink | rt3572 | 14 | 8 | 1 | 2 | 10,295 | unsupported/untested in SUPPORTED-HARDWARE.md |
+| Ralink | rt5370 | 14 | 6 | 1 | 2 | 10,295 | supported hardware section |
+| Ralink | rt5372 | 14 | 7 | 2 | 2 | 10,295 | supported hardware section |
+| Ralink | rt5572 | 16 | 7 | 3 | 2 | 10,295 | supported hardware section |
+| Realtek | rtl8187 | 12 | 6 | 2 | 0 | 0 | supported hardware section; TX lock known issue |
+| Realtek | rtl8188eus_dkms | 26 | 20 | 5 | 2 | 17,377 | supported hardware section |
+| Realtek | rtl8188ftv_dkms | 37 | 24 | 4 | 2 | 23,135 | supported hardware section |
+| Realtek | rtl8192cu | 22 | 7 | 1 | 4 | 50,463 | supported hardware section |
+| Realtek | rtl8192eu | 10 | 7 | 6 | 2 | 34,401 | supported hardware section |
+| Realtek | rtl8192fu | 10 | 7 | 4 | 2 | 33,251 | supported hardware section |
+| Realtek | rtl8812au_dkms | 20 | 6 | 7 | 2 | 29,145 | supported hardware section |
+| Realtek | rtl8814au_dkms | 28 | 17 | 14 | 2 | 70,435 | supported hardware section |
+| Realtek | rtl8821au_dkms | 23 | 14 | 7 | 2 | 32,995 | documented Android tested adapter family; test matrix still narrow |
+| Realtek | rtl8821cu_dkms | 28 | 13 | 3 | 2 | 141,099 | supported hardware section; silicon MAC known issue |
+| Realtek | rtl8822bu_dkms | 30 | 13 | 2 | 2 | 163,355 | supported hardware section; product identity ambiguity |
+| Realtek | rtl8822cu | 23 | 18 | 5 | 7 | 573,051 | supported hardware section |
+| Realtek | rtl8852au | 24 | 21 | 5 | 2 | 1,960,763 | supported hardware section |
+| Realtek | rtl8922au | 14 | 8 | 11 | 2 | 1,851,341 | supported hardware section |
+
+## A.4 Interpretation and required follow-through
+
+- `Source .py` counts Python files physically inside `src/wifit3/chips/<driver>/`. This is a translation inventory baseline; it is not a measure of complexity or a guarantee that every file contains executable logic.
+- `Tests .py` counts files inside `tests/chips/<driver>/`. Shared chip-level tests and cross-package tests are not assigned to a driver in this table; the full test inventory remains a separate required audit register described in Section 38.
+- `Maintainer files` counts tracked files under `scripts/chips/<driver>/`, including test-hardware scripts, extractors, replay gates, diagnostic scripts and reference captures where present. It excludes the shared `scripts/porting/`, `scripts/baseline/`, `scripts/rx/`, `scripts/ack/` and other common tooling.
+- `Asset files` and `Asset bytes` count all tracked files under the package's `assets/` path. They are **not** firmware-only figures: Python asset modules and other payloads may be included. Firmware provenance, hashes and redistribution rights must be audited file-by-file against `docs/FIRMWARE.md` and the vendor's terms.
+- Zero assets or small test counts do not mean a driver is trivial or safe to omit. Keep all 27 drivers in the parity matrix unless scope is explicitly changed and approved.
+- A row is not accepted as ported until its exact VID:PIDs, C source/version, silicon variants, branch/EFUSE coverage, USB transport semantics, firmware, replay captures, mocked tests, hardware evidence, known limitations, and documentation are recorded. The numerical inventory is only the index to that work.

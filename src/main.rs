@@ -1,0 +1,285 @@
+//! `wifit3` single-binary entry point.
+//!
+//! Phase 1 implements the product CLI contract from plan section 27: version,
+//! help, logging flags, the headless `--smoke` self-test and the Termux-only
+//! `--list-usb` helper. The TUI and native USB backend arrive in later phases, so
+//! launching without a flag exits with a clear Phase 1 message.
+
+use std::collections::HashSet;
+use std::io::IsTerminal;
+use std::process::ExitCode;
+
+use clap::Parser;
+use sha2::{Digest, Sha256};
+use tracing_subscriber::EnvFilter;
+
+use wifit3_types::EmbeddedAsset;
+
+const EXIT_USAGE: u8 = 2;
+const EXIT_FAILURE: u8 = 1;
+
+const EXAMPLES: &str = "\
+Examples:
+  wifit3 --version       Print the version and exit
+  wifit3 --smoke         Run the headless packaging self-test and exit
+  wifit3 --list-usb      List USB device paths exposed by Termux:API (Termux only)
+  wifit3 --debug --smoke Run the self-test with debug logs on stderr
+
+Phase 1 note: the TUI and native USB backend are not implemented yet.
+";
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "wifit3",
+    version,
+    about = "Native single-binary USB wireless auditor (Rust port of wifit3-termux)",
+    long_about = None,
+    after_help = EXAMPLES,
+    disable_help_subcommand = true
+)]
+struct Cli {
+    /// Suppress application logs (fatal user-facing errors still print)
+    #[arg(long, conflicts_with_all = ["debug", "trace"])]
+    quiet: bool,
+
+    /// Verbose diagnostic logs on stderr
+    #[arg(long, conflicts_with_all = ["quiet", "trace"])]
+    debug: bool,
+
+    /// Highly verbose trace logs on stderr
+    #[arg(long, conflicts_with_all = ["quiet", "debug"])]
+    trace: bool,
+
+    /// Run the headless packaging self-test, then exit
+    #[arg(long)]
+    smoke: bool,
+
+    /// List USB device paths exposed by Termux:API, then exit (Termux only)
+    #[arg(long = "list-usb", conflicts_with = "smoke")]
+    list_usb: bool,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    init_logging(&cli);
+    tracing::debug!(target: "wifit3", "argument parsing complete");
+
+    if cli.smoke {
+        return match run_smoke() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("wifit3: smoke self-test failed: {err}");
+                ExitCode::from(EXIT_FAILURE)
+            }
+        };
+    }
+
+    if cli.list_usb {
+        return run_list_usb();
+    }
+
+    eprintln!("wifit3: TUI not implemented in Phase 1 skeleton");
+    eprintln!("hint: run `wifit3 --help` for the Phase 1 commands");
+    ExitCode::from(EXIT_USAGE)
+}
+
+fn init_logging(cli: &Cli) {
+    if cli.quiet {
+        return;
+    }
+    let level = if cli.trace {
+        "trace"
+    } else if cli.debug {
+        "debug"
+    } else {
+        "info"
+    };
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(level));
+    let ansi = std::io::stderr().is_terminal();
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(true)
+        .with_level(true)
+        .with_writer(std::io::stderr)
+        .with_ansi(ansi)
+        .init();
+    tracing::debug!(target: "wifit3", level, "logging initialised");
+}
+
+fn run_list_usb() -> ExitCode {
+    if !wifit3_platform::is_termux() {
+        eprintln!("wifit3: --list-usb is only available in Termux on Android");
+        eprintln!("hint: native desktop USB enumeration lands with the Phase 2 backend");
+        return ExitCode::from(EXIT_FAILURE);
+    }
+    match wifit3_platform::termux_usb_list() {
+        Ok(paths) if paths.is_empty() => {
+            eprintln!("wifit3: termux-usb -l returned no USB device paths");
+            eprintln!("hint: install the Termux:API app and the termux-api package, then retry");
+            ExitCode::from(EXIT_FAILURE)
+        }
+        Ok(paths) => {
+            for path in paths {
+                println!("{path}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("wifit3: {err}");
+            eprintln!("hint: install the Termux:API app and the termux-api package, then retry");
+            ExitCode::from(EXIT_FAILURE)
+        }
+    }
+}
+
+struct AssetTally {
+    count: usize,
+    bytes: usize,
+    ids: HashSet<&'static str>,
+}
+
+impl AssetTally {
+    fn new() -> Self {
+        Self { count: 0, bytes: 0, ids: HashSet::new() }
+    }
+
+    fn verify(&mut self, asset: &EmbeddedAsset) -> Result<(), String> {
+        if !self.ids.insert(asset.id) {
+            return Err(format!("duplicate embedded asset id: {}", asset.id));
+        }
+        if asset.bytes.len() != asset.size {
+            return Err(format!(
+                "asset {}: embedded length {} != declared size {}",
+                asset.id,
+                asset.bytes.len(),
+                asset.size
+            ));
+        }
+        let digest = Sha256::digest(asset.bytes);
+        let actual = hex_lower(&digest);
+        if actual != asset.sha256 {
+            return Err(format!(
+                "asset {}: SHA-256 mismatch (embedded {actual}, manifest {})",
+                asset.id, asset.sha256
+            ));
+        }
+        self.count += 1;
+        self.bytes += asset.size;
+        Ok(())
+    }
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+fn run_smoke() -> Result<(), String> {
+    let version = env!("CARGO_PKG_VERSION");
+    let target = option_env!("WIFIT3_BUILD_TARGET")
+        .map(str::to_string)
+        .unwrap_or_else(wifit3_devtools::target_summary);
+    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    println!("wifit3 smoke self-test");
+    println!("version: {}", wifit3_devtools::version_banner("wifit3", version));
+    println!("target: {target}");
+    println!("profile: {profile}");
+
+    let mut tally = AssetTally::new();
+    for asset in wifit3_firmware::ASSETS {
+        tally.verify(asset)?;
+    }
+    tally.verify(&wifit3_fingerprint::OUI_ASSET)?;
+    tally.verify(&wifit3_crypto::WPS_PINDB_ASSET)?;
+    tally.verify(&wifit3_crypto::DEFAULT_PASSWORDS_ASSET)?;
+    for asset in wifit3_tui::UI_ASSETS {
+        tally.verify(asset)?;
+    }
+    for asset in wifit3_platform::WINDOWS_HELPERS {
+        tally.verify(asset)?;
+    }
+    let expected_assets = if cfg!(target_os = "windows") { 88 } else { 86 };
+    if tally.count != expected_assets {
+        return Err(format!("verified {} embedded assets, expected {expected_assets}", tally.count));
+    }
+    println!(
+        "[ok] embedded assets: {} verified (SHA-256 + length), {} bytes",
+        tally.count, tally.bytes
+    );
+
+    wifit3_firmware::self_check()?;
+    let firmware = wifit3_firmware::manifest_summary();
+    println!(
+        "[ok] firmware: {} firmware + {} chip-data + {} licence texts = {} embedded, {} bytes",
+        firmware.firmware,
+        firmware.chip_data,
+        firmware.licenses,
+        firmware.embedded,
+        firmware.total_bytes
+    );
+
+    wifit3_drivers::self_check()?;
+    println!(
+        "[ok] registry: {} drivers, {} shared bases, {} ID rows ({} unique, {} duplicate claims), \
+         {} zero-CD, {} family resolvers, {} setup keys",
+        wifit3_drivers::DRIVER_COUNT,
+        wifit3_drivers::SHARED_BASE_COUNT,
+        wifit3_drivers::TOTAL_ID_ROWS,
+        wifit3_drivers::UNIQUE_CLAIM_COUNT,
+        wifit3_drivers::DUPLICATE_CLAIM_COUNT,
+        wifit3_drivers::ZEROCD_COUNT,
+        wifit3_drivers::FAMILY_RESOLVER_COUNT,
+        wifit3_drivers::SETUP_KEY_COUNT
+    );
+    println!("[ok] drivers: Phase 1 static registry only; no driver bring-up code is claimed");
+
+    wifit3_fingerprint::self_check()?;
+    println!(
+        "[ok] fingerprint: OUI dataset loaded with {} entries",
+        wifit3_fingerprint::OUI_ENTRY_COUNT
+    );
+
+    wifit3_crypto::self_check()?;
+    println!(
+        "[ok] crypto data: WPS PIN DB {} model / {} OUI algos / {} OUI pins; {} default passwords",
+        wifit3_crypto::MODEL_PIN_COUNT,
+        wifit3_crypto::OUI_ALGO_COUNT,
+        wifit3_crypto::OUI_PIN_COUNT,
+        wifit3_crypto::DEFAULT_PASSWORD_LINE_COUNT
+    );
+
+    wifit3_protocol::self_check()?;
+    println!("[ok] protocol: linktype, AVS and radiotap constant tables verified");
+
+    wifit3_tui::self_check()?;
+    let mounts = wifit3_tui::mount_all_headless()?;
+    if mounts.len() != wifit3_tui::SCREEN_COUNT || mounts.len() != 18 {
+        return Err(format!("mounted {} TUI screens, expected 18", mounts.len()));
+    }
+    println!(
+        "[ok] tui: {} screens mounted headlessly; {} UI assets embedded",
+        mounts.len(),
+        wifit3_tui::UI_ASSET_COUNT
+    );
+
+    wifit3_platform::self_check()?;
+    let platform = if wifit3_platform::is_termux() { "termux" } else { "non-termux" };
+    println!("[ok] platform: host detection active ({platform})");
+
+    let probe = wifit3_usb::probe_backend();
+    if probe.name.is_empty() || probe.detail.is_empty() {
+        return Err("USB backend probe returned empty metadata".to_string());
+    }
+    println!(
+        "[ok] usb backend probe: name={} available={} ({})",
+        probe.name, probe.available, probe.detail
+    );
+
+    tracing::info!(target: "wifit3", assets = tally.count, "smoke self-test checks passed");
+    println!("smoke: PASS");
+    Ok(())
+}

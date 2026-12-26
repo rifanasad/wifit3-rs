@@ -1,0 +1,150 @@
+domain,feature,rust_subsystem,rust_path,rust_test,status,evidence
+App lifecycle,first-run startup,app/CLI/runtime,src/main.rs,,not-started,Phase 0 inventory only; no Rust implementation yet.
+App lifecycle,splash,app/CLI/runtime,src/main.rs,,not-started,Phase 0 inventory only; no Rust implementation yet.
+App lifecycle,signal handling,app/CLI/runtime,src/main.rs,,not-started,Phase 0 inventory only; no Rust implementation yet.
+App lifecycle,graceful shutdown,app/CLI/runtime,src/main.rs,,not-started,Phase 0 inventory only; no Rust implementation yet.
+App lifecycle,terminal restore,app/CLI/runtime,src/main.rs,,not-started,Phase 0 inventory only; no Rust implementation yet.
+App lifecycle,fatal vs recoverable errors,app/CLI/runtime,src/main.rs,,not-started,Phase 0 inventory only; no Rust implementation yet.
+App lifecycle,`--version`,app/CLI/runtime,src/main.rs,GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md,partial-phase-1,clap version from root Cargo.toml; printed by `wifit3 --version`; smoke-verified in CI artifact lane.
+App lifecycle,`--quiet`,app/CLI/runtime,src/main.rs,GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md,partial-phase-1,clap conflict flag mapped to tracing level OFF; fatal errors still print.
+App lifecycle,`--debug`,app/CLI/runtime,src/main.rs,GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md,partial-phase-1,clap conflict flag mapped to tracing DEBUG.
+App lifecycle,`--trace`,app/CLI/runtime,src/main.rs,GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md,partial-phase-1,clap conflict flag mapped to tracing TRACE.
+App lifecycle,`--smoke`,app/CLI/runtime,src/main.rs + crates/wifit3-firmware + crates/wifit3-drivers + crates/wifit3-tui,GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md,partial-phase-1,"Headless self-test: embedded asset SHA-256, registry counts 27/2/416/413/3, TUI headless screen registry."
+App lifecycle,Termux-only `--list-usb`,app/CLI/runtime,src/main.rs + crates/wifit3-platform,GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md,partial-phase-1,"Runs termux-usb -l with timeout, parses absolute paths; clear error on desktop or missing binary."
+Device enumeration,enumerate all supported VID/PIDs,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device enumeration,distinguish same VID/PID by endpoint signature,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device enumeration,same-model multi-instance identity,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device enumeration,hot plug/unplug,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device enumeration,permission-denied state,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device enumeration,ZeroCD mode,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device enumeration,Windows PnP / WinUSB state,USB/platform,crates/wifit3-usb + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device bring-up,driver selection,drivers/platform,crates/wifit3-drivers + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device bring-up,progress events,drivers/platform,crates/wifit3-drivers + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device bring-up,setup/permission prompt,drivers/platform,crates/wifit3-drivers + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device bring-up,warm vs cold detection,drivers/platform,crates/wifit3-drivers + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device bring-up,replug flow,drivers/platform,crates/wifit3-drivers + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Device bring-up,bring-up failure stage and recovery,drivers/platform,crates/wifit3-drivers + crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Multi-adapter,several simultaneous RX adapters,wireless/resource manager,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Multi-adapter,channel split,wireless/resource manager,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Multi-adapter,per-device leases,wireless/resource manager,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Multi-adapter,dedicated TX selection,wireless/resource manager,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Multi-adapter,multi-card cleanup and detach survival,wireless/resource manager,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,2.4 GHz and 5 GHz,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,per-driver channel capabilities,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,DFS preference,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,dwell/sort delay,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,AP dedupe,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,hidden APs,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,AP/client counts,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,RSSI/signal presentation,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,filters,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Discovery/scanner,packet rate,scanner/wireless,crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,OUI vendor table,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,product mapping,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,client category,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,WPS manufacturer/model,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,vendor-specific IEs,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,router/chipset identification,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Fingerprinting,SSID-based rules,fingerprint,crates/wifit3-fingerprint,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,open/WEP/WPA/WPA2/WPA3,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,AKM,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,transition mode,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,PSK-SHA256,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,FT-PSK,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,EAP enterprise,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,PMF capable/optional/required,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Security classification,WPS flags and lock states,protocol/domain,crates/wifit3-protocol + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,raw MPDU,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,beacon/probe/auth/association,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,control frames,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,QoS,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,EAPOL,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,WSC,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,SAE commit/confirm,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,CSA,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,BTM,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,PMF,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,FCS,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Packet processing,radiotap/Prism/AVS wrappers,protocol/wireless,crates/wifit3-protocol + crates/wifit3-wireless,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,handshake message progress,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,PMKID sighting,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,hidden SSID discovery,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,AP decloak,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,WPS PBC window,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,client arrival/departure,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,WEP IV threshold,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Event observation,packet dashboard,event model,crates/wifit3-wireless + crates/wifit3-types,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,raw PCAP output,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,capture timestamp,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,aggregate HC22000,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,split/legacy file compatibility,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,dedupe,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,metadata,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,capture history,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Capture persistence,import and export,storage,crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,handshake pair validation,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,authorized vs incomplete pair,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,MIC / PMKID hashline conversion,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,WEP analysis,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,SAE capture/recovery,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,PRNG recovery,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,default PSK candidates,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Offline analysis,wordlist generation,analysis,crates/wifit3-crypto,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,capture index,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,CURRENT/STALE/NOT VERIFIED PSK status,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,nickname,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,manually-added credentials,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,imported keys,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,job persistence,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,auto-crack,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,multiple candidate keys,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Vault,wordlist history/exhaustion,vault/storage,crates/wifit3-vault + crates/wifit3-storage,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Cracking adapters,internal CPU WPA PSK,vault/process,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Cracking adapters,SAE CPU,vault/process,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Cracking adapters,Hashcat,vault/process,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Cracking adapters,Hashcat console/process,vault/process,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Cracking adapters,Hashcat keypress control,vault/process,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Cracking adapters,Hashtopolis API; optional external tool discovery,vault/process,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Job lifecycle,queued/running/success/failure/error/stopped,jobs,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Job lifecycle,pause/resume/skip/stop/clear,jobs,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Job lifecycle,singleton jobs,jobs,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Job lifecycle,killable/adoptable jobs,jobs,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Job lifecycle,resume/reconcile after app restart,jobs,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Job lifecycle,progress and logs,jobs,crates/wifit3-vault,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Audit workflow,explicit campaigns,workflow,crates/wifit3-audit,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Audit workflow,eligibility reason,workflow,crates/wifit3-audit,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Audit workflow,exclusive radio resource,workflow,crates/wifit3-audit,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Audit workflow,active campaign ownership,workflow,crates/wifit3-audit,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Audit workflow,start/progress/stop/final result,workflow,crates/wifit3-audit,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Audit workflow,event correlation,workflow,crates/wifit3-audit,,not-started,Phase 0 inventory only; no Rust implementation yet.
+UI,Splash,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,Scanner,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,Focus,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,packet dashboard,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,campaign controls,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,client list,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,AP/router/card endpoint,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,Decloak/EvilTwin dialogs,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,Verify menu,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,Vault drawer/tables/rows/job pane,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,handshake/hashline/SAE views,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,preferences,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,themes,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,path picker,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,clipboard,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,toasts,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+UI,focus and key bindings,TUI,crates/wifit3-tui,crates/wifit3-tui unit tests (screen registry only),headless-registry-stub-phase-1,Screen list registered as headless stubs; no rendering or interaction yet (Phase 11).
+OS integration,Termux FD handoff,platform,crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+OS integration,Termux permission prompt,platform,crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+OS integration,Linux udev + modprobe,platform,crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+OS integration,Windows WinUSB / WDI and PnP,platform,crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+OS integration,macOS device access,platform,crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+OS integration,terminal and clipboard adapters,platform,crates/wifit3-platform,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,USB capture recording,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,driver replay,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,PCAP slicer,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,register/table extraction,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,baseline comparison,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,RX/TX/ACK labs,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,firmware checks,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.
+Maintainer UX,release versioning,developer tools,crates/wifit3-devtools,,not-started,Phase 0 inventory only; no Rust implementation yet.

@@ -1,0 +1,777 @@
+"""Shared constants, baseline scanning and routing rules for the Phase 0/1 generators.
+
+Everything in this module is deterministic and stdlib-only so CI can regenerate the
+audit registers from the pinned upstream commit without installing Rust or Python
+project dependencies.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib
+import io
+import csv
+import os
+import pathlib
+import re
+import sys
+import types
+
+PINNED_COMMIT = "64be4a3eb8762434f60c7aa3d65e4a51cb464a80"
+SOURCE_URL = "https://github.com/OliverRhyme/wifit3-termux"
+BASELINE_VERSION = "0.9.0+termux.1"
+RUST_VERSION = "0.9.0+termux.1"
+RUST_TOOLCHAIN = "1.101.0"
+
+EXPECTED_ENTRIES = 1910
+EXPECTED_FILES = 1708
+EXPECTED_DIRS = 202
+EXPECTED_TOTAL_PY = 1454
+EXPECTED_SRC_PY = 744
+EXPECTED_SRC_FILES = 888
+EXPECTED_TEST_FILES = 518
+EXPECTED_TEST_PY = 517
+EXPECTED_SCRIPT_FILES = 205
+EXPECTED_SCRIPT_PY = 192
+EXPECTED_DRIVERS = 27
+EXPECTED_SHARED_BASES = 2
+EXPECTED_ID_ROWS = 416
+EXPECTED_UNIQUE_CLAIMS = 413
+EXPECTED_DUPLICATE_CLAIMS = 3
+EXPECTED_DRIVER_SOURCE_PY = 506
+EXPECTED_DRIVER_TEST_PY = 322
+EXPECTED_CHIP_MAINTAINER_FILES = 127
+EXPECTED_CHIP_ASSET_FILES = 64
+EXPECTED_CHIP_ASSET_BYTES = 7755139
+EXPECTED_ANS_FILES = 46
+EXPECTED_FIRMWARE_FILES = 26
+EXPECTED_FIRMWARE_BYTES = 7696654
+
+# Order follows the per-driver register in RUST_PORTING_PLAN.md section 23.
+# (family, source_py, test_py, maintainer_files, asset_files, asset_bytes, audit_note)
+DRIVER_REGISTER = {
+    "ar9271_v2": ("Atheros", 25, 36, 5, 2, 52954, "supported hardware section; verify per-card matrix"),
+    "mt7601u": ("MediaTek", 18, 12, 9, 2, 47512, "supported hardware section; verify burst-drop known issue"),
+    "mt76x0u": ("MediaTek", 17, 20, 7, 3, 161529, "supported hardware section"),
+    "mt76x2u": ("MediaTek", 15, 19, 5, 3, 110358, "supported hardware section; intermittent LOAD_CR known issue"),
+    "mt7921au": ("MediaTek", 16, 5, 8, 6, 894884, "supported hardware section"),
+    "mt7925au": ("MediaTek", 11, 4, 2, 3, 1445321, "supported hardware section"),
+    "rt2500usb": ("Ralink", 10, 5, 2, 0, 0, "supported hardware section"),
+    "rt2870": ("Ralink", 14, 5, 3, 2, 10295, "supported hardware section"),
+    "rt3070": ("Ralink", 15, 7, 3, 2, 10295, "supported hardware section"),
+    "rt3572": ("Ralink", 14, 8, 1, 2, 10295, "unsupported/untested in SUPPORTED-HARDWARE.md"),
+    "rt5370": ("Ralink", 14, 6, 1, 2, 10295, "supported hardware section"),
+    "rt5372": ("Ralink", 14, 7, 2, 2, 10295, "supported hardware section"),
+    "rt5572": ("Ralink", 16, 7, 3, 2, 10295, "supported hardware section"),
+    "rtl8187": ("Realtek", 12, 6, 2, 0, 0, "supported hardware section; TX lock known issue"),
+    "rtl8188eus_dkms": ("Realtek", 26, 20, 5, 2, 17377, "supported hardware section"),
+    "rtl8188ftv_dkms": ("Realtek", 37, 24, 4, 2, 23135, "supported hardware section"),
+    "rtl8192cu": ("Realtek", 22, 7, 1, 4, 50463, "supported hardware section"),
+    "rtl8192eu": ("Realtek", 10, 7, 6, 2, 34401, "supported hardware section"),
+    "rtl8192fu": ("Realtek", 10, 7, 4, 2, 33251, "supported hardware section"),
+    "rtl8812au_dkms": ("Realtek", 20, 6, 7, 2, 29145, "supported hardware section"),
+    "rtl8814au_dkms": ("Realtek", 28, 17, 14, 2, 70435, "supported hardware section"),
+    "rtl8821au_dkms": ("Realtek", 23, 14, 7, 2, 32995, "documented Android tested adapter family; test matrix still narrow"),
+    "rtl8821cu_dkms": ("Realtek", 28, 13, 3, 2, 141099, "supported hardware section; silicon MAC known issue"),
+    "rtl8822bu_dkms": ("Realtek", 30, 13, 2, 2, 163355, "supported hardware section; product identity ambiguity"),
+    "rtl8822cu": ("Realtek", 23, 18, 5, 7, 573051, "supported hardware section"),
+    "rtl8852au": ("Realtek", 24, 21, 5, 2, 1960763, "supported hardware section"),
+    "rtl8922au": ("Realtek", 14, 8, 11, 2, 1851341, "supported hardware section"),
+}
+DRIVER_ORDER = list(DRIVER_REGISTER)
+
+SHARED_BASES = {
+    "rtl88xxau_base": ("Realtek vendor-DKMS 88xxA shared infrastructure", 10),
+    "rtw88_base": ("RTL88xx/RTW88 shared base", 6),
+}
+
+PORT_STATUS_GATES = {
+    "ar9271_v2": "source/C path audit + replay + hardware",
+    "mt7601u": "source/C path audit + replay + hardware",
+    "mt76x0u": "source/C path audit + replay + hardware",
+    "mt76x2u": "source/C path audit + replay + hardware",
+    "mt7921au": "source/C path audit + replay + hardware",
+    "mt7925au": "source/C path audit + replay + hardware",
+    "rt2500usb": "source/C path audit + replay + hardware",
+    "rt2870": "source/C path audit + replay + hardware",
+    "rt3070": "source/C path audit + replay + hardware",
+    "rt3572": "source/C path audit + replay + hardware; status currently unsupported/untested in docs",
+    "rt5370": "source/C path audit + replay + hardware",
+    "rt5372": "source/C path audit + replay + hardware",
+    "rt5572": "source/C path audit + replay + hardware",
+    "rtl8187": "source/C path audit + replay + hardware",
+    "rtl8188eus_dkms": "source/C path audit + replay + hardware",
+    "rtl8188ftv_dkms": "source/C path audit + replay + hardware",
+    "rtl8192cu": "source/C path audit + replay + hardware",
+    "rtl8192eu": "source/C path audit + replay + hardware",
+    "rtl8192fu": "source/C path audit + replay + hardware",
+    "rtl8812au_dkms": "source/C path audit + replay + hardware",
+    "rtl8814au_dkms": "source/C path audit + replay + hardware",
+    "rtl8821au_dkms": "only presently documented Android-tested chipset; other ROMs still require proof",
+    "rtl8821cu_dkms": "source/C path audit + replay + hardware",
+    "rtl8822bu_dkms": "source/C path audit + replay + hardware",
+    "rtl8822cu": "source/C path audit + replay + hardware",
+    "rtl8852au": "source/C path audit + replay + hardware",
+    "rtl8922au": "source/C path audit + replay + hardware",
+}
+
+DISPLAY_NAMES = {
+    "ar9271_v2": "AR9271 v2 (ath9k_htc)",
+    "mt7601u": "MT7601U",
+    "mt76x0u": "MT76x0U / MT7610U",
+    "mt76x2u": "MT76x2U / MT7612U",
+    "mt7921au": "MT7921AU",
+    "mt7925au": "MT7925AU",
+    "rt2500usb": "RT2500USB",
+    "rt2870": "RT2870 / RT2800USB",
+    "rt3070": "RT3070",
+    "rt3572": "RT3572",
+    "rt5370": "RT5370",
+    "rt5372": "RT5372",
+    "rt5572": "RT5572",
+    "rtl8187": "RTL8187",
+    "rtl8188eus_dkms": "RTL8188EUS (DKMS)",
+    "rtl8188ftv_dkms": "RTL8188FTV (DKMS)",
+    "rtl8192cu": "RTL8192CU",
+    "rtl8192eu": "RTL8192EU",
+    "rtl8192fu": "RTL8192FU",
+    "rtl8812au_dkms": "RTL8812AU (DKMS)",
+    "rtl8814au_dkms": "RTL8814AU (DKMS)",
+    "rtl8821au_dkms": "RTL8821AU (DKMS)",
+    "rtl8821cu_dkms": "RTL8821CU (DKMS)",
+    "rtl8822bu_dkms": "RTL8822BU (DKMS)",
+    "rtl8822cu": "RTL8822CU",
+    "rtl8852au": "RTL8852AU",
+    "rtl8922au": "RTL8922AU",
+}
+
+# Source provenance transcribed from each chip's own Markdown document in the pinned tree.
+# Blank commit/version means the upstream document does not record it verbatim; the
+# generated per-driver doc records the pointer instead of inventing a value.
+SOURCE_HINTS = {
+    "ar9271_v2": ("linux-stable ath9k_htc", "", "v6.18.12"),
+    "mt7601u": ("torvalds/linux mediatek/mt7601u", "237a1c39e8dfd3e1c6f1f023eea37a48ec04cc63", "v7.2"),
+    "mt76x0u": ("linux mt76 (mt76x0u)", "", "v6.18"),
+    "mt76x2u": ("linux mt76 (mt76x2u)", "", "v6.18"),
+    "mt7921au": ("linux mt76 (mt7921)", "", "v6.18.12"),
+    "mt7925au": ("linux-stable mt76 (mt7925)", "b9dbb4576bc8c69e87b4ca4caa2fb1c0db47d722", "v6.19.14"),
+    "rt2500usb": ("linux rt2x00 (rt2500usb)", "", "v6.18"),
+    "rt2870": ("linux rt2x00 (rt2800usb)", "028ef9c96e96197026887c0f092424679298aae8", "v7.0"),
+    "rt3070": ("linux rt2x00 (rt2800usb)", "", "v6.19.14"),
+    "rt3572": ("linux rt2x00 (rt2800usb)", "", "v6.19.14"),
+    "rt5370": ("linux rt2x00 (rt2800usb)", "", "v6.19.14"),
+    "rt5372": ("linux rt2x00 (rt2800usb)", "", "v6.19.14"),
+    "rt5572": ("linux rt2x00 (rt2800usb)", "", "v6.19.14"),
+    "rtl8187": ("linux rtl818x (rtl8187)", "", "v6.18"),
+    "rtl8188eus_dkms": ("aircrack-ng/rtl8188eus (DKMS)", "af3bf004458f76b7aec33e9ba552cd382ed1f5c3", ""),
+    "rtl8188ftv_dkms": ("vendor RTL8188FTV DKMS", "799fa0beacadce84bef6514d5948b454a8037c96", "v4.3.23.6_20964.20170110"),
+    "rtl8192cu": ("linux-stable rtlwifi (rtl8192cu)", "f717995cb7dcd8998ab15516b8006aea09cfde0d", "v6.12.107"),
+    "rtl8192eu": ("mainline rtl8xxxu (8192e)", "", "v6.19.14"),
+    "rtl8192fu": ("mainline rtl8xxxu (8192f)", "b9dbb4576bc8c69e87b4ca4caa2fb1c0db47d722", "v6.19.14"),
+    "rtl8812au_dkms": ("vendor RTL8812AU DKMS", "", ""),
+    "rtl8814au_dkms": ("vendor RTL8814AU DKMS", "b1866ce2b857a8dfe2e147e19eb8eca0a842ce18", "v5.8.5.1"),
+    "rtl8821au_dkms": ("vendor RTL8821AU DKMS", "", ""),
+    "rtl8821cu_dkms": ("vendor RTL8821CU DKMS", "", ""),
+    "rtl8822bu_dkms": ("vendor RTL8822BU DKMS", "", ""),
+    "rtl8822cu": ("libc0607/rtl88x2cu-20230728", "132c1e32b93c", "branch head 2026-04-13"),
+    "rtl8852au": ("vendor RTL8852AU DKMS", "f2ce66eda6277e5505d5914a8a08454440518702", ""),
+    "rtl8922au": ("rtw89 RTL8922AU", "", ""),
+}
+
+SUPPORTED_GRADES = {
+    "ar9271_v2": "A",
+    "mt76x2u": "A",
+    "mt76x0u": "A",
+    "mt7921au": "A",
+    "mt7925au": "A",
+    "mt7601u": "A",
+    "rtl8188eus_dkms": "A",
+    "rtl8192fu": "A",
+    "rtl8812au_dkms": "A",
+    "rtl8821au_dkms": "A",
+    "rtl8821cu_dkms": "A",
+    "rtl8852au": "A",
+    "rtl8922au": "A",
+    "rtl8822bu_dkms": "A",
+    "rtl8822cu": "A",
+    "rt3070": "A",
+    "rt5372": "A",
+    "rt2870": "A",
+    "rtl8188ftv_dkms": "B",
+    "rt5370": "B",
+    "rt5572": "B",
+    "rtl8192eu": "B",
+    "rtl8187": "C",
+    "rt2500usb": "C",
+    "rtl8814au_dkms": "D",
+    "rtl8192cu": "not graded (matrix row has no rollup grade)",
+    "rt3572": "not listed in SUPPORTED-HARDWARE.md matrix (unsupported/untested)",
+}
+
+KNOWN_DEVIATIONS = {
+    "mt7601u": "Measured burst TX drops (docs/planning/BUGS.md).",
+    "mt76x2u": "Intermittent LOAD_CR timeout during bring-up (docs/planning/BUGS.md).",
+    "rt3572": "Unsupported/untested in docs/SUPPORTED-HARDWARE.md.",
+    "rtl8187": "Missing TX lock (docs/planning/BUGS.md).",
+    "rtl8821au_dkms": "Only presently documented Android-tested adapter family (2357:0120); do not generalise to all ROMs.",
+    "rtl8821cu_dkms": "Silicon MAC not reported (docs/planning/BUGS.md).",
+    "rtl8822bu_dkms": "Product identity ambiguity for 2357:0115 (docs/planning/BUGS.md).",
+    "rtl8814au_dkms": "Baseline grade D: RX fails on tested card per docs/SUPPORTED-HARDWARE.md.",
+    "rtl8192cu": "Most capabilities ungraded in docs/SUPPORTED-HARDWARE.md.",
+}
+
+# Shared VID:PID resolver families from src/wifit3/device/manager.py.
+FAMILY_RESOLVERS = {
+    "148f:760a": {
+        "candidates": ["mt7601u", "mt76x0u"],
+        "default": "mt7601u",
+        "method": "vendor control read MT_ASIC_VERSION (bmRequestType 0xC0, bRequest 0x07, 4 bytes); (rev >> 16) == 0x7601 selects mt7601u, otherwise mt76x0u; default mt7601u on error",
+    },
+    "7392:b711": {
+        "candidates": ["mt76x0u", "mt76x2u"],
+        "default": "mt76x2u",
+        "method": "vendor/revision probe; (rev >> 16) in {0x7610, 0x7630, 0x7650} selects mt76x0u, otherwise mt76x2u; default mt76x2u on error",
+    },
+    "2357:0137": {
+        "candidates": ["mt76x2u", "rtl8822cu"],
+        "default": "mt76x2u",
+        "method": "active configuration endpoint scan; bulk-IN endpoint 0x85 selects mt76x2u, otherwise rtl8822cu; default mt76x2u on error",
+    },
+}
+
+FIRMWARE_LICENSE = {
+    "htc_9271-1.4.0.fw": "LICENCE.atheros_firmware",
+    "mt7601u.bin": "LICENCE.ralink_a_mediatek_company_firmware",
+    "mt7662.bin": "LICENCE.ralink_a_mediatek_company_firmware",
+    "mt7662_rom_patch.bin": "LICENCE.ralink_a_mediatek_company_firmware",
+    "WIFI_MT7961_patch_mcu_1_2_hdr.bin": "LICENCE.mediatek",
+    "WIFI_RAM_CODE_MT7961_1.bin": "LICENCE.mediatek",
+    "WIFI_MT7925_PATCH_MCU_1_1_hdr.bin": "LICENCE.mediatek",
+    "WIFI_RAM_CODE_MT7925_1_1.bin": "LICENCE.mediatek",
+    "mt7610e.bin": "LICENCE.mediatek",
+    "mt7610u.bin": "LICENCE.mediatek",
+    "rt2870.bin": "LICENCE.ralink-firmware.txt",
+}
+REALTEK_FIRMWARE = {
+    "rtl8188fufw.bin",
+    "rtl8188eufw.bin",
+    "rtl8192fufw.bin",
+    "rtl8192eu_nic.bin",
+    "rtl8192cufw_A.bin",
+    "rtl8192cufw_B.bin",
+    "rtl8192cufw_TMSC.bin",
+    "rtl8812au_fw.bin",
+    "rtl8814au_fw.bin",
+    "rtl8821au_fw.bin",
+    "rtl8821cu_fw_nic.bin",
+    "rtl8822bu_fw.bin",
+    "rtl8822c_fw_nic.bin",
+    "rtl8822c_agc.bin",
+    "rtl8822c_bb.bin",
+    "rtl8822c_cal_init.bin",
+    "rtl8822c_rf_a.bin",
+    "rtl8822c_rf_b.bin",
+    "rtw8852a_fw-1.bin",
+    "rtw8922a_fw-4.bin",
+}
+
+# RTL8822CU calibration/PHY tables shipped alongside the firmware. They are embedded
+# chipset data, not firmware blobs; this distinction is what yields 26 logical firmware
+# entries out of the 31 unique .bin payloads in the pinned tree.
+CHIP_DATA_FILES = {
+    "rtl8822c_agc.bin",
+    "rtl8822c_bb.bin",
+    "rtl8822c_cal_init.bin",
+    "rtl8822c_rf_a.bin",
+    "rtl8822c_rf_b.bin",
+}
+
+# Duplicate rt2870.bin copies deduplicated to the canonical rt2870 package copy.
+CANONICAL_FIRMWARE_PATH = {
+    name: f"src/wifit3/chips/{d}/assets/{name}"
+    for d, names in {
+        "ar9271_v2": ["htc_9271-1.4.0.fw"],
+        "mt7601u": ["mt7601u.bin"],
+        "mt76x0u": ["mt7610e.bin", "mt7610u.bin"],
+        "mt76x2u": ["mt7662.bin", "mt7662_rom_patch.bin"],
+        "mt7921au": ["WIFI_MT7961_patch_mcu_1_2_hdr.bin", "WIFI_RAM_CODE_MT7961_1.bin"],
+        "mt7925au": ["WIFI_MT7925_PATCH_MCU_1_1_hdr.bin", "WIFI_RAM_CODE_MT7925_1_1.bin"],
+        "rt2870": ["rt2870.bin"],
+        "rtl8188eus_dkms": ["rtl8188eufw.bin"],
+        "rtl8188ftv_dkms": ["rtl8188fufw.bin"],
+        "rtl8192cu": ["rtl8192cufw_A.bin", "rtl8192cufw_B.bin", "rtl8192cufw_TMSC.bin"],
+        "rtl8192eu": ["rtl8192eu_nic.bin"],
+        "rtl8192fu": ["rtl8192fufw.bin"],
+        "rtl8812au_dkms": ["rtl8812au_fw.bin"],
+        "rtl8814au_dkms": ["rtl8814au_fw.bin"],
+        "rtl8821au_dkms": ["rtl8821au_fw.bin"],
+        "rtl8821cu_dkms": ["rtl8821cu_fw_nic.bin"],
+        "rtl8822bu_dkms": ["rtl8822bu_fw.bin"],
+        "rtl8822cu": [
+            "rtl8822c_agc.bin",
+            "rtl8822c_bb.bin",
+            "rtl8822c_cal_init.bin",
+            "rtl8822c_fw_nic.bin",
+            "rtl8822c_rf_a.bin",
+            "rtl8822c_rf_b.bin",
+        ],
+        "rtl8852au": ["rtw8852a_fw-1.bin"],
+        "rtl8922au": ["rtw8922a_fw-4.bin"],
+    }.items()
+    for name in names
+}
+
+# Which drivers consume each firmware/chip-data file (from each chip's package layout,
+# cross-checked against docs/FIRMWARE.md for the shared rt2870.bin).
+FIRMWARE_CONSUMERS = {
+    "rt2870.bin": ["rt2870", "rt3070", "rt3572", "rt5370", "rt5372", "rt5572"],
+}
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_bytes(path: pathlib.Path) -> bytes:
+    return path.read_bytes()
+
+
+def csv_bytes(header: list[str], rows: list[list[object] | dict[str, object]]) -> bytes:
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+    writer.writerow(header)
+    for row in rows:
+        if isinstance(row, dict):
+            writer.writerow([row.get(col, "") for col in header])
+        else:
+            writer.writerow(["" if v is None else v for v in row])
+    return buf.getvalue().encode("utf-8")
+
+
+def md_bytes(lines: list[str] | str) -> bytes:
+    text = lines if isinstance(lines, str) else "\n".join(lines)
+    if not text.endswith("\n"):
+        text += "\n"
+    return text.encode("utf-8")
+
+
+def iter_baseline_entries(baseline: pathlib.Path) -> list[tuple[str, str, int, str]]:
+    """Return sorted (relpath, kind, size, sha256) for every tracked tree entry.
+
+    Directories use size 0 and an empty hash. The pinned archive has no .git directory;
+    a .git directory in a developer checkout is ignored.
+    """
+    entries: list[tuple[str, str, int, str]] = []
+    for root, dirs, files in os.walk(baseline):
+        dirs[:] = sorted(d for d in dirs if d != ".git" and d != "__pycache__")
+        files = sorted(f for f in files if f != ".git")
+        rel_root = pathlib.Path(root).relative_to(baseline).as_posix()
+        for d in dirs:
+            rel = d if rel_root == "." else f"{rel_root}/{d}"
+            entries.append((rel, "dir", 0, ""))
+        for f in files:
+            rel = f if rel_root == "." else f"{rel_root}/{f}"
+            p = pathlib.Path(root) / f
+            entries.append((rel, "file", p.stat().st_size, sha256_file(p)))
+    entries.sort(key=lambda e: e[0])
+    return entries
+
+
+def is_driver(name: str) -> bool:
+    return name in DRIVER_REGISTER
+
+
+def driver_of_path(path: str) -> str | None:
+    prefix = "src/wifit3/chips/"
+    if path.startswith(prefix):
+        rest = path[len(prefix):].split("/")
+        if rest and rest[0] in DRIVER_REGISTER:
+            return rest[0]
+    return None
+
+
+def driver_test_dir(path: str) -> str | None:
+    prefix = "tests/chips/"
+    if path.startswith(prefix):
+        parts = path[len(prefix):].split("/")
+        if len(parts) > 1 and parts[0] in DRIVER_REGISTER:
+            return parts[0]
+    return None
+
+
+def classify_entry(path: str, kind: str) -> tuple[str, str, str, str]:
+    """Return (file_class, owner, disposition, notes) for one pinned tree entry."""
+    parts = path.split("/")
+    name = parts[-1]
+    top = parts[0]
+    is_dir = kind == "dir"
+
+    if top == ".github" or top == ".claude":
+        cls = "ci-metadata" if top == ".github" else "agent-config"
+        return cls, "none", "intentionally-retire", "Upstream CI/agent metadata; base repository uses its own Rust CI."
+    if path in ("AGENTS.md", "CLAUDE.md"):
+        return "agent-config", "none", "intentionally-retire", "Upstream-only agent instructions; excluded per plan section 32."
+    if top == "docs":
+        return "documentation", "docs", "preserve-as-documentation", "Reference documentation in the pinned baseline."
+    if top == "assets":
+        return "documentation-art", "docs", "intentionally-retire", "Docs-only card artwork/screenshots; excluded from the runtime binary per plan section 29.2."
+    if path == "LICENSE":
+        return "license-text", "wifit3", "keep-in-app", "GPL-2.0-only application licence copied to the Rust repository."
+    if path in ("README.md", "CONTRIBUTING.md"):
+        return "documentation", "docs", "preserve-as-documentation", "Upstream project documentation kept as reference; the Rust repository has its own README/CONTRIBUTING."
+    if top in ("pyproject.toml", "uv.lock", "hatch_build.py", "wifit3.spec", ".gitignore"):
+        return "python-packaging", "release", "intentionally-retire", "Replaced by the Cargo workspace and Rust CI/release pipeline."
+    if top == "tests":
+        return classify_tests(path, is_dir)
+    if top == "scripts":
+        if is_dir:
+            return "maintainer-tool", "wifit3-devtools", "migrate-to-dev-tooling", "Developer tooling stays outside the production binary."
+        disp = tool_disposition(path)
+        return "maintainer-tool", "wifit3-devtools", "migrate-to-dev-tooling", f"developer-tools.csv disposition: {disp}"
+    if top == "src":
+        return classify_src(path, is_dir)
+    return "unknown", "unassigned", "intentionally-retire", "Unclassified entry; generator invariant should have caught this."
+
+
+def classify_tests(path: str, is_dir: bool) -> tuple[str, str, str, str]:
+    if path == "tests":
+        return "test-tree", "tests", "keep-in-app", "Test tree root."
+    # directory entries
+    if is_dir:
+        return "test-directory", test_owner(path), "keep-in-app", "Destination test tree."
+    if path.endswith(".py"):
+        return "test-python", test_owner(path), "keep-in-app", "Port to Rust test suite with equivalent assertions."
+    if path == "tests/crack/data/prng_vectors.json":
+        return "test-fixture", "wifit3-crypto", "keep-in-app", "PRNG known-answer vectors migrated verbatim as Rust test fixture."
+    if path.startswith("tests/fixtures/"):
+        return "test-fixture", "tests", "preserve-as-source/fixture", "Binary/text fixture preserved for parity tests."
+    return "test-fixture", "tests", "preserve-as-source/fixture", "Other test data preserved for parity tests."
+
+
+def test_owner(path: str) -> str:
+    parts = path.split("/")
+    if len(parts) >= 3 and parts[1] == "chips":
+        if parts[2] in DRIVER_REGISTER:
+            return f"wifit3-drivers::{parts[2]}"
+        if parts[2] in SHARED_BASES:
+            return f"wifit3-drivers::{parts[2]}"
+        return "wifit3-drivers"
+    if len(parts) >= 2:
+        return {
+            "campaigns": "wifit3-audit",
+            "crack": "wifit3-crypto",
+            "device": "wifit3-usb",
+            "dot11": "wifit3-protocol",
+            "id": "wifit3-fingerprint",
+            "models": "wifit3-types",
+            "persist": "wifit3-storage",
+            "scripts": "wifit3-devtools",
+            "setup": "wifit3-platform",
+            "ui": "wifit3-tui",
+            "vault": "wifit3-vault",
+            "watchers": "wifit3-wireless",
+            "wlan": "wifit3-wireless",
+        }.get(parts[1], "tests")
+    return "tests"
+
+
+def classify_src(path: str, is_dir: bool) -> tuple[str, str, str, str]:
+    if path == "src":
+        return "source-tree", "wifit3", "keep-in-app", "Runtime source tree root."
+    if path == "src/wifit3":
+        return "source-package", "wifit3", "keep-in-app", "Python runtime package root."
+    rel = path[len("src/wifit3/"):] if path.startswith("src/wifit3/") else ""
+    parts = rel.split("/") if rel else []
+
+    if rel.startswith("scripts/") or rel == "scripts":
+        return "runtime-tool", "wifit3-devtools", "migrate-to-dev-tooling", "USB capture recorder; plan section 30.1 decides dev-only tool, not production binary."
+
+    # ui/assets
+    if rel.startswith("ui/assets/") or rel == "ui/assets":
+        if is_dir:
+            return "ui-asset-directory", "wifit3-tui", "keep-in-app", "Embedded UI art resources."
+        if path.endswith(".ans"):
+            return "ui-asset", "wifit3-tui", "keep-in-app", "ANSI card/logo/mascot art copied under assets/ui and embedded in the binary."
+        if path == "src/wifit3/ui/assets/cards/README.md":
+            return "documentation", "wifit3-tui", "preserve-as-documentation", "Card-art mapping documentation; not embedded."
+        return "ui-asset", "wifit3-tui", "keep-in-app", "UI resource."
+
+    # chips
+    if rel.startswith("chips/"):
+        return classify_chips(path, rel, is_dir)
+
+    # setup helper binaries and provenance
+    if rel.startswith("setup/bin/"):
+        if path.endswith(".exe"):
+            return "helper-binary", "wifit3-platform", "keep-in-app", "Windows-only WDI helper; embedded only in Windows target builds."
+        if path.endswith(".md"):
+            return "documentation", "wifit3-platform", "preserve-as-documentation", "WDI helper build provenance."
+        return "helper-resource", "wifit3-platform", "keep-in-app", "Platform helper resource."
+
+    if rel in ("id/vendors.py",):
+        return "generated-dataset-source", "wifit3-fingerprint", "generate-from-provenance", "Converted to embedded TSV assets/data/oui-vendors.tsv."
+    if rel in ("campaigns/wps/wps_pindb.py",):
+        return "generated-dataset-source", "wifit3-crypto", "generate-from-provenance", "Converted to embedded JSON assets/data/wps-pindb.json."
+    if rel == "crack/assets/default_passwords.txt":
+        return "dataset", "wifit3-crypto", "keep-in-app", "Copied verbatim to assets/data/default_passwords.txt."
+
+    if is_dir:
+        owner = crate_for_source(path + "/placeholder.py")[1] if rel else "wifit3"
+        return "source-directory", owner, "keep-in-app", "Runtime source directory mapped to the Rust workspace."
+    if path.endswith(".py"):
+        crate, owner, rust_path, status, notes = crate_for_source(path)
+        return "runtime-python", owner, "keep-in-app", notes
+    if path.endswith(".md"):
+        return "documentation", crate_for_source(path)[1], "preserve-as-documentation", "Chip/package documentation retained as the source audit reference."
+    if path.endswith((".txt", ".json", ".pcap", ".cap", ".pcapng", ".bin", ".dat", ".csv")):
+        return "source-fixture", crate_for_source(path)[1], "preserve-as-source/fixture", "Data or capture fixture used by upstream tests/tools; not embedded unless listed in firmware-manifest.csv."
+    return "source-resource", crate_for_source(path)[1], "preserve-as-source/fixture", "Auxiliary resource retained as reference."
+
+
+def classify_chips(path: str, rel: str, is_dir: bool) -> tuple[str, str, str, str]:
+    parts = rel.split("/")
+    if len(parts) == 1:
+        return "source-directory", "wifit3-drivers", "keep-in-app", "Driver tree root."
+    drv = parts[1]
+    if drv in SHARED_BASES:
+        owner = f"wifit3-drivers::{drv}"
+        if is_dir:
+            return "source-directory", owner, "keep-in-app", "Shared base preserved semantically; not expanded into a new abstraction (plan section 23)."
+        if path.endswith(".py"):
+            return "runtime-python", owner, "keep-in-app", "Shared base preserved semantically; not expanded into a new abstraction (plan section 23)."
+        if path.endswith(".md"):
+            return "documentation", owner, "preserve-as-documentation", "Shared base source audit reference."
+        return "chip-resource", owner, "preserve-as-source/fixture", "Auxiliary shared-base resource."
+    if drv in DRIVER_REGISTER:
+        owner = f"wifit3-drivers::{drv}"
+        if is_dir:
+            if rel.endswith("/assets"):
+                return "chip-asset-directory", owner, "keep-in-app", "Per-chip asset directory."
+            return "source-directory", owner, "keep-in-app", "Per-driver package directory."
+        if "/assets/" in rel:
+            name = parts[-1]
+            src_p = [f"src/wifit3/chips/{drv}/assets"]
+            if name.endswith((".bin", ".fw")):
+                canonical = CANONICAL_FIRMWARE_PATH.get(name)
+                if name in CHIP_DATA_FILES:
+                    if path == canonical:
+                        return "chip-data-table", owner, "keep-in-app", "RTL8822CU calibration/PHY table embedded as chipset data (not a firmware blob)."
+                    return "chip-data-table", owner, "intentionally-retire", "Duplicate copy deduplicated; canonical copy embedded."
+                if name in FIRMWARE_LICENSE or name in REALTEK_FIRMWARE:
+                    if path == canonical:
+                        return "firmware-asset", owner, "keep-in-app", f"Embedded firmware blob under {FIRMWARE_LICENSE.get(name, 'LICENCE.rtlwifi_firmware.txt')}; see audit/firmware-manifest.csv."
+                    if name == "rt2870.bin":
+                        return "firmware-asset", owner, "intentionally-retire", f"Byte-identical copy of {canonical}; deduplicated to one embedded entry serving all six Ralink drivers."
+                    return "firmware-asset", owner, "intentionally-retire", f"Duplicate/unrecognised payload; canonical {canonical} embedded."
+                return "chip-asset", owner, "preserve-as-source/fixture", "Unclassified chip asset."
+            if name.startswith("LICENCE"):
+                return "license-text", "wifit3-drivers", "preserve-as-source/fixture", "Vendor firmware licence text; distinct licence texts are copied to assets/firmware/licenses/ by the asset generator."
+            if name.endswith(".py"):
+                crate, owner2, rust_path, status, notes = crate_for_source(path)
+                return "chip-data-module", owner2, "keep-in-app", "Python tuning/init tables migrated to the Rust driver in the driver phase."
+            return "chip-asset", owner, "preserve-as-source/fixture", "Non-firmware chip asset."
+        if path.endswith(".py"):
+            return "runtime-python", owner, "keep-in-app", "Per-driver Python implementation; Phase 1 records metadata only, logic is pending."
+        if path.endswith(".md"):
+            return "documentation", owner, "preserve-as-documentation", "Per-chip ground-truth documentation retained as source audit reference."
+        return "chip-resource", owner, "preserve-as-source/fixture", "Auxiliary chip resource."
+    return "chip-root-file", "wifit3-drivers", "keep-in-app", "Shared chips/ root module."
+
+
+def tool_disposition(path: str) -> str:
+    rel = path[len("scripts/"):]
+    fn = rel.rsplit("/", 1)[-1]
+    if rel.startswith("chips/"):
+        if fn == "verify_pcap.py":
+            return "replace-by-test"
+        if fn.endswith(".py") and re.match(r"(gen_|extract_|dump_|find_|decode_|analyze_|probe_pau|warm_|regs)", fn):
+            return "port-to-Rust"
+        if fn.endswith((".md", ".txt")):
+            return "preserve-as-documentation"
+        return "keep-as-host-script"
+    if rel.startswith(("porting/", "baseline/", "generators/")):
+        return "port-to-Rust" if fn.endswith(".py") else "preserve-as-documentation"
+    if rel.startswith("id/"):
+        if fn.startswith("test_"):
+            return "replace-by-test"
+        return "port-to-Rust"
+    if rel.startswith("ui/"):
+        if fn.startswith("bench_") or fn == "vault_bench.py":
+            return "replace-by-test"
+        if fn == "make_vault_fixture.py":
+            return "port-to-Rust"
+        return "keep-as-host-script"
+    if rel.startswith("termux/"):
+        return "keep-as-host-script" if fn == "install.sh" else "port-to-Rust"
+    if rel in ("dev.py", "bringup.py", "release.py"):
+        return "port-to-Rust"
+    if fn.endswith((".md", ".txt")):
+        return "preserve-as-documentation"
+    if fn.endswith((".pcap", ".cap", ".pcapng", ".gitignore")):
+        return "keep-as-host-script"
+    return "keep-as-host-script"
+
+
+def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
+    """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
+    rel = path[len("src/wifit3/"):] if path.startswith("src/wifit3/") else path
+    parts = rel.split("/")
+    if rel in ("__init__.py", "__main__.py"):
+        return "wifit3", "app-cli", "src/main.rs", "skeleton-partial", "Version constant moved to root Cargo.toml; CLI parser implemented in src/main.rs."
+    if rel == "host.py":
+        return "wifit3-platform", "wifit3-platform", "crates/wifit3-platform/src/lib.rs", "skeleton-partial", "Termux detection mirrored in wifit3-platform."
+    if rel == "errors.py":
+        return "wifit3-types", "wifit3-types", "crates/wifit3-types/src/error.rs", "skeleton-partial", "Typed error skeleton exists; taxonomy port pending."
+    if rel == "text.py":
+        return "wifit3-types", "wifit3-types", "crates/wifit3-types/src/text.rs", "pending", "Shared text rules pending."
+
+    top = parts[0]
+    rest = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
+
+    if top == "chips":
+        if len(parts) > 1 and parts[1] in DRIVER_REGISTER:
+            drv = parts[1]
+            sub = "/".join(parts[2:])
+            return "wifit3-drivers", f"wifit3-drivers::{drv}", planned_rust_path("wifit3-drivers", drv + "/" + sub), "metadata-only", "Static IDs/registry metadata generated; driver logic not yet ported."
+        if len(parts) > 1 and parts[1] in SHARED_BASES:
+            base = parts[1]
+            sub = "/".join(parts[2:])
+            return "wifit3-drivers", f"wifit3-drivers::{base}", planned_rust_path("wifit3-drivers", base + "/" + sub), "pending", "Shared base semantics preserved; port scheduled with family migration."
+        return "wifit3-drivers", "wifit3-drivers", planned_rust_path("wifit3-drivers", rest), "skeleton", "Driver contract/registry skeleton exists in Phase 1; implementation pending."
+
+    if top == "device":
+        return "wifit3-usb", "wifit3-usb", planned_rust_path("wifit3-usb", rest), "pending", "Backend abstraction stub exists; USB/protocol logic pending (ADR-0001)."
+    mapping = {
+        "dot11": ("wifit3-protocol", "wifit3-protocol"),
+        "models": ("wifit3-types", "wifit3-types"),
+        "wlan": ("wifit3-wireless", "wifit3-wireless"),
+        "watchers": ("wifit3-wireless", "wifit3-wireless"),
+        "campaigns": ("wifit3-audit", "wifit3-audit"),
+        "crack": ("wifit3-crypto", "wifit3-crypto"),
+        "vault": ("wifit3-vault", "wifit3-vault"),
+        "persist": ("wifit3-storage", "wifit3-storage"),
+        "id": ("wifit3-fingerprint", "wifit3-fingerprint"),
+        "setup": ("wifit3-platform", "wifit3-platform"),
+        "ui": ("wifit3-tui", "wifit3-tui"),
+        "scripts": ("wifit3-devtools", "wifit3-devtools"),
+    }
+    crate, owner = mapping.get(top, ("wifit3-types", "unassigned"))
+    return crate, owner, planned_rust_path(crate, rest), "pending", "Planned Rust destination from the ownership map (plan section 22)."
+
+
+def planned_rust_path(crate: str, rel_py: str) -> str:
+    stem = rel_py[:-3] if rel_py.endswith(".py") else rel_py
+    if stem == "__init__":
+        stem = "lib"
+    elif stem.endswith("/__init__"):
+        stem = stem[: -len("/__init__")] + "/mod"
+    stem = stem.replace("-", "_")
+    return f"crates/{crate}/src/{stem}.rs"
+
+
+def load_driver_modules(baseline: pathlib.Path) -> dict[str, dict]:
+    """Import pinned chip modules with a tiny pyusb stub and collect ID metadata.
+
+    The pinned source tree is read-only; bytecode writing is disabled. This yields the
+    exact SUPPORTED_IDS/ZEROCD_IDS data used by the static Rust registry.
+    """
+    sys.dont_write_bytecode = True
+    src = str(baseline / "src")
+    inserted = src not in sys.path
+    if inserted:
+        sys.path.insert(0, src)
+    _install_usb_stub()
+    # Drop any previously imported wifit3 modules so a second baseline cannot leak state.
+    for key in [k for k in list(sys.modules) if k == "wifit3" or k.startswith("wifit3.")]:
+        del sys.modules[key]
+    out: dict[str, dict] = {}
+    for d in DRIVER_ORDER:
+        mod = importlib.import_module(f"wifit3.chips.{d}")
+        ids = list(getattr(mod, "SUPPORTED_IDS", []))
+        zerocd = [list(x) for x in getattr(mod, "ZEROCD_IDS", []) or []]
+        rows = []
+        for item in ids:
+            vid = int(item.vid)
+            pid = int(item.pid)
+            chipset = str(getattr(item, "chipset", "") or d)
+            products = []
+            for p in getattr(item, "products", ()) or ():
+                model = getattr(p, "value", None) or getattr(p, "name", None) or str(p)
+                cls = type(p).__name__
+                member = getattr(p, "name", "")
+                brand = _brand_of(p, cls, model)
+                products.append({"brand": brand, "model": str(model), "class": cls, "member": str(member)})
+            rows.append({"vid": vid, "pid": pid, "chipset": chipset, "products": products})
+        out[d] = {"ids": rows, "zerocd": zerocd}
+    if inserted:
+        sys.path.remove(src)
+    for key in [k for k in list(sys.modules) if k == "wifit3" or k.startswith("wifit3.")]:
+        del sys.modules[key]
+    return out
+
+
+def _brand_of(p: object, cls: str, model: str) -> str:
+    # Product enums are named after the vendor class (e.g. TPLink, Netgear, ALFA).
+    brand_map = {
+        "TPLink": "TP-Link",
+        "DLink": "D-Link",
+        "Mercusys": "Mercusys",
+        "Buffalo": "Buffalo",
+    }
+    if cls in brand_map:
+        return brand_map[cls]
+    # The class name is the closest stable vendor label available in the source enum.
+    return cls or "Unknown"
+
+
+def _install_usb_stub() -> None:
+    if "usb" in sys.modules:
+        return
+    usb = types.ModuleType("usb")
+    core = types.ModuleType("usb.core")
+    util = types.ModuleType("usb.util")
+
+    class USBError(Exception):
+        pass
+
+    for n in ("Device", "Configuration", "Interface", "Endpoint"):
+        setattr(core, n, type(n, (), {}))
+    core.USBError = USBError
+    core.find = lambda *a, **k: []
+    for n in (
+        "ENDPOINT_IN", "ENDPOINT_OUT", "CTRL_TYPE_VENDOR", "CTRL_RECIPIENT_DEVICE",
+        "CTRL_RECIPIENT_INTERFACE", "CTRL_TYPE_STANDARD", "CTRL_RECIPIENT_OTHER",
+        "ENDPOINT_TYPE_BULK", "ENDPOINT_TYPE_INTERRUPT", "ENDPOINT_TYPE_CONTROL",
+    ):
+        setattr(util, n, 0)
+    util.find_descriptor = lambda *a, **k: None
+    util.dispose_resources = lambda *a, **k: None
+    util.endpoint_direction = lambda a: a & 0x80
+    util.claim_interface = lambda *a, **k: None
+    util.release_interface = lambda *a, **k: None
+    usb.core = core
+    usb.util = util
+    sys.modules["usb"] = usb
+    sys.modules["usb.core"] = core
+    sys.modules["usb.util"] = util
+
+
+def latest_iso_date(text: str) -> str:
+    dates = re.findall(r"\b20\d{2}-\d{2}-\d{2}\b", text)
+    return max(dates) if dates else "not-recorded"
+
+
+def chip_doc_path(baseline: pathlib.Path, driver: str) -> pathlib.Path | None:
+    d = baseline / "src" / "wifit3" / "chips" / driver
+    candidates = sorted(p for p in d.glob("*.md") if "firmware" not in p.name.lower())
+    if candidates:
+        return candidates[0]
+    any_md = sorted(d.glob("*.md"))
+    return any_md[0] if any_md else None

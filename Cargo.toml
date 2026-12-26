@@ -1,0 +1,76 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.9.0+termux.1"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-2.0-only"
+repository = "https://github.com/rifanasad/wifit3-rs"
+authors = ["rifanasad"]
+publish = false
+
+[workspace.dependencies]
+wifit3-types = { path = "crates/wifit3-types" }
+wifit3-protocol = { path = "crates/wifit3-protocol" }
+wifit3-firmware = { path = "crates/wifit3-firmware" }
+wifit3-usb = { path = "crates/wifit3-usb" }
+wifit3-drivers = { path = "crates/wifit3-drivers" }
+wifit3-wireless = { path = "crates/wifit3-wireless" }
+wifit3-fingerprint = { path = "crates/wifit3-fingerprint" }
+wifit3-storage = { path = "crates/wifit3-storage" }
+wifit3-crypto = { path = "crates/wifit3-crypto" }
+wifit3-vault = { path = "crates/wifit3-vault" }
+wifit3-audit = { path = "crates/wifit3-audit" }
+wifit3-platform = { path = "crates/wifit3-platform" }
+wifit3-tui = { path = "crates/wifit3-tui" }
+wifit3-devtools = { path = "crates/wifit3-devtools" }
+clap = { version = "4.6.10", features = ["derive"] }
+sha2 = "0.10.9"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+thiserror = "2.0.24"
+
+[package]
+name = "wifit3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Native single-binary USB wireless auditor (Rust port of wifit3-termux)"
+default-run = "wifit3"
+
+[[bin]]
+name = "wifit3"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wifit3-types.workspace = true
+wifit3-protocol.workspace = true
+wifit3-firmware.workspace = true
+wifit3-usb.workspace = true
+wifit3-drivers.workspace = true
+wifit3-wireless.workspace = true
+wifit3-fingerprint.workspace = true
+wifit3-storage.workspace = true
+wifit3-crypto.workspace = true
+wifit3-vault.workspace = true
+wifit3-audit.workspace = true
+wifit3-platform.workspace = true
+wifit3-tui.workspace = true
+wifit3-devtools.workspace = true
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"
