@@ -707,7 +707,17 @@ def load_driver_modules(baseline: pathlib.Path) -> dict[str, dict]:
                 cls = type(p).__name__
                 member = getattr(p, "name", "")
                 brand = _brand_of(p, cls, model)
-                products.append({"brand": brand, "model": str(model), "class": cls, "member": str(member)})
+                oui_re = getattr(type(p), "oui_vendor", None)
+                oui_vendor = oui_re.pattern if oui_re is not None else None
+                products.append(
+                    {
+                        "brand": brand,
+                        "model": str(model),
+                        "class": cls,
+                        "member": str(member),
+                        "oui_vendor": oui_vendor,
+                    }
+                )
             rows.append({"vid": vid, "pid": pid, "chipset": chipset, "products": products})
         out[d] = {"ids": rows, "zerocd": zerocd}
     if inserted:
@@ -718,16 +728,10 @@ def load_driver_modules(baseline: pathlib.Path) -> dict[str, dict]:
 
 
 def _brand_of(p: object, cls: str, model: str) -> str:
-    # Product enums are named after the vendor class (e.g. TPLink, Netgear, ALFA).
-    brand_map = {
-        "TPLink": "TP-Link",
-        "DLink": "D-Link",
-        "Mercusys": "Mercusys",
-        "Buffalo": "Buffalo",
-    }
-    if cls in brand_map:
-        return brand_map[cls]
-    # The class name is the closest stable vendor label available in the source enum.
+    # ProductName subclasses carry the display brand from `__init_subclass__`.
+    brand = getattr(p, "brand", None)
+    if brand:
+        return str(brand)
     return cls or "Unknown"
 
 

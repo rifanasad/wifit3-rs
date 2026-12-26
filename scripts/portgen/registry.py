@@ -139,6 +139,7 @@ def build_registry_rust(baseline: pathlib.Path) -> bytes:
         "    pub class: &'static str,",
         "    pub member: &'static str,",
         "    pub model: &'static str,",
+        "    pub oui_vendor: Option<&'static str>,",
         "}",
         "",
         "#[derive(Debug, Clone, Copy, PartialEq, Eq)]",
@@ -158,13 +159,21 @@ def build_registry_rust(baseline: pathlib.Path) -> bytes:
         for item in driver_info[d]["ids"]:
             prods = item["products"]
             if prods:
-                prod_items = ", ".join(
-                    "ProductLabel { "
-                    f"brand: {rust_str(p['brand'])}, class: {rust_str(p['class'])}, "
-                    f"member: {rust_str(p['member'])}, model: {rust_str(p['model'])}"
-                    " }"
-                    for p in prods
-                )
+                def product_literal(p: dict) -> str:
+                    oui = (
+                        f"Some({rust_str(p['oui_vendor'])})"
+                        if p["oui_vendor"] is not None
+                        else "None"
+                    )
+                    return (
+                        "ProductLabel { "
+                        f"brand: {rust_str(p['brand'])}, class: {rust_str(p['class'])}, "
+                        f"member: {rust_str(p['member'])}, model: {rust_str(p['model'])}, "
+                        f"oui_vendor: {oui}"
+                        " }"
+                    )
+
+                prod_items = ", ".join(product_literal(p) for p in prods)
                 prod_expr = f"&[{prod_items}]"
             else:
                 prod_expr = "&[]"

@@ -220,6 +220,29 @@ pub fn self_check() -> Result<(), String> {
                 row.vid, row.pid
             ));
         }
+        if row.chipset.chars().count() > wifit3_types::NAME_MAX {
+            return Err(format!(
+                "supported ID {:04x}:{:04x} chipset {:?} exceeds NAME_MAX",
+                row.vid, row.pid, row.chipset
+            ));
+        }
+        for product in row.products {
+            if product.brand.is_empty()
+                || product.model.is_empty()
+                || product.model.chars().count() > wifit3_types::NAME_MAX
+            {
+                return Err(format!(
+                    "supported ID {:04x}:{:04x} has an invalid product label",
+                    row.vid, row.pid
+                ));
+            }
+            if row.products.len() > 1 && product.oui_vendor.is_none() {
+                return Err(format!(
+                    "shared supported ID {:04x}:{:04x} product {:?} lacks an OUI vendor",
+                    row.vid, row.pid, product.model
+                ));
+            }
+        }
         slots.insert((row.vid, row.pid));
     }
     if slots.len() != UNIQUE_CLAIM_COUNT || UNIQUE_CLAIM_COUNT != 413 {
