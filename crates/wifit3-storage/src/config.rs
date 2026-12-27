@@ -616,8 +616,11 @@ fn fmt_str(value: &str) -> String {
     }
 }
 
+/// A TOML key: bare when it uses only unquoted-key characters, else a literal string.
 fn fmt_key(key: &str) -> String {
-    fmt_str(key)
+    let bare =
+        !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if bare { key.to_string() } else { fmt_str(key) }
 }
 
 fn fmt_string_list(values: &[String]) -> String {
@@ -903,7 +906,7 @@ mod tests {
         assert!(!text.contains("hashtopolis_url"));
 
         let cfg = cfg_with(
-            "hashcat_path = '/old/hashcat'\nwordlist_path = 'D:\\\\wordlists\\\\rockyou.txt'\n[hashcat]\npath = '/new/hashcat'\n",
+            "hashcat_path = '/old/hashcat'\nwordlist_path = 'D:\\wordlists\\rockyou.txt'\n[hashcat]\npath = '/new/hashcat'\n",
         );
         assert_eq!(cfg.hashcat.path.as_deref(), Some("/new/hashcat"));
         assert_eq!(cfg.hashcat.wordlists, vec![r"D:\wordlists\rockyou.txt"]);

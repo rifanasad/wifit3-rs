@@ -377,7 +377,12 @@ mod tests {
             Some("aa-bb-cc-dd-ee-ff")
         );
         assert!(meta_bssid_from_name("Net_aa-bb-cc-dd-ee-ff.txt").is_none());
-        assert!(meta_bssid_from_name("_aa-bb-cc-dd-ee-ff.meta").is_none());
+        // An empty SSID prefix still parses: the baseline only requires the
+        // 23-character `_aa-bb-cc-dd-ee-ff.meta` suffix shape.
+        assert_eq!(
+            meta_bssid_from_name("_aa-bb-cc-dd-ee-ff.meta").as_deref(),
+            Some("aa-bb-cc-dd-ee-ff")
+        );
         assert!(meta_bssid_from_name("Net_aa-bb-cc-dd-ee-ff.meta.bak").is_none());
     }
 

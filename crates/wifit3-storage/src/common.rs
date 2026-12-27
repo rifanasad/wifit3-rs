@@ -109,34 +109,51 @@ pub fn read_wep_key_hex(text: &str) -> Option<String> {
 }
 
 /// `WPS_PSK_RE.search(text).group(1)` with the baseline
-/// `^PSK:\s*(.+)$` MULTILINE semantics: `\s*` may consume newlines before a
-/// non-whitespace capture, while `.+` stops before the next newline.
+/// `^PSK:\s*(.+)$` MULTILINE semantics: `\s*` may consume newlines before the
+/// capture, while `.+` stops before the next newline. A marker whose trailing
+/// text cannot yield a capture lets the search continue at the next line start.
 pub fn read_wps_psk(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let marker = b"PSK:";
     let mut line_start = true;
     let mut index = 0;
     while index < bytes.len() {
-        let at_marker = line_start && bytes[index..].starts_with(marker);
-        if at_marker {
+        if line_start && bytes[index..].starts_with(marker) {
             let rest = &text[index + marker.len()..];
-            if let Some(start) =
-                rest.char_indices().find(|(_, c)| !c.is_whitespace()).map(|(i, _)| i)
-            {
-                let tail = &rest[start..];
-                let end = tail.find('\n').unwrap_or(tail.len());
-                return Some(tail[..end].to_string());
+            if let Some(capture) = psk_capture(rest) {
+                return Some(capture);
             }
-            if !rest.is_empty() {
-                let last = rest.chars().next_back()?;
-                return Some(last.to_string());
-            }
-            return None;
         }
         line_start = bytes[index] == b'\n';
         index += 1;
     }
     None
+}
+
+/// The capture of `^PSK:\s*(.+)$` for `rest`, the text after a line-start
+/// `PSK:` marker. Python backtracks the greedy `\s*` one character at a time
+/// until `.+` finds a non-newline character; the capture then runs to the next
+/// newline or the end. All-whitespace tails therefore capture their last
+/// non-newline whitespace character, and newline-only tails capture nothing.
+fn psk_capture(rest: &str) -> Option<String> {
+    let ws_end = rest
+        .char_indices()
+        .find(|(_, c)| !c.is_whitespace())
+        .map_or(rest.len(), |(index, _)| index);
+    let mut start = ws_end;
+    loop {
+        if start < rest.len() {
+            let tail = &rest[start..];
+            if !tail.starts_with('\n') {
+                let end = tail.find('\n').unwrap_or(tail.len());
+                return Some(tail[..end].to_string());
+            }
+        }
+        if start == 0 {
+            return None;
+        }
+        start = rest[..start].char_indices().next_back().map(|(index, _)| index).unwrap_or(0);
+    }
 }
 
 /// `WPS_PIN_RE.search(text).group(1)`.
