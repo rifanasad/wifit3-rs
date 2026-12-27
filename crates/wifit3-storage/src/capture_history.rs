@@ -225,7 +225,7 @@ pub fn load_capture_index(config: &Config) -> BTreeMap<String, Vec<PersistedCapt
         index.entry(bssid.to_string()).or_default().extend(parse_file(&path, &bssid));
     }
     for captures in index.values_mut() {
-        captures.sort_by(|a, b| b.timestamp.get().cmp(&a.timestamp.get()));
+        captures.sort_by_key(|capture| std::cmp::Reverse(capture.timestamp.get()));
     }
     index.retain(|_, captures| !captures.is_empty());
     index
