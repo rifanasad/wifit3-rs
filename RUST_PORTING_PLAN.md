@@ -2408,7 +2408,9 @@ lands in `wifit3-audit`, engine-pure and UI-independent (plan §16 Phase 9, §9)
   (deauth/decloak/eviltwin/pin/pmkid/pbc/wps/wep/verify/saenguine), which lands
   batch by batch on the same boundary.
 - Local: fmt + clippy (`-D warnings`) clean; audit registers regenerated
-  (`--check` passes, 67 files).
+  (`--check` passes, 67 files). CI run 52163771738 on commit `3933f5c` (PR #4)
+  green on all 7 jobs. PR #4 stays open until the Phase 9 batches complete,
+  following the Phase 8 pattern (one PR per phase, merged at completion).
 
 
 ---
