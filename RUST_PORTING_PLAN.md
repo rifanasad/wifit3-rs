@@ -2275,6 +2275,47 @@ reconcile test is recovered:
   `skeleton-partial`; `--check` passes). CI run 52130659546 on commit `8d2eea1`
   (PR #3) green on all 7 jobs.
 
+Batch 3b — the Hashtopolis adapter (server-side cracking) lands:
+
+- `wifit3-vault::tools::hashtopolis_api` (from `vault/tools/hashtopolis_api.py`):
+  the Hashtopolis client. A JWT access key drives JSON:API v2 (`/api/v2`); any
+  other key the User API (`POST /api/user.php`). Both API families are ported with
+  their pagination (`page[after]` cursor loop), the server-error / unreachable /
+  invalid-url taxonomy (`HashtopolisError::{Error, Unreachable}`), base64 hashlist
+  paste, and the v2 "newest hashcat version" preference for a binary that declares
+  WPA (22000) hashtypes. The HTTP layer is an injectable `Transport` trait, so the
+  whole protocol is tested without a network; `HttpTransport` is a hand-rolled
+  HTTP/1.1 client over `TcpStream` (no external HTTP dependency, honouring the
+  one-binary contract and the "no wasteful downloads" constraint).
+- `wifit3-vault::tools::hashtopolis` (from `vault/tools/hashtopolis.py`):
+  `HashtopolisTool` — a background worker uploads the WPA\*01/02 hashlines, creates
+  the task and polls `task_progress`/`cracked_keys`; `poll_status` reads the cached
+  result and re-attaches an ADOPTABLE job from `job.api_id` after a relaunch; stop
+  archives the server task; an unreachable server keeps the job RUNNING (the worker
+  retries) while a server error ends it as ERROR. `uploadable_hashlines` and the
+  FT-PSK exclusion match the baseline.
+- `JobManager::new` registers `HashtopolisTool` alongside Hashcat and the two CPU
+  crackers, completing the baseline's tool set for the offline job layer.
+- Tests: `test_hashtopolis.py` ported — 29 API-client cases against a mock
+  `Transport` (v1 + v2, pagination, error taxonomy, malformed replies, base64
+  paste, archive PATCH) and 14 tool cases against a scripted fake API (cracked /
+  exhausted / no-agent / server-error / unreachable-keeps-running / stop-archives /
+  relaunch-adoption / other-server-refusal / server-recorded-without-key /
+  uploadable-kinds / FT-only-not-crackable / auto-crack config / JWT v2 endpoint).
+  Vault suite now 175 tests, all green.
+- Typed differences recorded: HTTPS is not carried by this build (no TLS stack);
+  `HttpTransport` turns it into a clean `Unreachable`/`Connect` error rather than
+  linking rustls, consistent with the graceful-degradation rule (plan §8.2/§26.4).
+  URL validation lives in `HttpTransport::parse_url` (empty/odd schemes and
+  unbracketed IPv6 literals are `InvalidUrl`), mirroring urllib's `ValueError` /
+  `InvalidURL`. The manager-level "reconcile adopts a running Hashtopolis job"
+  case is covered at the tool level (`relaunched_app_polls_the_existing_task`);
+  wiring it through `JobManager` needs a fake API injected into a registered tool
+  and is folded into the batch-4 auto-crack work.
+- Local: vault 175 tests; `cargo check --workspace` clean; fmt + clippy
+  (`-D warnings`) clean. Audit registers regenerated (`vault/tools/hashtopolis.py`
+  + `vault/tools/hashtopolis_api.py` → `ported`; `--check` passes).
+
 
 ---
 

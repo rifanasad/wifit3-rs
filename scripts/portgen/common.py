@@ -855,6 +855,18 @@ PHASE8_PORTED = {
         "skeleton-partial",
         "Windows-only console-input helper (launch/keypress via CONIN$), never imported by the baseline; the linux/arm64/android build uses the POSIX named-pipe channel in hashcat_keypress.rs instead. Windows is a separate parity target (plan 26.4).",
     ),
+    "vault/tools/hashtopolis.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashtopolis.rs",
+        "ported",
+        "Ported the Hashtopolis tool: a background worker uploads the WPA*01/02 hashlines, creates the task and polls progress/cracked keys; poll_status reads the cached result, stop archives the task, and an ADOPTABLE relaunched app re-attaches from job.api_id; tests/vault/test_hashtopolis.py tool cases ported (14 tests via a scripted fake API).",
+    ),
+    "vault/tools/hashtopolis_api.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashtopolis_api.rs",
+        "ported",
+        "Ported the Hashtopolis client: User API (POST /api/user.php) and JSON:API v2 (JWT) with pagination, the server-error/unreachable/invalid-url taxonomy, and an injectable Transport; HttpTransport is a hand-rolled HTTP/1.1 client over TcpStream (no external HTTP dep), HTTPS documented as a gap (plan 8.2/26.4); tests/vault/test_hashtopolis.py API cases ported (29 tests via a mock transport).",
+    ),
 }
 
 

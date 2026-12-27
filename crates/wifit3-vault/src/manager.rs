@@ -20,6 +20,7 @@ use wifit3_types::newtypes::{Bssid, Timestamp};
 use crate::tools::base::{VaultTool, job_file, jobs_dir};
 use crate::tools::cpu_crack::CpuCrackTool;
 use crate::tools::hashcat::HashcatTool;
+use crate::tools::hashtopolis::HashtopolisTool;
 use crate::tools::sae_crack::SaeCpuCrackTool;
 
 /// Insertion-ordered job map (Python `dict` semantics for `jobs.json` order).
@@ -91,6 +92,7 @@ impl JobManager {
         let captures_dir = PathBuf::from(&config.captures_dir);
         let cpu_settings = config.cpu_crack.clone();
         let hashcat_settings = config.hashcat.clone();
+        let hashtopolis_settings = config.hashtopolis.clone();
         let mut manager = Self {
             vault: Box::new(vault),
             config,
@@ -98,6 +100,7 @@ impl JobManager {
             tools: HashMap::new(),
         };
         manager.register_tool(Box::new(HashcatTool::new(&captures_dir, hashcat_settings)));
+        manager.register_tool(Box::new(HashtopolisTool::new(hashtopolis_settings)));
         manager.register_tool(Box::new(CpuCrackTool::new(&captures_dir, cpu_settings.clone())));
         manager.register_tool(Box::new(SaeCpuCrackTool::new(&captures_dir, cpu_settings)));
         manager.load();
