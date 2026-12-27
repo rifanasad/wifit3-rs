@@ -2481,6 +2481,47 @@ Batch 3 — the decloak family and the association boundary:
   45 tests green (3× repeat, no timing flakes — the sweep tests inject the
   association and never run the wall-clock probe loops). CI run 52171451989
   on commit `e31fa3a` (PR #4) green on all 7 jobs.
+
+Batch 4 — the WEP suite foundation (store + fake-auth gate):
+
+- `wifit3-storage::wep_store` (from `wlan/wep_store.py`): the passive WEP
+  capture store — `RateTracker` (sliding-window events/second with decay),
+  unique-IV dedup per BSSID, the ARP-replay ring (`ARP_REQUEST_LENGTHS`
+  size heuristic, both DS directions, `ARP_RING_MAXLEN` cap), the broader
+  ChopChop chop-seed ring (`CHOP_MIN_LEN` runt gate), and the PTW
+  crack-sample buckets with the separate sample-rate ETA (samples gate
+  cracking, not unique IVs — the baseline's regression test is mirrored).
+  Typed differences: the injectable `now: Optional[float]` becomes
+  `Option<f64>` epoch seconds; `record` returns the `WepStats` by value
+  (the baseline hands back the same mutable object); BSSID keys are
+  lower-cased. The PTW cracker itself (`PtwCracker`, `rc4_keystream`,
+  `keystream_from_arp_cipher`) already landed with the Phase 1 offline
+  crypto (`wifit3-crypto::wep`).
+- `wifit3-wireless::radio` RX boundary (new surface the WEP suite needs):
+  `RxCallback` (`Arc<dyn Fn(Packet) + Send + Sync>` — the Phase 6 RX thread
+  calls it), `register_rx_callback`/`unregister_rx_callback` (opaque id;
+  the baseline unregisters by function identity) and `set_channel`. The
+  baseline's WEP mocks drive exactly this surface.
+- `wifit3-audit::wep::fake_auth` (from `campaigns/wep/fake_auth.py`): the
+  `aireplay-ng -1` gate — lazy `start` (RX watcher only, no auth),
+  `ensure_associated` with 3 silent auth rounds + 5s post-failure backoff +
+  log-once-per-episode + recovery log, and the RX reaction to
+  auth/assoc-resp/deauth replies addressed to our STA MAC (deauth/disassoc
+  drops the association belief → reactive re-auth). Typed differences: the
+  leased interface is passed per call (the campaign thread owns the lease),
+  the exchange is blocking, and the shared state lives behind
+  `Arc<Mutex<Inner>>` because the Phase 6 RX thread delivers into it; the
+  baseline's `asyncio.Lock` serialization degenerates to the single campaign
+  thread. The string phase (`idle|ready|...`) becomes the typed
+  `FakeAuthPhase`.
+- Tests: `test_wep_store.py` mirrored 19/19; `test_wep_fake_auth.py`
+  mirrored 11/11 (the 3 frame-builder tests are already covered by the
+  protocol `auth_assoc` port). The recovery test exercises the real RX path
+  from a second thread (the baseline patches `_auth_round`). `wifit3-audit`:
+  56 tests green (3× repeat); `cargo test --workspace` green (43 suites).
+- Ledger: `wlan/wep_store.py` and `campaigns/wep/fake_auth.py` → `ported`
+  (`PHASE9_PORTED`); `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
