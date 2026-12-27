@@ -906,6 +906,18 @@ PHASE9_PORTED = {
         "ported",
         "Ported the WEP fake-auth gate (aireplay-ng -1): the lazy start/ensure_associated state machine (3 silent auth rounds, 5s post-failure backoff, log-once-per-episode, recovery log) and the RX watcher for auth/assoc-resp/deauth replies addressed to our STA MAC, over the new RadioInterface RX boundary (register/unregister_rx_callback + set_channel); shared state behind Arc<Mutex> for the Phase 6 RX thread; tests/campaigns/test_wep_fake_auth.py mirrored 11/11 (the 3 frame-builder tests are already covered by the protocol auth_assoc port).",
     ),
+    "campaigns/wep/arp_replay.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wep/arp_replay.rs",
+        "ported",
+        "Ported the WEP ARP replay engine (aireplay-ng -3): the IV workhorse — patient candidate trials (multi-second windows before blacklisting), the AP-echo correlation verdict (FromDS + broadcast DA + SA==our STA, never the global IV count), the ToDS re-addressing of captured seeds, winner stall handling (re-auth then demote), and the climb-with-peak-memory rate controller (2s windows, EWMA echo rate, re-probe); the asyncio task becomes the blocking run()/run_once() on the campaign thread with the echo counter behind Arc<Mutex> for the Phase 6 RX thread; tests/campaigns/test_wep_arp_replay.py mirrored 12/12.",
+    ),
+    "campaigns/wep/chopchop.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wep/chopchop.rs",
+        "ported",
+        "Ported the WEP ChopChop daemon (aireplay-ng -4): the identity-by-construction byte-walk (guess stamped into the DA tag, read back from the AP's relay Addr1[5], sentinel = bad-ICV probe), the drop-short wall handling, the offline head reconstruction (ARP known-16 + AP brute boundary byte; IP version/IHL+TOS+total-length brute, CRC-confirmed), and the forged broadcast ARP handoff; the live-AP probe is the injectable ChopProbe (the baseline's probe kwarg — its tests inject a simulated AP the same way); tests/campaigns/test_wep_chopchop.py mirrored 13/13 (the baseline's stale @slow log-shape assertions replaced with the source's actual strings, noted in-test).",
+    ),
 }
 
 

@@ -331,6 +331,26 @@ impl WepFakeAuth {
             log(message);
         }
     }
+
+    // Test support (the baseline's tests set `fa.state` / `fa.next_reauth_at`
+    // directly and leave the engine started; the replay/chopchop tests force
+    // the same phases, active included so `ensure_associated` reaches the
+    // phase checks instead of the inactive guard).
+    #[cfg(test)]
+    pub(crate) fn testing_force_associated(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.active = true;
+        inner.phase = FakeAuthPhase::Associated;
+        inner.assoc_ok = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn testing_force_failed_backoff(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.active = true;
+        inner.phase = FakeAuthPhase::Failed;
+        inner.next_reauth_at = Some(epoch_now() + 60.0);
+    }
 }
 
 /// React to the AP's typed auth/assoc-resp/deauth replies addressed to our

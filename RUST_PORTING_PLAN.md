@@ -2523,6 +2523,61 @@ Batch 4 — the WEP suite foundation (store + fake-auth gate):
   (`PHASE9_PORTED`); `--check` passes, 67 files.
 - Local: fmt + clippy (`-D warnings`) clean workspace-wide. CI run
   52175457434 on commit `a482fe0` (PR #4) green on all 7 jobs.
+
+Batch 5 — the WEP IV engines (ARP replay + ChopChop):
+
+- `wifit3-audit::wep::arp_replay` (from `campaigns/wep/arp_replay.py`,
+  393 lines): the IV workhorse. Patient candidate trials (a multi-second
+  window before a candidate is blacklisted), the AP-echo correlation verdict
+  (FromDS + broadcast DA + SA==our STA — never the global IV count, the
+  regression the baseline documents), the ToDS re-addressing of captured
+  seeds, winner-stall handling (re-auth at 2s, demote at 6s), and the
+  climb-with-peak-memory rate controller (2s windows > the AP's relay lag,
+  EWMA-smoothed echo rate, settle-at-peak + periodic re-probe). Typed
+  differences: the asyncio task becomes the blocking `run()`/`run_once()` on
+  the campaign thread (`run_once` is one cooperative cycle — the tests drive
+  it directly, mirroring the baseline's `await asyncio.sleep(0)`
+  yield-polling); the echo counter + active/paused flags live behind an
+  `Arc<Mutex<..>>` for the Phase 6 RX thread; the tuning knobs the tests
+  shrink (`_WINDOW_S`, `_CTRL_START`, `_TRIAL_WINDOW`) are plain fields; the
+  stop log omits the unique-IV count (the engine doesn't hold the store).
+- `wifit3-audit::wep::chopchop` (from `campaigns/wep/chopchop.py`, 506
+  lines): the identity-by-construction byte-walk — the guess is stamped into
+  the candidate's destination MAC (`FF:rr:rr:rr:rr:GUESS`, sentinel bit in
+  byte 1) and read straight back out of the AP's relayed Addr1[5]; the
+  sentinel (guess 256, deliberately bad ICV) reports a non-vulnerable AP
+  instead of failing silently. Drop-short wall handling, the offline head
+  reconstruction (ARP: known-16 + AP-brute boundary byte; IP: version/IHL +
+  TOS brute with computed total-length, all CRC-confirmed against the
+  captured frame's own ICV), and the forged broadcast ARP handoff. The
+  live-AP probe is the injectable `ChopProbe` (the baseline's `probe` kwarg —
+  its tests inject a simulated AP the same way, so the byte-walk, the
+  tag-and-read-back mechanism, the wall/brute paths and the IP reconstruction
+  all run offline). Typed differences: the relay-read state (tag, accepted
+  guess, sentinel flag) lives behind an `Arc<Mutex<..>>` for the Phase 6 RX
+  thread; a `chop_last_byte_and_fixup` error (unreachable above the chop
+  floor) degrades to an unfixed-truncated candidate instead of raising; the
+  on_forged_arp callback's panics are contained by the campaign driver like
+  any campaign panic.
+- `wep/mod.rs`: the `WepStore` trait (arp_candidates/unique_count/
+  chop_candidates — the baseline's `WlanArray.wep_store` surface), implemented
+  for `wifit3_storage::wep_store::WepCaptureStore`.
+- Tests: `test_wep_arp_replay.py` mirrored 12/12 (log shapes, ToDS
+  re-addressing, lock-on, patience, IV-churn-without-echo, pause gate,
+  unassociated TX block, pause/resume, and the 5 controller cases);
+  `test_wep_chopchop.py` mirrored 13/13 (byte-walk recovery, silent-AP and
+  sentinel bails, tag-and-read-back end-to-end through a simulated relaying
+  AP, the wall + AP-brute boundary byte, IP-seed header reconstruction, the
+  store-driven loop, the succeed handoff, the in-flight stop regression, and
+  the 4 RX-matcher cases). The baseline's `@slow` loop test carries stale
+  log-shape assertions ("forging packet"/"ChopChop packet forged") the
+  current source no longer emits — the mirror asserts the source's actual
+  strings and notes the discrepancy in-test. `wifit3-audit`: 85 tests green
+  (3× repeat); `cargo test --workspace` green; fmt + clippy (`-D warnings`)
+  clean workspace-wide.
+- Ledger: `campaigns/wep/arp_replay.py` and `campaigns/wep/chopchop.py` →
+  `ported` (`PHASE9_PORTED`); `--check` passes, 67 files. The `WepCampaign`
+  orchestrator (`campaigns/wep/campaign.py`) stays pending for batch 6.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
