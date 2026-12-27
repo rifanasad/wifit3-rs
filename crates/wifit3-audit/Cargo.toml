@@ -10,7 +10,9 @@ publish.workspace = true
 
 [dependencies]
 tracing.workspace = true
+wifit3-fingerprint.workspace = true
 wifit3-protocol.workspace = true
+wifit3-storage.workspace = true
 wifit3-types.workspace = true
 wifit3-wireless.workspace = true
 

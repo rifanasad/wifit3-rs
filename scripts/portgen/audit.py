@@ -520,6 +520,16 @@ def split_top_level(text: str) -> list[str]:
 
 PHASE9_FEATURES = {
     "Audit workflow": {
+        "explicit campaigns": (
+            "crates/wifit3-audit/src/deauth.rs + decloak.rs",
+            "wifit3-audit campaign tests: deauth::tests (14 mirrored from test_deauth.py), "
+            "decloak::tests (11 mirrored from test_decloak.py)",
+            "partial-phase-9",
+            "Campaigns are explicit typed objects with button_id/label/visibility gates "
+            "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign so far); the Focus "
+            "button registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with the remaining "
+            "families (eviltwin/pmkid/wps/wep/sae).",
+        ),
         "exclusive radio resource": (
             "crates/wifit3-audit/src/campaign.rs",
             "wifit3-audit campaign tests: mutex_refuses_a_second_campaign, "

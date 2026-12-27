@@ -5,6 +5,7 @@
 //! functions here are frozen with unit tests now.
 
 pub mod radio;
+pub mod station;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

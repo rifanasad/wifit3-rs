@@ -623,6 +623,17 @@ mod tests {
         fn forged_macs(&self) -> Vec<String> {
             self.forged.lock().unwrap().clone()
         }
+        fn guessid(&self, _ap: &AccessPoint) -> String {
+            String::new()
+        }
+        fn decloak(
+            &self,
+            _ap: &AccessPoint,
+            _ssid: &str,
+            _method: &str,
+            _reveal_frame: Option<Vec<u8>>,
+        ) {
+        }
     }
 
     // ----- fixtures (the baseline's _target / _pmkid_hs / _BEACON) -----

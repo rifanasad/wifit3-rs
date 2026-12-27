@@ -84,4 +84,13 @@ pub trait RadioArray {
 
     /// The MACs this session has forged; a campaign never deauths its own.
     fn forged_macs(&self) -> Vec<String>;
+
+    /// The alphabetically first named sibling SSID seen for this AP (the
+    /// baseline's `array.guessid`); empty when no sibling has a name.
+    fn guessid(&self, ap: &AccessPoint) -> String;
+
+    /// Record that this AP revealed `ssid` (the baseline's `array.decloak`,
+    /// which persists it through the sink); `method` is `"probe"` or `"assoc"`,
+    /// `reveal_frame` the frame that proved it.
+    fn decloak(&self, ap: &AccessPoint, ssid: &str, method: &str, reveal_frame: Option<Vec<u8>>);
 }

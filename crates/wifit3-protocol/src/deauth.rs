@@ -68,6 +68,19 @@ pub fn build_deauth(
     out
 }
 
+/// A client→AP deauth (default) / disassoc announcing we're leaving the BSS
+/// (`wlan.station.build_client_leaving`).
+pub fn build_client_leaving(bssid: &[u8], our_mac: &[u8], deauth: bool) -> Vec<u8> {
+    build_deauth(
+        bssid,
+        our_mac,
+        bssid,
+        if deauth { REASON_DEAUTH_LEAVING } else { 8 },
+        !deauth,
+        [0, 0],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

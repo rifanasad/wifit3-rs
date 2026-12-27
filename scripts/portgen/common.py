@@ -888,6 +888,12 @@ PHASE9_PORTED = {
         "ported",
         "Ported the Deauth campaign (round-robin client bursts, broadcast deauth, CSA-only PMF path, new-capture stop condition) plus the DeauthClientOnce/DeauthBroadcastOnce menu actions, over the wifit3-wireless radio boundary traits (RadioArray/RadioLease/RadioInterface, the campaign-facing slice of wlan/array.py + wlan/interface.py whose real implementation is Phase 6); csa_target_channel (eviltwin/campaign.py) landed in audit/src/csa.rs; tests/campaigns/test_deauth.py mirrored 14/14 via the recording fake radio.",
     ),
+    "campaigns/decloak.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/decloak.rs",
+        "ported",
+        "Ported the decloak campaign (sibling-SSID candidate generation, directed/broadcast probe sweeps, association claim sweep) plus KnownDecloakCampaign; the auth/assoc exchange is the injectable wifit3-wireless::station Association boundary (real exchange = Phase 6, the baseline's tests inject a fake the same way); the remembered-SSID gate moves from the baseline's process-global Config read in visible() to construction (new returns None); tests/campaigns/test_decloak.py mirrored 11/11.",
+    ),
 }
 
 

@@ -10,10 +10,12 @@ use std::collections::VecDeque;
 pub mod campaign;
 pub mod csa;
 pub mod deauth;
+pub mod decloak;
 pub mod treelog;
 
 pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSink};
 pub use deauth::{DeauthBroadcastOnce, DeauthCampaign, DeauthClientOnce, DeauthResult};
+pub use decloak::{DecloakCampaign, DecloakInput, KnownDecloakCampaign, candidates_from_sibling};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 

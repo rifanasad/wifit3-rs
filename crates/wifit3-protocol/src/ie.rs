@@ -69,7 +69,9 @@ pub const WMM_PARAMETER_IE: [u8; 26] = [
 pub const ELEMID_COUNTRY: u8 = 0x07;
 pub const COUNTRY_STRING_LEN: usize = 3;
 const COUNTRY_MAX_TX_POWER_DBM: u8 = 20;
-const SSID_MAX_OCTETS: usize = 32;
+/// The 802.11 SSID element ceiling (octets); longer names are truncated on
+/// the wire. Campaigns gate candidate generation on it (`dot11.SSID_MAX_OCTETS`).
+pub const SSID_MAX_OCTETS: usize = 32;
 const RSN_CAP_MFPC: u16 = 0x0080;
 const BIP_CMAC_128: [u8; 4] = [RSN_OUI[0], RSN_OUI[1], RSN_OUI[2], CIPHER_AES_128_CMAC];
 

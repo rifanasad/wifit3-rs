@@ -2450,6 +2450,43 @@ Batch 2 — the radio boundary and the first campaign family (deauth):
   `cargo check --workspace` clean. CI run 52168112736 on commit `69a4a48`
   (PR #4) green on all 7 jobs.
 
+Batch 3 — the decloak family and the association boundary:
+
+- `wifit3-wireless::station` (new; the campaign-facing slice of
+  `wlan/station.py`): `AssocState` + the `Association` trait (open-system
+  auth + association against one AP). Same Phase 9 split as `radio`: the
+  campaign state machines are engine-pure and drive the trait, while the
+  real exchange (frame builders, RX matching, timeouts) lands with Phase 6.
+  The baseline's own decloak tests inject a fake `Association`, so the
+  campaign logic ports verbatim against the boundary. Supporting primitives:
+  `protocol::deauth::build_client_leaving`, `protocol::mac::random_hex_token`
+  (`os.urandom(n).hex()`), `protocol::ie::SSID_MAX_OCTETS` now public, and
+  `RadioArray::{guessid, decloak}` (the sink-backed reveal record).
+- `wifit3-audit::decloak` (from `campaigns/decloak.py`): `SIBLING_SUFFIXES`
+  + `candidates_from_sibling` (sibling SSID minus its band/type suffix, plus
+  every in-house suffix, deduped, ≤32 octets), `DecloakInput`,
+  `DecloakCampaign` (directed → broadcast probe sweeps, then the association
+  claim sweep — invented-SSID check, re-auth only after a deauth, client-
+  leaving announcement in the `finally`), and `KnownDecloakCampaign`
+  (remembered SSID, every method on). Typed differences: the reveal poll
+  watches `array.access_point(...)` instead of a live `ap.ssid` alias; the
+  association is the injectable `AssociationBuilder`; and the remembered-SSID
+  gate moves from the baseline's process-global `Config` read inside
+  `visible()` to construction — `KnownDecloakCampaign::new` returns `None`
+  when nothing is remembered, so the trait `visible` stays the hidden-AP
+  check the button grid renders.
+- Tests: `test_decloak.py` mirrored 11/11 (candidate generation ×4, probe
+  frame round-trips through the real parser ×2, association-sweep state
+  machine ×3 via a scripted fake, known-decloak gating ×2). `wifit3-audit`:
+  45 tests green (3× repeat, no timing flakes — the sweep tests inject the
+  association and never run the wall-clock probe loops).
+- Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
+  `explicit campaigns` feature row moves not-started → partial-phase-9
+  (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
+  gates; the Focus button registry lands with the remaining families).
+  `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green.
+
 
 ---
 
