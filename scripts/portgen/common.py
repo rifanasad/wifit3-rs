@@ -773,6 +773,12 @@ PHASE7_PORTED = {
         "ported",
         "Ported capture save layer: fresh paths, hc22000 dedupe/consolidate, credential writers.",
     ),
+    "persist/capture_import.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/capture_import.rs",
+        "skeleton-partial",
+        "Ported directory/zip/pcap/hc22000/potfile/.meta import through the hand-written ZIP reader in crates/wifit3-storage/src/zip.rs (stored+deflate, CRC verification, entry/byte caps, traversal and symlink rejection, plan 25.4); save_psks/_save_psk deferred to the Vault batch.",
+    ),
     "wlan/sink.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/sink.rs",

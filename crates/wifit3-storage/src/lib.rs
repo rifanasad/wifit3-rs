@@ -13,6 +13,7 @@ use wifit3_types::{bssid_to_dashed, safe_ssid};
 
 pub mod ap_state;
 pub mod capture_history;
+pub mod capture_import;
 pub mod common;
 pub mod config;
 pub mod exhaustion;
@@ -25,6 +26,7 @@ pub mod sae_capture;
 pub mod sae_recovery;
 pub mod save;
 pub mod sink;
+pub mod zip;
 
 pub use ap_state::{
     ApState, DatedHashline, Key, LiveVerification, PasswordStatus, SaeCommitFile, SsidHistory,
@@ -33,6 +35,7 @@ pub use ap_state::{
     record_manual_capture,
 };
 pub use capture_history::{load_capture_index, summarize};
+pub use capture_import::{CaptureImport, PCAP_EXTENSIONS};
 pub use common::{
     LegacyCaptureName, parse_aggregated_hc22000_filename, parse_legacy_capture_filename,
 };
@@ -46,6 +49,7 @@ pub use sae_capture::SaeCapture;
 pub use sae_recovery::{SaeTarget, passphrase_matches, sae_target, store_recovered_state};
 pub use save::{HcFiles, SaveResult};
 pub use sink::{OfflineSink, feed_raw_frame};
+pub use zip::{ZipArchive, ZipEntry, ZipError};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
