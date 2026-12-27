@@ -308,8 +308,7 @@ impl OfflineSink {
         let beacon_protection = elements.beacon_protection;
         let wps = elements.wps.as_ref();
 
-        let mut recompute_siblings = false;
-        match self.access_points.entry(bssid) {
+        let recompute_siblings = match self.access_points.entry(bssid) {
             std::collections::btree_map::Entry::Vacant(slot) => {
                 let mut ap = AccessPoint::new(bssid);
                 ap.ssid = ssid.map(str::to_string);
@@ -341,7 +340,7 @@ impl OfflineSink {
                 }
                 record_ap_signal(&mut ap, card_id, rssi);
                 slot.insert(ap);
-                recompute_siblings = true;
+                true
             }
             std::collections::btree_map::Entry::Occupied(mut slot) => {
                 let ap = slot.get_mut();
@@ -358,7 +357,7 @@ impl OfflineSink {
                 record_ap_signal(ap, card_id, rssi);
                 ap.channel = Channel::new(channel);
                 ap.channel_switch = elements.channel_switch;
-                recompute_siblings = old_channel != ap.channel;
+                let channel_changed = old_channel != ap.channel;
                 let new_rank = (enc_rank(enc), rsn_valid);
                 let old_rank = (enc_rank(&ap.encryption), ap.rsn_valid);
                 if new_rank >= old_rank {
@@ -383,8 +382,9 @@ impl OfflineSink {
                 if let Some(wps) = wps {
                     apply_wps_fields(ap, wps);
                 }
+                channel_changed
             }
-        }
+        };
         if recompute_siblings {
             self.recompute_siblings_for(bssid);
         }
