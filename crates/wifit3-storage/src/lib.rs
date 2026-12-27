@@ -51,7 +51,7 @@ pub use sae_recovery::{SaeTarget, passphrase_matches, sae_target, store_recovere
 pub use save::{HcFiles, SaveResult};
 pub use sink::{OfflineSink, feed_raw_frame};
 pub use vault::{
-    HashlineSaveResult, KIND_LABELS, Vault, crosses_auto_crack_threshold,
+    HashlineSaveResult, KIND_LABELS, Vault, VaultAccess, crosses_auto_crack_threshold,
     crosses_sae_auto_crack_threshold, file_manager_command,
 };
 pub use zip::{ZipArchive, ZipEntry, ZipError};

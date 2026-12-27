@@ -1283,6 +1283,63 @@ impl Vault {
     }
 }
 
+/// The slice of [`Vault`] the job manager and its tools drive, mirrored from
+/// the baseline's `Vault` surface so a test or alternate owner can stand in
+/// without constructing a full on-disk index.
+pub trait VaultAccess {
+    fn all_captures(&self) -> Vec<PersistedCapture>;
+    fn ap_state(&mut self, bssid: &str) -> ApState;
+    fn save_wpa_psk(
+        &mut self,
+        ssid: Option<&str>,
+        bssid: &str,
+        psk: &str,
+        manual: bool,
+        ssid_bytes: Option<&[u8]>,
+    ) -> Result<Option<SaveResult>>;
+    fn propagate_verified_psk(
+        &mut self,
+        source_bssid: &str,
+        source_ssid: Option<&str>,
+        psk: &str,
+    ) -> Result<Vec<String>>;
+    fn notify_changed(&mut self, bssid: Option<&str>);
+}
+
+impl VaultAccess for Vault {
+    fn all_captures(&self) -> Vec<PersistedCapture> {
+        Vault::all_captures(self)
+    }
+
+    fn ap_state(&mut self, bssid: &str) -> ApState {
+        Vault::ap_state(self, bssid)
+    }
+
+    fn save_wpa_psk(
+        &mut self,
+        ssid: Option<&str>,
+        bssid: &str,
+        psk: &str,
+        manual: bool,
+        ssid_bytes: Option<&[u8]>,
+    ) -> Result<Option<SaveResult>> {
+        Vault::save_wpa_psk(self, ssid, bssid, psk, manual, ssid_bytes)
+    }
+
+    fn propagate_verified_psk(
+        &mut self,
+        source_bssid: &str,
+        source_ssid: Option<&str>,
+        psk: &str,
+    ) -> Result<Vec<String>> {
+        Vault::propagate_verified_psk(self, source_bssid, source_ssid, psk)
+    }
+
+    fn notify_changed(&mut self, bssid: Option<&str>) {
+        Vault::notify_changed(self, bssid)
+    }
+}
+
 /// The file manager command for `dir` (the baseline's `_open_in_file_manager`;
 /// Windows opens the directory with Explorer instead of `os.startfile`).
 pub fn file_manager_command(dir: &Path) -> Vec<String> {

@@ -807,6 +807,36 @@ PHASE8_PORTED = {
         "ported",
         "Ported RC4 keystream, ARP known-plaintext keystream recovery and the native PTW cracker (additive per-IV votes, bounded best-first search, tolerant verification); tests/crack/test_wep_crack.py ported (the pickle round-trip becomes a Clone round-trip).",
     ),
+    "vault/tools/base.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/base.rs",
+        "ported",
+        "Ported the VaultTool trait (name/label/capabilities/capture_types/can_crack/launch/poll_status/auto_crack_config/apply), the jobs-dir layout and require_hashlines; tests/vault/test_cracker.py's queue-label case ported in tools/cracker.rs.",
+    ),
+    "vault/tools/cracker.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/cracker.rs",
+        "ported",
+        "Ported the shared wordlist queue (CrackQueue: tool_state persistence, SSID-passwords slot, labels) and the CrackerTool state machine (apply/wordlist_ended/exhaustion recording/progress strings) as the Cracker trait plus result helpers.",
+    ),
+    "vault/tools/cpu_crack.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/cpu_crack.rs",
+        "ported",
+        "Ported the built-in CPU cracker (wordlist expansion, default-passwords sentinel entry, SSID-variant ordering, per-ESSID PMK derivation with injectable derive_pmk hook, stop/pause/skip, adoption and exhaustion); tests/vault/test_cpu_crack.py ported 1:1 (18 tests).",
+    ),
+    "vault/tools/sae_crack.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/sae_crack.rs",
+        "ported",
+        "Ported the built-in SAE cracker (stored-PWE targets via wifit3-storage sae_recovery, capture re-read per run, Commit-keyed exhaustion, SSID-variant fallback); tests/vault/test_sae_crack.py ported (10 tests; the Vault().manager registration test uses JobManager::new).",
+    ),
+    "vault/manager.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/manager.rs",
+        "ported",
+        "Ported JobManager over the VaultAccess trait (jobs.json load/save with legacy fields, reconcile_on_startup, submit/poll/stop/skip/pause/resume/clear/kill_all, cracked-key persistence with propagation logging, synthetic captures); tests/vault/test_manager.py ported (39 tests; the hashcat reconcile case and the async-propagation log case adapt to batch 3 and synchronous Rust).",
+    ),
 }
 
 

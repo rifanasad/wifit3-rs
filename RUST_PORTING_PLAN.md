@@ -2144,6 +2144,84 @@ port gains its oracle test suite:
   `ported`. Local: `wifit3-types` 89, `wifit3-crypto` 67, `wifit3-storage` 342 tests;
   fmt + clippy clean. CI run 52102235416 on commit `42a486c` (PR #3) green on all 7 jobs.
 
+Batch 2 — the `wifit3-vault` core: `VaultTool` contract, the shared cracking queue and
+both built-in CPU crackers, plus the `JobManager`:
+
+- `wifit3-storage::VaultAccess` (new trait beside `Vault`): the manager-relevant slice
+  of the Vault surface (`all_captures`, `ap_state`, `save_wpa_psk`,
+  `propagate_verified_psk`, `notify_changed`), implemented for `Vault` by forwarding, so
+  tests and alternate owners can stand in without a full on-disk index. Exported from
+  `wifit3-storage`.
+- `wifit3-vault` rewritten as the behavioral layer: `lib.rs` re-exports the canonical
+  `wifit3-types::models::jobs` / `wifit3-types::models::access_point` vocabulary and
+  keeps the crate-local `JOB_RECORD_SCHEMA_VERSION`, `JOB_PERSISTED_FIELDS` (16 fields,
+  baseline `asdict` order) and `DEFAULT_DISPLAY_NAME`; the duplicate enums/types from the
+  Phase 5 skeleton are gone (the baseline has no `JobRecordV1`).
+- `tools/base.rs` (from `vault/tools/base.py`): the `VaultTool` trait
+  (`name`/`label`/`description`/`capabilities`/`capture_types`/`can_crack`/`launch`/
+  `poll_status`/`auto_crack_config`/`apply`), `jobs_dir`/`job_file` and
+  `require_hashlines`.
+- `tools/run_state.rs`: `RunShared`/`RunHandle` — one mutex + condvar per wordlist run
+  replacing the baseline's `threading.Event`s and cross-thread attributes (stop/pause
+  flags, tried/total counters, keys, exhausted/error/lines-empty), with the snapshot
+  semantics `poll_status` reads.
+- `tools/cracker.rs` (from `vault/tools/cracker.py`): `CrackQueue` (the baseline's
+  `WordlistQueue` + `SsidPasswordsQueue` merged: `tool_state` persistence, SSID-passwords
+  slot, labels, identities) and the `Cracker` trait (the `CrackerTool` state machine:
+  `apply` PAUSE/RESUME/SKIP/STOP, `wordlist_ended`, exhaustion recording with
+  `SSID_VARIANTS_NAME`/identity rules, progress/running/cracked/exhausted result
+  strings). The embedded default-passphrase list travels as a virtual sentinel queue
+  entry (`builtin/default_passwords.txt`, identity `default-passwords:v1`) instead of a
+  resolved file path — a typed difference recorded here because the Rust build embeds
+  the asset (plan §11.1).
+- `tools/cpu_crack.rs` (from `vault/tools/cpu_crack.py`): `CpuCrackTool` — wordlist
+  expansion with the not-found error, default-passwords sentinel insert + dedupe,
+  per-entry identity capture, SSID-variant slot ordering (probed SSIDs before the first
+  wordlist), `LinesByEssid` first-seen grouping with per-(password, ESSID) PMK
+  derivation, the worker thread with pause/stop gating, adoption (`poll_status` with no
+  live run restarts paused), wordlist-change detection, and `_running_actions`
+  STOP-only-while-stopped/skipping. Test hooks: injectable `derive_pmk` and
+  default-password source.
+- `tools/sae_crack.rs` (from `vault/tools/sae_crack.py`): `SaeCpuCrackTool` — SAE-only
+  `capture_types`, `can_crack` always false, per-run capture re-read with
+  `sae_target`/`passphrase_matches` from `wifit3-storage::sae_recovery`, Commit-id-keyed
+  exhaustion (`sae_capture_id`), SSID-variant fallback from `capture.ssid_bytes`, and
+  immediate cracked-on-keys polling.
+- `manager.rs` (from `vault/manager.py`): `JobManager` over `Box<dyn VaultAccess>` —
+  insertion-ordered job map (baseline `dict` semantics for `jobs.json` order), tools
+  registry, `load`/`save` with the legacy `automatic` alias, missing-`hashlines_path`
+  fallback and corrupt-file reset; `reconcile_on_startup` (adoptable/live/dead/
+  no-state/unadoptable branches, `Reconcile failed: …` isolation); `submit_job` with
+  display-name, `_2`-suffix id collisions and hashlines written under `jobs/`;
+  `poll_jobs` with the lazy once-per-poll capture lookup, singleton slot accounting,
+  launch/poll error branches, cracked-key persistence (per-cracked-line SSIDs,
+  propagation logging, status-key preference), `key_status` CURRENT stop/promote rules,
+  moved-on notification; stop/skip/pause/resume/clear (`{job_id}.`-prefixed file
+  removal only), `kill_all_running` (KILLABLE non-ADOPTABLE only) and reversed
+  `get_active_jobs`. Batch 2 registers only the two CPU crackers; Hashcat/Hashtopolis
+  land with batch 3.
+- Tests ported from the baseline: `test_cpu_crack.py` 18/18 (KDV 1/2/3 anonce
+  correction, SHA256 PMKID `***03`, hashcat example key, not-found/move-on, probed-SSID
+  ordering via a `derive_pmk` spy, one-PMK-per-(password, ESSID), stop/pause gating with
+  a condvar gate replacing `mocker`, launch rejection, auto-crack config, default
+  passwords box, no-source refusal, skip-without-recording, exhausted-probed-nothing);
+  `test_sae_crack.py` 10/10 (H2E 126 + H&P 0 stored PWE, exhausted not-found, old
+  capture error, unreadable launch refusal, running actions, own-SSID variants,
+  no-source refusal, Commit-keyed exhaustion, registration, never-offered-for-hashlines);
+  `test_manager.py` 39/40 (all except `test_reconcile_recovers_the_key_of_a_hashcat_job_
+  from_an_older_jobs_json`, deferred to batch 3 with the Hashcat adapter; the async
+  propagation-failure test becomes a synchronous `Err` assertion); `test_cracker.py`
+  queue-label case in `tools/cracker.rs`. 69 vault tests total, all passing.
+- Typed differences recorded: sentinel default-passwords entry/identity; `submit_job`
+  returns `Err` for an unknown tool instead of raising `KeyError`; `jobs.json` load
+  iterates `serde_json`'s object order (BTreeMap-sorted keys) rather than Python file
+  order — insertion order is preserved for everything the manager itself writes and
+  reads back through `OrderedJobs`; reconcile/poll are synchronous (no futures).
+- Local: `wifit3-vault` 69 tests, `wifit3-storage` 342 tests; `cargo check --workspace`
+  clean; fmt + clippy (`-D warnings`) clean on `wifit3-vault`. Audit registers
+  regenerated (`vault/tools/{base,cracker,cpu_crack,sae_crack}.py` + `vault/manager.py`
+  → `ported`; `--check` passes).
+
 
 ---
 
