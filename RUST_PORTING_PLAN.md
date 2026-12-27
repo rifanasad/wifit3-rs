@@ -2479,7 +2479,8 @@ Batch 3 — the decloak family and the association boundary:
   frame round-trips through the real parser ×2, association-sweep state
   machine ×3 via a scripted fake, known-decloak gating ×2). `wifit3-audit`:
   45 tests green (3× repeat, no timing flakes — the sweep tests inject the
-  association and never run the wall-clock probe loops).
+  association and never run the wall-clock probe loops). CI run 52171451989
+  on commit `e31fa3a` (PR #4) green on all 7 jobs.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
