@@ -107,12 +107,9 @@ fn anonce_candidates(anonce: &[u8], message_pair: u32) -> Vec<Vec<u8>> {
         };
         for delta in (-half..=half).filter(|delta| *delta != 0) {
             let corrected = origin.wrapping_add(delta as u32);
+            let bytes = if big { corrected.to_be_bytes() } else { corrected.to_le_bytes() };
             let mut candidate = prefix.to_vec();
-            candidate.extend_from_slice(if big {
-                &corrected.to_be_bytes()
-            } else {
-                &corrected.to_le_bytes()
-            });
+            candidate.extend_from_slice(&bytes);
             candidates.push(candidate);
         }
     }
