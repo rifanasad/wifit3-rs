@@ -1776,7 +1776,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2026-12-26 (commit `b7e173c`, CI run [51968455232](https://github.com/rifanasad/wifit3-rs/actions/runs/51968455232))._
+_Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [51968940036](https://github.com/rifanasad/wifit3-rs/actions/runs/51968940036) green 7/7; Phase 7 started on branch `phase7-persistence`)._
 
 ### 41.1 Phase status
 
@@ -1785,8 +1785,10 @@ _Last updated: 2026-12-26 (commit `b7e173c`, CI run [51968455232](https://github
 | Phase 0 — Freeze and machine-readable inventory | **Complete (G0)** | Pinned baseline `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`; all 1,910 tree entries dispositioned in `audit/repository-inventory.csv`; 11 audit registers (`source-to-rust.csv` 744 rows, `test-inventory.csv` 518, `maintainer-tools.csv` 205, `driver-matrix.csv` 27, `risk-register.csv` 46, `feature-parity.csv` 149, `firmware-manifest.csv` 31 blobs, `config-schema.csv` 42, `storage-schema.csv` 43), `migration/BASELINE.md`, 5 ADRs in `audit/decisions/`, 27 driver ledgers under `work/driver-*/progress.md`. CI job `Audit registers and policy gates` re-runs all three generators with `--check` against the pinned baseline and passes the packaging policy greps. |
 | Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
 | Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51918188370 (commit `875f5be`, code identical to `d429d83`) is green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
-| Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). CI run 51968455232 (commit `b7e173c`; code identical to `a1f6e0b`, run 51968029713) is green on all 7 jobs with 415 tests passed / 0 failed. |
-| Phases 4–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); G2-independent persistence/analysis/audit work (Phases 7–9) is next. |
+| Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). Merged to `main` via PR #1 as merge commit `aa0f2dd`; CI run 51968940036 on `main` is green on all 7 jobs. |
+| Phase 7 — Persistence, fingerprint and compatibility | **Complete (vault auto-crack coupling deferred to Phase 8)** | Branch `phase7-persistence` (PR #2). Batches 1–9 port 20 baseline sources plus partial `crack/passwords.py`, `crack/sae_recovery.py`, `wlan/sink.py` and `persist/vault.py` into `wifit3-crypto`/`wifit3-protocol`/`wifit3-storage` with baseline-mirrored unit tests; latest CI run 52096886952 (commit `6e4a88e`) green on all 7 jobs. The `JobManager` auto-crack submissions land with Phase 8's `wifit3-vault` (§41.7). |
+| Phase 8 — Vault, jobs and external-tool adapters | **Complete** | Branch `phase8-vault` (PR #3), batches 1–4 (§41.8). Batch 1: the offline `crack/` surface (native PTW WEP cracker, default PSKs, SSID variants/wordlist reading) + the 63-test handshake-crackability oracle suite. Batch 2: `wifit3-vault` core — `VaultTool` contract, shared cracking queue/state machine, built-in CPU + SAE crackers, `JobManager` over the `VaultAccess` trait (jobs.json with legacy fields, reconcile, submit/poll/actions, cracked-key persistence). Batch 3a/3b: external adapters — Hashcat (explicit-argument-vector process, status-json log, potfile keys, named-pipe keypresses, quit-grace kill escalation) and Hashtopolis (User API + JSON:API v2 client over an injectable transport, hand-rolled HTTP/1.1, background worker, ADOPTABLE re-attach). Batch 4: auto-crack wiring — the `_auto_crack`/`_auto_crack_sae` triggers cross the crate boundary as `AutoCrackRequest`s over an mpsc channel (manager owns the Vault; the reverse edge would cycle), drained at the top of `poll_jobs` with the tool-side gates. Exit criteria met: known vectors pass; cancellation/cleanup passes (stop/skip/pause, quit escalation, zombie reaping, stop-archives, jobs-dir file cleanup); absent optional tools degrade to precise errors; no external tool is misrepresented as embedded. Final CI run 52147758445 (commit `498c1cc`) green on all 7 jobs; vault 180 + storage 346 tests. |
+| Phases 4–6, 9–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); with Phase 8 complete (§41.8), the G2-independent queue is Phases 9–13 (audit workflow orchestration, platform setup, TUI replacement, maintainer tooling, packaging). |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
 
@@ -1874,6 +1876,496 @@ hardware evidence; R-001 and R-008 remain open.
 - Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
 - Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until later-phase wiring and a lockfile refresh.
 - Termux evidence was captured in a temporary directory outside git (artifact `.sha256` sidecar matched) and removed after recording here.
+
+### 41.7 Phase 7 first-batch progress (branch `phase7-persistence`, CI-green)
+
+Ported the pure/persistence half of `persist/` plus the two `crack/` format helpers the
+storage layer depends on, each with unit tests mirroring the pinned-baseline Python tests:
+
+- `wifit3-crypto::hc22000_format` (from `crack/hc22000_format.py`): `Hc22000Line`,
+  `parse_hc22000`, `read_hc22000`, `hashline_id`, `pmkid_hashline`, `eapol_hashlines`.
+  Field-count/kind agreement, hex-length and FT-identifier validation match the baseline;
+  PMKID/EAPOL line building routes through `wifit3-types::models::handshake_crack` so a
+  writable hashline and a crackable verdict can never disagree.
+- `wifit3-crypto::passwords` (subset of `crack/passwords.py`): `expand_wordlists` and
+  `SSID_VARIANTS_VERSION`. SSID-variant generation and the default-passphrase list stay in
+  `wifit3-crypto::default_passwords` (embedded asset) until the Phase 8 cracker lands.
+- `wifit3-storage::save` (from `persist/save.py`): `SaveResult`, `fresh_path`,
+  `existing_captures`, `HcFiles` (anonce/PMKID dedupe, append, consolidate),
+  `save_handshake`, `save_pmkid`, `consolidate_hc_files`, `write_wep_key`, `write_wps_pin`,
+  `write_wps_pbc`, `write_wpa_psk`. The baseline's global `Config.captures_dir` becomes an
+  explicit `captures_dir: &Path` parameter.
+- `wifit3-storage::sae_capture` (from `persist/sae_capture.py`): `SaeCapture` with
+  big-endian byte vectors for the 256-bit scalar/element/PWE fields, `sae_capture_id`,
+  `hc49800_line`, `hc51200_line`, `hc49800_path`, `write_hc49800`, `write_sae_capture`,
+  `read_sae_capture`, `save_sae_capture` (scalar dedupe). JSON key set matches
+  `audit/storage-schema.csv` row `*_sae.json`; `status` stores the `SaeCommitStatus` int.
+- `wifit3-storage::probed_ssids` (from `persist/probed_ssids.py`): `ProbedSsidFile::sync`
+  with sorted catch-up, line-break skipping, pref/dir reload and report-once-until-path-change.
+- `wifit3-storage::exhaustion` (from `persist/exhaustion.py`): `wordlist_identity`,
+  `capture_hashline_ids`, `record_exhausted`, `read_exhaustion`, `read_exhausted_wordlists`,
+  `state_search_failed`, `configured_wordlist_names`; `.meta` `exhausted`/`wordlists` keys and
+  merge/latest semantics preserved.
+- `wifit3-storage::config` (from `persist/config.py`): typed `Config` with explicit
+  `load_path`/`load_str`/`render_toml`/`save_path`/`load_default`/`save_default` instead of the
+  baseline class-level globals; legacy flat-key migration (`hashcat_path`, `wordlist_path(s)`,
+  `hashtopolis_*`) with table-wins precedence, atomic writes, and the §29.1 unknown-key
+  retention — unknown top-level keys and unknown `[cpu_crack]`/`[hashcat]`/`[hashtopolis]`
+  entries survive load→render→load, emitted with bare TOML keys where the key allows it.
+- `wifit3-storage::meta` (from `persist/meta.py`): `MetaStore` with sorted-key pretty-JSON
+  atomic writes (`indent=2, sort_keys` compatible), BSSID scan cache, `MetaFields`
+  merge/keep-unknown/remove semantics, and the `_aa-bb-cc-dd-ee-ff.meta` suffix parser —
+  an empty SSID prefix still parses, exactly as the baseline guard allows.
+- `wifit3-storage::common` (from `persist/common.py`): legacy/aggregated filename parsers and
+  the baseline regex oracles hand-written without a regex crate — `WPS_PSK_RE` `\s*`
+  backtracking (fuzz-verified against the baseline regex: 20,024 cases, 0 mismatches),
+  `WEP_KEY_HEX_RE`, the `WPS_PIN_RE` `<empty>` marker and the `SSID:` line reader;
+  `safe_ssid`/`bssid_to_dashed`/`bssid_to_colon` re-exported from `wifit3-types::text`.
+
+Deliberate typed differences (recorded, behavior-compatible): big integers are
+`Vec<u8>` big-endian rather than Python `int`; `read_exhaustion`/`read_exhausted_wordlists`
+take an explicit `&Config` instead of reading the baseline global; the default-passwords
+asset has no on-disk path in the Rust build, so its identity is only resolvable when a
+configured wordlist file exists (matches baseline "file missing → skip").
+
+Batches 2–6 (same branch, each verified by CI on all 7 jobs):
+
+- **Batch 2 — `persist/pcap.py` format layer** (`wifit3-storage::pcap`): classic pcap
+  (both endiannesses, µs/ns magic), pcapng SHB/IDB/EPB blocks with per-interface
+  `tsresol`/`fcslen`/`tsoffset`/linktype state, radiotap/Prism/AVS header stripping and
+  FCS/bad-FCS handling, truncated-record tolerance, `write_pcap` with per-frame timestamps
+  and wall-clock fallback. 24 local tests mirror `tests/persist/test_pcap.py` plus §25.3
+  edge cases. The analysis half (`FourWayHandshake`, `HandshakePcaps`, `read_handshakes`,
+  `read_access_points`) is explicitly deferred and the source row stays `skeleton-partial`.
+  Verified by CI run 52052167963 (after `manual_div_ceil` ×2 and `useless_conversion` lint fixes).
+- **Batch 3 — `persist/capture_history.py`** (`wifit3-storage::capture_history`):
+  `load_capture_index`, `summarize`, `read_wep_key`, `read_wps_psk`, `body_ssid` for both
+  legacy split names and per-AP aggregates, newest-first ordering and filename-SSID
+  fallbacks. 21 tests; CI run 52052167963 green.
+- **Batch 4 — `crack/wpa_psk.py`** (`wifit3-protocol::wpa_psk`): `mic_for`, `pmkid`,
+  `sha256_pmkid`, `is_raw_pmk`, `pmk_matches`, `hashcat_plain`, `psk_matches`, `psk_verdict`
+  across KDV 1/2/3 and FT-PSK, nonce-correction flags and router byte-order handling. CI
+  run 52055921705 green. Kept in `wifit3-protocol` because both storage and crypto callers
+  need the WPA helpers and `wifit3-types` already owns `Hc22000Line`.
+- **Batch 5 — `crack/{prng,sae,state_search}.py` and `crack/sae_recovery.py`**:
+  `wifit3-crypto::prng` (glibc TYPE_3 additive, Ralink/MediaTek 32-bit LFSR, eCos
+  simple/simplest/Knuth models and recovery, 10 tests incl. `prng_vectors.json`),
+  `wifit3-crypto::sae` (fixed-width `U256` P-256 arithmetic, SSWU/HKDF/derive_pt,
+  hunting-and-pecking and H2E PWE helpers; big integers cross the public API as big-endian
+  byte vectors), `wifit3-crypto::state_search` (rand/mask, GF(2) elimination, carry-branch
+  state search; 5 tests), and `wifit3-storage::sae_recovery` (`SaeTarget`,
+  `store_recovered_state`, `sae_target`, `passphrase_matches`; 8 tests, deferred
+  `recover_sae_capture` left `skeleton-partial`). CI run 52057194108 green after commit
+  `1c749ba` (clippy lint fixes).
+- **Batch 6 — `persist/ap_state.py` and `persist/hc22000.py`**
+  (`wifit3-storage::{ap_state,hc22000}`): per-key CURRENT/STALE/NOT VERIFIED status from
+  dated hashlines, live verifications and AP-recovered keys, explicit `captures_dir`
+  arguments instead of baseline globals, `Hc22000Import` with per-AP aggregate merge,
+  duplicate detection and `.meta` date recording (36 + 8 tests). CI run 52063212513 on
+  commit `ec97b23` green on all 7 jobs.
+- Audit registers updated through batch 6 via `scripts/generate_audit.py` (local
+  `--check` passes): `source-to-rust.csv` now marks 17 sources `ported` and 3
+  `skeleton-partial` (`crack/passwords.py`, `crack/sae_recovery.py`, `persist/pcap.py`);
+  `feature-parity.csv` records the batch 2–6 evidence rows (raw PCAP output partial,
+  capture history, import partial, MIC/PMKID conversion, PRNG recovery, SAE partial,
+  capture index, PSK status, nickname).
+- **Batch 7 — `persist/pcap.py` analysis layer and the `wlan/sink.py` offline slice**
+  (`wifit3-storage::{pcap_analysis,sink}`): `FourWayHandshake` (`from_pair`, `first_seen`,
+  `messages_label`, `matches_psk`, `write`), `HandshakePcaps` (one pcap per ANonce
+  instance, rewrite when the handshake gains frames, skip when it has none),
+  `read_handshakes` (cumulative frame dedupe, timestamp ordering across files,
+  beacon/probe-response/caller-SSID resolution, beacon/AKM backfill) and
+  `read_access_points` (sink replay with frame timestamps, probe-response-as-beacon,
+  hidden-AP decloak from the last reveal frame, PMKID extraction). `OfflineSink` ports
+  the pure model-folding half of the baseline sink: AP/client registry, per-card signal
+  smoothing with the -100 dummy guard, encryption-rank evidence retention, decloak
+  (probe response and accepted association), sibling clustering, handshake/PMKID
+  tracking incl. `confirm_pmkid_akm`, WPS M1 + beacon identity, EAP-method observation
+  with the no-username-privacy guarantee, SAE commit store (scalar keys, cap, observed
+  statuses, own-MAC exclusion), WEP unique-IV tally, own/forged-MAC registry and
+  probed-SSID recording, plus a `feed_raw_frame` convenience. Typed differences
+  (recorded): explicit `captures_dir`/`now_epoch` parameters replace the baseline
+  `Config.captures_dir`/`fresh_path` globals; `last_beacon_time` uses a
+  process-relative monotonic clock (only differences are compared); `register_forged_mac`
+  returns the registered string (baseline returns `None`). Live-only pieces stay out of
+  scope and land with the live `PacketSink` in `wifit3-wireless` (§22.3): packet
+  dashboard/`packet_stats`, async waiters/dispatch, `record_tx`/`record_injected_*`,
+  `remove_access_point`, the delayed own-MAC release and the WEP ARP/ChopChop rings.
+  Also fixed a real parity bug the new tests exposed: `wifit3-protocol::wsc::eap`
+  `eapol_eap` wrote the 802.1X Packet Body Length as `len(eap) + 4`; the baseline writes
+  `len(eap)`, and the oversized field made `WlanFrameParser` run past the frame end and
+  classify every `eap_identity_response`/`eap_wsc_response` frame as `"data"`. Regression
+  tests: length-field agreement in `eapol_framing_lengths` and an end-to-end
+  `identity_response_frame_parses_as_eap`. 87 new local tests mirror
+  `tests/wlan/test_sink.py`, `tests/wlan/test_sink_sae.py`, the picture edges of
+  `tests/wlan/test_sink_picture.py` and the analysis half of
+  `tests/persist/test_pcap.py` (incl. the UTF-8/Latin-1/GBK SSID cases); `wifit3-storage`
+  232/232 and the full `wifit3-protocol` suite pass, `cargo fmt --all --check` and
+  workspace clippy are clean. Audit registers regenerated: `persist/pcap.py` now
+  `ported` (analysis row points at `pcap_analysis.rs`), `wlan/sink.py` added as
+  `skeleton-partial` with the live-half deferral noted. CI run 52081089590 on
+  commit `9fcc24b` green on all 7 jobs (after the `unused_assignments` fix for the
+  `recompute_siblings` match).
+
+- **Batch 8 — `persist/capture_import.py`** (`wifit3-storage::capture_import` +
+  `wifit3-storage::zip`): `CaptureImport` composes `Hc22000Import` (the baseline
+  inherits it). `add_paths` walks directories recursively, skips anything under
+  the captures directory and reports per-file problems; `.hc22000`, pcap, key
+  `.txt`, `.potfile` and `.meta` files dispatch like the baseline; `.meta` files
+  merge by key (dicts merged recursively, lists unioned, any other existing value
+  kept) and a nickname reaches the config only when the BSSID has none. The
+  potfile grammar (`HASHCAT_POTFILE_LINE_RE`, `WPA_SEC_POTFILE_LINE_RE`) is
+  hand-written without a regex crate, including the `$HEX[...]` plaintext
+  decoding and the colon-count skip accounting. pcap import dates each 4-way
+  hashline by its M2 frame and each PMKID by the earliest message carrying the
+  PMKID, and `write_pcaps` emits one pcap per ANonce instance the captures
+  directory does not already hold, named by the first frame's time.
+  `wifit3-storage::zip` is the hand-written ZIP reader §25.4 requires: EOCD /
+  central-directory / local-header parsing, stored and raw-DEFLATE entries
+  (canonical-Huffman inflate written from RFC 1951), CRC-32 verification through
+  `wifit3-crypto`, and DOS date/time to epoch conversion. Import hardening beyond
+  the baseline: entry-count cap (10,000), per-entry decompressed cap (64 MiB),
+  ZIP64 rejection, and skipping of `..`/absolute member names and symlink
+  entries. Typed differences (recorded): explicit `captures_dir`/`save_pcap`/
+  `Config` parameters replace the baseline globals; DOS timestamps are read as
+  UTC (Termux has no timezone database, so local time is UTC there); a zip read
+  error becomes a per-file problem instead of propagating; `save_psks`/
+  `_save_psk` defer to the Vault batch, so the source row stays `skeleton-partial`
+  and the potfile tests assert the collected lists instead of Vault state. 29 new
+  local tests (11 zip, 18 capture import) mirror `tests/persist/test_capture_import.py`
+  (minus the three Vault-dependent assertions) plus the zip hardening cases;
+  `wifit3-storage` 261/261, fmt and storage clippy clean. CI run 52086275788 on
+  commit `eca9bb0` green on all 7 jobs.
+
+- **Batch 9 — `persist/vault.py` + `capture_import::save_psks`**
+  (`wifit3-storage::vault`, `wifit3-storage::zip` writer, `capture_import`):
+  the Vault caches the capture index (`load_capture_index`) and each AP's
+  `ApState` and `pcap_handshakes`, with baseline revision/change-listener
+  semantics (`revision`, `notify_changed`, `subscribe`, `refresh`). Ported: the
+  read side (`persisted`, `cached_ap_state`, `ap_state`, `pcap_handshakes`,
+  `ssid`, `displayed_ssid`, `_ssid_capture` PSK-files-last ordering,
+  `all_captures`, `capture_payload`, `summary`, `detailed_summary` with the
+  kind-label order, the `has_*` predicates, `wps_capture`), the credential
+  lookups (`known_psk`/`_saved_psk`/`has_psk`, `verify_wpa_psk`), synchronous
+  `propagate_verified_psk` over `_related_aps` (SSID family via `strip_suffix`
+  from `wifit3-fingerprint` — storage gains that dependency, acyclic — or
+  sibling BSSIDs via `OfflineSink`), the auto-crack threshold functions, the
+  key writes (`save_wep_key`, `save_wps_pin`, `save_wps_pbc`, `save_wpa_psk`,
+  `_saved_key` dedupe, `_record_key_recovered_again`, `record_live_verification`),
+  the hashline saves (`save_handshake`/`save_pmkid` through `_save_hashlines`
+  with `.meta` date recording, PSK verdicts and related-AP key adoption, plus
+  the `save_pcap` handshake-pcap indexing), `save_sae_commit` (hidden-SSID
+  guard, related-AP PWE adoption), `delete_ap`/`delete_key`/`_delete_files`,
+  `recover_sae_pwe`, `write_missing_hc49800_files`, the legacy `.hc22000`
+  consolidation counts, `move_nicknames_to_config`, `zip_captures` (through the
+  new hand-written ZIP *writer* in `wifit3-storage::zip`: stored entries with
+  CRC-32 and DOS timestamps — the baseline deflates; a hand-written compressor
+  is out of scope and stored entries are valid ZIPs) and `open_directory`
+  (`file_manager_command`: xdg-open/open/explorer, spawn-only).
+  `capture_import::save_psks`/`_save_psk` completed over the Vault (key-file
+  PSKs gated on a handshake/PMKID, wpa-sec PSKs, hashcat potfile PMK matching
+  with the unmatched-line accounting). Typed differences (recorded): the Vault
+  owns a `Config` snapshot that `refresh` re-points at (the baseline reads
+  mutated class globals); propagation is synchronous (the baseline uses a
+  one-worker executor); `ssid_family` lowercases instead of NFKC-normalize +
+  casefold (no Unicode-normalization crate in the dependency policy; identical
+  for ASCII SSIDs); the ported index load is infallible so `errors` stays empty
+  until a fallible path lands; Python object-identity assertions became
+  value-stability assertions; Windows opens the captures directory with
+  Explorer instead of `os.startfile`. Deferred to `wifit3-vault` (plan §8.2):
+  the `JobManager` auto-crack submissions (`_auto_crack`/`_auto_crack_sae` call
+  sites carry the marker) and `add_probed_ssids`, so the `vault.py` row stays
+  `skeleton-partial`. 50 new local tests mirror the read/write and WPS-vault
+  portions of `tests/persist/test_vault.py`, `tests/persist/test_vault_wps.py`
+  and the deferred `tests/persist/test_capture_import.py` PSK tests; two caught
+  real parity gaps (the family key's leading-whitespace strip; the potfile ESSID
+  field is hex text the baseline decodes). Storage 342/342, fmt and clippy
+  clean. CI run 52096886952 on commit `6e4a88e` green on all 7 jobs.
+
+Still pending in Phase 7: nothing — the `JobManager` auto-crack coupling lands
+with Phase 8's `wifit3-vault`.
+
+Batch 1 verification evidence:
+
+- CI run 52036288304 (commit `d9f437d`, PR #2) green on all 7 jobs: audit-verify (generators
+  `--check`), formatting, clippy `-D warnings --all-targets --all-features` + workspace unit
+  tests, cargo-deny, and the linux-x64 / linux-arm64 / android-arm64 builds with smoke tests.
+- `Cargo.lock` was deliberately absent so CI bootstrapped it (`cargo generate-lockfile` +
+  `cargo-lock` artifact); restored from run 52036288304's artifact (84 packages,
+  `serde_json` 1.0.157, `toml` 0.8.23) in commit `8142f66`, and CI run 52039780129 on that
+  commit is green with `--locked` builds.
+- Formatting is applied locally with the Termux `rust` package's rustfmt 1.11
+  (`cargo fmt --all`) before each push; the CI `Formatting` job remains the gate.
+- Registers regenerated via `scripts/generate_audit.py` (local `--check` passes):
+  `source-to-rust.csv` marks the 8 fully-ported batch-1 sources `ported` and
+  `crack/passwords.py` `skeleton-partial` (its remainder is deferred to the Phase 8 cracker);
+  `audit/feature-parity.csv` + `migration/feature-parity.csv` record 5 `ported-phase-7`
+  features (aggregate HC22000, split/legacy file compatibility, dedupe, metadata,
+  wordlist history/exhaustion).
+- Baseline-parity fixes proven against the pinned oracle: `read_wps_psk` replicates the
+  `^PSK:\s*(.+)$` MULTILINE backtracking (20,024-case fuzz, 0 mismatches); the legacy
+  `wordlist_path` test input uses single backslashes exactly as the baseline test's raw
+  string; `meta_bssid_from_name` accepts the empty-SSID-prefix form the baseline guard allows.
+
+### 41.8 Phase 8 progress (branch `phase8-vault`)
+
+Batch 1 — the offline `crack/` surface completes and the Phase 3 handshake-crackability
+port gains its oracle test suite:
+
+- `wifit3-crypto::wep` (from `crack/wep.py`): `rc4_keystream`,
+  `keystream_from_arp_cipher`/`ARP_REQUEST_PLAINTEXT` and the native PTW cracker
+  (`PtwCracker`: additive per-IV root-sum votes via the first three public KSA steps,
+  bounded best-first "fudge" search with stable vote ranking, tolerant verification that
+  evicts odd-packet-outs). `tests/crack/test_wep_crack.py` ported 1:1 — the pickle
+  round-trip becomes a `Clone` round-trip, the synthetic-IV generator a seeded LCG;
+  40-/104-bit recovery, odd-packet tolerance and the no-false-key guard all pass. The
+  RC4 known-answer test immediately caught a real porting bug (the PRGA output must be
+  `S[(S[i]+S[j]) & 0xFF]`, not the raw sum), which is the point of the KAT.
+- `wifit3-crypto::default_psks` (from `crack/default_psks.py`): `bssid_as_psk` and the
+  validity-filtered, deduped `default_psks`; `tests/crack/test_default_psks.py` ported.
+- `wifit3-crypto::passwords` completed (remainder of `crack/passwords.py`):
+  `ssid_variants` (cases, suffixes, leetspeak, separators, common/year suffixes,
+  0–9999 with the 8-byte padding rule), the byte-path `ssid_variants_bytes` for
+  non-UTF-8 SSIDs, `all_ssid_variants` (defaults first, `$HEX[...]` encoding for
+  unencodable candidates), the capped `ssid_passwords`, and text-mode wordlist reading
+  with Python `errors="ignore"` byte-drop semantics (not U+FFFD replacement) and
+  `\r\n`/`\r`/`\n` boundaries. `tests/crack/test_passwords.py` ported (7 tests incl.
+  the `Café`/`Caf\xe9`/Cyrillic `$HEX[...]` vectors).
+- `tests/crack/test_wpa_handshake.py` (63 tests) ported against the Phase 3
+  `wifit3-types::models::handshake_crack`: 59 pure-crackability tests in-crate, and the
+  3 hashline-binding halves (`eapol_hashlines`/`pmkid_hashline` withholding for reserved,
+  vendor and mixed-Enterprise AKMs) in `wifit3-crypto::hc22000_format` (types cannot
+  depend on crypto). All 62 pass on first run — the Phase 3 port is now oracle-verified,
+  including the arrival-order binding rules (lone-M2 nearest-M1, reconnect spam,
+  NC-tolerance gaps, M4 keystone withholding).
+- Audit registers regenerated: `crack/handshake.py` → `ported` (destination corrected to
+  `wifit3-types/src/models/handshake_crack.rs`), `crack/wep.py` + `crack/default_psks.py`
+  → `ported` (new `PHASE8_PORTED` map), `crack/passwords.py` `skeleton-partial` →
+  `ported`. Local: `wifit3-types` 89, `wifit3-crypto` 67, `wifit3-storage` 342 tests;
+  fmt + clippy clean. CI run 52102235416 on commit `42a486c` (PR #3) green on all 7 jobs.
+
+Batch 2 — the `wifit3-vault` core: `VaultTool` contract, the shared cracking queue and
+both built-in CPU crackers, plus the `JobManager`:
+
+- `wifit3-storage::VaultAccess` (new trait beside `Vault`): the manager-relevant slice
+  of the Vault surface (`all_captures`, `ap_state`, `save_wpa_psk`,
+  `propagate_verified_psk`, `notify_changed`), implemented for `Vault` by forwarding, so
+  tests and alternate owners can stand in without a full on-disk index. Exported from
+  `wifit3-storage`.
+- `wifit3-vault` rewritten as the behavioral layer: `lib.rs` re-exports the canonical
+  `wifit3-types::models::jobs` / `wifit3-types::models::access_point` vocabulary and
+  keeps the crate-local `JOB_RECORD_SCHEMA_VERSION`, `JOB_PERSISTED_FIELDS` (16 fields,
+  baseline `asdict` order) and `DEFAULT_DISPLAY_NAME`; the duplicate enums/types from the
+  Phase 5 skeleton are gone (the baseline has no `JobRecordV1`).
+- `tools/base.rs` (from `vault/tools/base.py`): the `VaultTool` trait
+  (`name`/`label`/`description`/`capabilities`/`capture_types`/`can_crack`/`launch`/
+  `poll_status`/`auto_crack_config`/`apply`), `jobs_dir`/`job_file` and
+  `require_hashlines`.
+- `tools/run_state.rs`: `RunShared`/`RunHandle` — one mutex + condvar per wordlist run
+  replacing the baseline's `threading.Event`s and cross-thread attributes (stop/pause
+  flags, tried/total counters, keys, exhausted/error/lines-empty), with the snapshot
+  semantics `poll_status` reads.
+- `tools/cracker.rs` (from `vault/tools/cracker.py`): `CrackQueue` (the baseline's
+  `WordlistQueue` + `SsidPasswordsQueue` merged: `tool_state` persistence, SSID-passwords
+  slot, labels, identities) and the `Cracker` trait (the `CrackerTool` state machine:
+  `apply` PAUSE/RESUME/SKIP/STOP, `wordlist_ended`, exhaustion recording with
+  `SSID_VARIANTS_NAME`/identity rules, progress/running/cracked/exhausted result
+  strings). The embedded default-passphrase list travels as a virtual sentinel queue
+  entry (`builtin/default_passwords.txt`, identity `default-passwords:v1`) instead of a
+  resolved file path — a typed difference recorded here because the Rust build embeds
+  the asset (plan §11.1).
+- `tools/cpu_crack.rs` (from `vault/tools/cpu_crack.py`): `CpuCrackTool` — wordlist
+  expansion with the not-found error, default-passwords sentinel insert + dedupe,
+  per-entry identity capture, SSID-variant slot ordering (probed SSIDs before the first
+  wordlist), `LinesByEssid` first-seen grouping with per-(password, ESSID) PMK
+  derivation, the worker thread with pause/stop gating, adoption (`poll_status` with no
+  live run restarts paused), wordlist-change detection, and `_running_actions`
+  STOP-only-while-stopped/skipping. Test hooks: injectable `derive_pmk` and
+  default-password source.
+- `tools/sae_crack.rs` (from `vault/tools/sae_crack.py`): `SaeCpuCrackTool` — SAE-only
+  `capture_types`, `can_crack` always false, per-run capture re-read with
+  `sae_target`/`passphrase_matches` from `wifit3-storage::sae_recovery`, Commit-id-keyed
+  exhaustion (`sae_capture_id`), SSID-variant fallback from `capture.ssid_bytes`, and
+  immediate cracked-on-keys polling.
+- `manager.rs` (from `vault/manager.py`): `JobManager` over `Box<dyn VaultAccess>` —
+  insertion-ordered job map (baseline `dict` semantics for `jobs.json` order), tools
+  registry, `load`/`save` with the legacy `automatic` alias, missing-`hashlines_path`
+  fallback and corrupt-file reset; `reconcile_on_startup` (adoptable/live/dead/
+  no-state/unadoptable branches, `Reconcile failed: …` isolation); `submit_job` with
+  display-name, `_2`-suffix id collisions and hashlines written under `jobs/`;
+  `poll_jobs` with the lazy once-per-poll capture lookup, singleton slot accounting,
+  launch/poll error branches, cracked-key persistence (per-cracked-line SSIDs,
+  propagation logging, status-key preference), `key_status` CURRENT stop/promote rules,
+  moved-on notification; stop/skip/pause/resume/clear (`{job_id}.`-prefixed file
+  removal only), `kill_all_running` (KILLABLE non-ADOPTABLE only) and reversed
+  `get_active_jobs`. Batch 2 registers only the two CPU crackers; Hashcat/Hashtopolis
+  land with batch 3.
+- Tests ported from the baseline: `test_cpu_crack.py` 18/18 (KDV 1/2/3 anonce
+  correction, SHA256 PMKID `***03`, hashcat example key, not-found/move-on, probed-SSID
+  ordering via a `derive_pmk` spy, one-PMK-per-(password, ESSID), stop/pause gating with
+  a condvar gate replacing `mocker`, launch rejection, auto-crack config, default
+  passwords box, no-source refusal, skip-without-recording, exhausted-probed-nothing);
+  `test_sae_crack.py` 10/10 (H2E 126 + H&P 0 stored PWE, exhausted not-found, old
+  capture error, unreadable launch refusal, running actions, own-SSID variants,
+  no-source refusal, Commit-keyed exhaustion, registration, never-offered-for-hashlines);
+  `test_manager.py` 39/40 (all except `test_reconcile_recovers_the_key_of_a_hashcat_job_
+  from_an_older_jobs_json`, deferred to batch 3 with the Hashcat adapter; the async
+  propagation-failure test becomes a synchronous `Err` assertion); `test_cracker.py`
+  queue-label case in `tools/cracker.rs`. 69 vault tests total, all passing.
+- Typed differences recorded: sentinel default-passwords entry/identity; `submit_job`
+  returns `Err` for an unknown tool instead of raising `KeyError`; `jobs.json` load
+  iterates `serde_json`'s object order (BTreeMap-sorted keys) rather than Python file
+  order — insertion order is preserved for everything the manager itself writes and
+  reads back through `OrderedJobs`; reconcile/poll are synchronous (no futures).
+- Local: `wifit3-vault` 69 tests, `wifit3-storage` 342 tests; `cargo check --workspace`
+  clean; fmt + clippy (`-D warnings`) clean on `wifit3-vault`. Audit registers
+  regenerated (`vault/tools/{base,cracker,cpu_crack,sae_crack}.py` + `vault/manager.py`
+  → `ported`; `--check` passes). CI run 52121237995 on commit `6517c80` (PR #3) green
+  on all 7 jobs (formatting, clippy+unit tests, linux-x64/arm64 + android-arm64
+  builds, dependency/licence audit, audit registers + policy gates).
+
+Batch 3a — the Hashcat adapter (external process) lands; the deferred hashcat
+reconcile test is recovered:
+
+- `wifit3-vault::tools::hashcat` (from `vault/tools/hashcat.py`): `HashcatTool`
+  drives one external `hashcat` per queue entry. The executable comes from
+  `job.config["hashcat_exe"]` and the command is an explicit argument vector
+  (`-m 22000 --potfile-path … --status --status-json --status-timer 1 [user args]
+  <hashlines> <wordlist>`) — never a shell, satisfying the packaging gate. The
+  `--status-json` log tail is parsed for status/percent (status 5 → "Exhausted",
+  6 → "Cracked!"), recovered keys are read straight from the potfile
+  (`hashcat_plain`), a stale session pidfile from a killed run is removed, and
+  stop/pause/resume are delivered as `q`/`p`/`r` keypresses with a 10 s quit
+  grace that escalates to a kill. Process liveness uses the tracked handle when
+  present and `kill(pid, 0)` + `/proc/<pid>/exe` image identity otherwise (PID-reuse
+  guard), with zombie reaping (`terminate`+`wait`, deferred when a hashcat hangs on
+  exit). `HashcatQueue` extends the wordlist queue with the log offset, keypress
+  pipe, quit timestamp, SSID-passwords temp list and potfile path.
+- `wifit3-vault::tools::hashcat_keypress` (from `vault/tools/hashcat_keypress.py`):
+  the POSIX keypress channel — hashcat's stdin is a named pipe beside its log
+  (`libc::mkfifo`, opened `O_RDWR`), and `send` writes a keypress, detecting an
+  exited hashcat via `ENXIO`. The `Proc` trait (poll/terminate/wait/kill) wraps
+  `std::process::Child` and is injectable for tests.
+- `Cracker` is now generic over `CrackerQueue` (`Cracker<Q: CrackerQueue>`),
+  mirroring the baseline's `CrackerTool[QueueT]`; `HashcatQueue` reuses the
+  apply/wordlist_ended/exhaustion state machine. A typed difference: the baseline
+  relies on Python's virtual `current_name`, so `HashcatQueue` overrides
+  `current_name`/`label` directly (Rust has no virtual dispatch through the base
+  queue).
+- `JobManager::new` registers `HashcatTool` alongside the two CPU crackers; the
+  deferred `test_reconcile_recovers_the_key_of_a_hashcat_job_from_an_older_jobs_json`
+  is ported and passes (an adopted RUNNING hashcat job recovers its key from the
+  capture's potfile and persists it under the cracked line's SSID).
+- Tests: `test_hashcat.py` ported (46 tests — status/potfile, wordlist queue
+  advance/skip/stop, default+SSID-password ordering, pidfile cleanup, keypress
+  quit/pause/resume with kill escalation, log-tail reading, progress parsing,
+  process identity, `split_args`) and `test_hashcat_keypress.py` POSIX cases (4).
+  Deterministic liveness: tests that need a *dead* pid use a reaped child rather
+  than a fixed number, because this Termux host has a foreign-owned pid 4242 that
+  `kill(pid, 0)` answers EPERM (alive) for. Vault suite now 132 tests, all green.
+- Typed differences recorded: the Windows `CONIN$` console-input path
+  (`hashcat_console.py`) is a separate parity target (plan §26.4) and is not part
+  of the linux/arm64/android build — those platforms use the POSIX named pipe, and
+  a hashcat that takes no keypresses simply loses the pause button (Stop escalates
+  to a kill), exactly as the baseline does when its console helper is unavailable.
+  `hashcat_console.py` is recorded `skeleton-partial` for that reason.
+- Local: vault 132 tests; `cargo check --workspace` clean; fmt + clippy
+  (`-D warnings`) clean. Audit registers regenerated (`vault/tools/hashcat.py` +
+  `vault/tools/hashcat_keypress.py` → `ported`, `hashcat_console.py` →
+  `skeleton-partial`; `--check` passes). CI run 52130659546 on commit `8d2eea1`
+  (PR #3) green on all 7 jobs.
+
+Batch 3b — the Hashtopolis adapter (server-side cracking) lands:
+
+- `wifit3-vault::tools::hashtopolis_api` (from `vault/tools/hashtopolis_api.py`):
+  the Hashtopolis client. A JWT access key drives JSON:API v2 (`/api/v2`); any
+  other key the User API (`POST /api/user.php`). Both API families are ported with
+  their pagination (`page[after]` cursor loop), the server-error / unreachable /
+  invalid-url taxonomy (`HashtopolisError::{Error, Unreachable}`), base64 hashlist
+  paste, and the v2 "newest hashcat version" preference for a binary that declares
+  WPA (22000) hashtypes. The HTTP layer is an injectable `Transport` trait, so the
+  whole protocol is tested without a network; `HttpTransport` is a hand-rolled
+  HTTP/1.1 client over `TcpStream` (no external HTTP dependency, honouring the
+  one-binary contract and the "no wasteful downloads" constraint).
+- `wifit3-vault::tools::hashtopolis` (from `vault/tools/hashtopolis.py`):
+  `HashtopolisTool` — a background worker uploads the WPA\*01/02 hashlines, creates
+  the task and polls `task_progress`/`cracked_keys`; `poll_status` reads the cached
+  result and re-attaches an ADOPTABLE job from `job.api_id` after a relaunch; stop
+  archives the server task; an unreachable server keeps the job RUNNING (the worker
+  retries) while a server error ends it as ERROR. `uploadable_hashlines` and the
+  FT-PSK exclusion match the baseline.
+- `JobManager::new` registers `HashtopolisTool` alongside Hashcat and the two CPU
+  crackers, completing the baseline's tool set for the offline job layer.
+- Tests: `test_hashtopolis.py` ported — 29 API-client cases against a mock
+  `Transport` (v1 + v2, pagination, error taxonomy, malformed replies, base64
+  paste, archive PATCH) and 14 tool cases against a scripted fake API (cracked /
+  exhausted / no-agent / server-error / unreachable-keeps-running / stop-archives /
+  relaunch-adoption / other-server-refusal / server-recorded-without-key /
+  uploadable-kinds / FT-only-not-crackable / auto-crack config / JWT v2 endpoint).
+  Vault suite now 175 tests, all green.
+- Typed differences recorded: HTTPS is not carried by this build (no TLS stack);
+  `HttpTransport` turns it into a clean `Unreachable`/`Connect` error rather than
+  linking rustls, consistent with the graceful-degradation rule (plan §8.2/§26.4).
+  URL validation lives in `HttpTransport::parse_url` (empty/odd schemes and
+  unbracketed IPv6 literals are `InvalidUrl`), mirroring urllib's `ValueError` /
+  `InvalidURL`. The manager-level "reconcile adopts a running Hashtopolis job"
+  case is covered at the tool level (`relaunched_app_polls_the_existing_task`);
+  wiring it through `JobManager` needs a fake API injected into a registered tool
+  and is folded into the batch-4 auto-crack work.
+- Local: vault 175 tests; `cargo check --workspace` clean; fmt + clippy
+  (`-D warnings`) clean. Audit registers regenerated (`vault/tools/hashtopolis.py`
+  + `vault/tools/hashtopolis_api.py` → `ported`; `--check` passes).
+- Decision — repository visibility: `rifanasad/wifit3-rs` was switched from private
+  to **public** (operator decision). GitHub Actions is metered against the account
+  billing/spending limit for private repos, which had rejected every job of this
+  batch's first run (52137518097, "account payments have failed or your spending
+  limit needs to be increased"); on a public repo Actions is free and unlimited, so
+  the rerun of the same commit went green on all 7 jobs. No source change was
+  involved — the batch-3b tree is byte-identical to the run that first failed.
+- CI run 52137518097 (rerun) on commit `cda651d` (PR #3) green on all 7 jobs
+  (formatting, clippy+unit tests, linux-x64/arm64 + android-arm64 builds,
+  dependency/licence audit, audit registers + policy gates).
+
+Batch 4 — auto-crack wiring completes the offline job layer: the baseline's
+`Vault._auto_crack`/`_auto_crack_sae` triggers now reach the `JobManager`.
+
+- Decision — breaking the Vault↔JobManager cycle: the baseline's `Vault` owns
+  `JobManager(self)` and submits auto-crack jobs synchronously from inside the
+  save paths, but the port fixed the ownership direction in batch 2 (the manager
+  owns `Box<dyn VaultAccess>`), so the reverse edge would be an ownership cycle.
+  Chosen resolution (operator mandate to deepen the plan where it is thin): an
+  **mpsc channel carrying data only**. `wifit3-storage` defines
+  `AutoCrackRequest` (tool name, capture, uncracked raw hashlines, probed SSIDs,
+  SAE flag) and the `Vault` gains `set_auto_crack_sink(Sender)`; the save paths
+  apply the baseline's storage-side conditions (a named `Config.auto_crack` tool,
+  non-CURRENT status, `crosses_auto_crack_threshold` or a newly-stale status, a
+  hashline capture; for SAE: the first Commit, non-public-key method) and offer a
+  request. `JobManager` gains `set_auto_crack_receiver` and drains it at the top
+  of `poll_jobs`, applying the tool-side gates (`auto_crack_config`, `can_crack`,
+  probed-SSID injection via the shared `with_probed_ssids`) before `submit_job`.
+  Typed difference: a submission lands within one poll tick of its triggering
+  save instead of synchronously inside it; since the UI polls jobs on a timer and
+  the drained job launches in the same tick, the observable behaviour (job
+  appears and starts on the next poll) is preserved. The alternative
+  (a synchronous callback into the manager) was rejected: it needs a lifetime
+  parameter on `Vault` or reintroduces the cycle.
+- `Vault::add_probed_ssids`/`probed_ssids` completed (the baseline's
+  session-probed-SSID injection, sorted, applied only when the tool's config asks
+  for `probed_ssid_passwords`); `with_probed_ssids` is shared with the manager so
+  both paths inject identically.
+- The four deferred storage assertions are recovered: a matching known PSK, a
+  related-AP key cracking a Commit (CURRENT), and a cracked PBC capture submit
+  nothing; a capture refuting a CURRENT PBC key submits exactly one request
+  carrying the AP's uncracked hashlines. New mechanism tests cover the
+  hashlines and SAE happy paths, the public-key-method SAE gate, and
+  `add_probed_ssids`; five manager tests cover the drain (submit + same-tick
+  launch, unconfigured/cannot-crack/unknown-tool drops, SAE skipping the
+  `can_crack` gate).
+- Local: vault 180 tests, storage 346 tests; `cargo check --workspace` clean;
+  fmt + clippy (`-D warnings`) clean. Audit registers regenerated
+  (`persist/vault.py` `skeleton-partial` → `ported` with the channel note;
+  `--check` passes). CI run 52147758445 on commit `498c1cc` (PR #3) green on
+  all 7 jobs.
 
 
 ---

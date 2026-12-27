@@ -25,6 +25,7 @@ pub mod rsn;
 pub mod sae;
 pub mod wep;
 pub mod wpa;
+pub mod wpa_psk;
 pub mod wsc;
 
 /// libpcap DLT/LINKTYPE values handled by the baseline capture reader.

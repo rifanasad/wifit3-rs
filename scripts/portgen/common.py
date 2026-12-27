@@ -620,6 +620,7 @@ def tool_disposition(path: str) -> str:
 
 
 PHASE3_PORTED = {
+    "crack/handshake.py": ("wifit3-types", "crates/wifit3-types/src/models/handshake_crack.rs", "Ported handshake crackability, pairing and hc22000 line building; tests/crack/test_wpa_handshake.py ported with the Phase 8 batch (59 tests in wifit3-types, hashline-binding halves in wifit3-crypto)."),
     "text.py": ("wifit3-types", "crates/wifit3-types/src/text.rs", "Ported with SSID sanitization/display helpers and golden tests."),
     "dot11/__init__.py": ("wifit3-protocol", "crates/wifit3-protocol/src/lib.rs", "Ported protocol module surface and re-exports."),
     "dot11/aes_cmac.py": ("wifit3-crypto", "crates/wifit3-crypto/src/aes.rs", "Ported AES-128/CBC/CMAC primitives with RFC 4493 vectors."),
@@ -664,6 +665,211 @@ PHASE3_PORTED = {
 }
 
 
+PHASE7_PORTED = {
+    "crack/hc22000_format.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/hc22000_format.rs",
+        "ported",
+        "Ported Hashcat 22000 line format: parse/read, hashline ids, PMKID/EAPOL builders.",
+    ),
+    "crack/passwords.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/passwords.rs",
+        "ported",
+        "Ported expand_wordlists, SSID variants (cases, suffixes, leetspeak, numbers), all_ssid_variants with $HEX encoding for non-UTF-8 SSIDs, ssid_passwords cap and text-mode wordlist reading; the embedded list is generated_data::DEFAULT_PASSWORDS_ASSET.",
+    ),
+    "crack/prng.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/prng.rs",
+        "ported",
+        "Ported glibc, Ralink/MediaTek LFSR and eCos PRNG models plus nonce/seed recovery.",
+    ),
+    "crack/sae.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/sae.rs",
+        "ported",
+        "Ported SAE P-256 arithmetic, SSWU/HKDF derive_pt and H2E/hunting-and-pecking PWE helpers with fixed-width U256.",
+    ),
+    "crack/sae_recovery.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/sae_recovery.rs",
+        "skeleton-partial",
+        "Ported SaeTarget, store_recovered_state, sae_target and passphrase_matches; recover_sae_capture deferred to Phase 8/9 campaign callers.",
+    ),
+    "crack/state_search.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/state_search.rs",
+        "ported",
+        "Ported rand/mask extraction, GF(2) equation solving and scalar-to-PRNG-state recovery.",
+    ),
+    "crack/wpa_psk.py": (
+        "wifit3-protocol",
+        "crates/wifit3-protocol/src/wpa_psk.rs",
+        "ported",
+        "Ported PMK/PMKID/MIC matching, hashcat plain decoding and psk_verdict across KDV 1/2/3 and FT.",
+    ),
+    "persist/ap_state.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/ap_state.rs",
+        "ported",
+        "Ported .meta AP state: hashlines, keys, CURRENT/STALE/NOT VERIFIED status, live verifications and capture records.",
+    ),
+    "persist/capture_history.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/capture_history.rs",
+        "ported",
+        "Ported legacy/aggregate capture index, payload readers and summary counts.",
+    ),
+    "persist/common.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/common.rs",
+        "ported",
+        "Ported filename/regex helpers; safe_ssid and BSSID conversion re-exported from wifit3-types/src/text.rs.",
+    ),
+    "persist/config.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/config.rs",
+        "ported",
+        "Ported TOML config model: typed load/save, legacy migration, unknown-key retention (plan 29.1), atomic writes.",
+    ),
+    "persist/exhaustion.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/exhaustion.rs",
+        "ported",
+        "Ported wordlist exhaustion records in .meta with merge/latest semantics.",
+    ),
+    "persist/hc22000.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/hc22000.rs",
+        "ported",
+        "Ported Hashcat 22000 import/dedupe into per-AP aggregate files and .meta dates.",
+    ),
+    "persist/meta.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/meta.rs",
+        "ported",
+        "Ported .meta JSON store: sorted-key atomic writes, BSSID scan cache, field updates.",
+    ),
+    "persist/pcap.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/pcap.rs",
+        "ported",
+        "Ported classic pcap/pcapng read/write, link-layer stripping and radiotap/FCS handling; the analysis half (FourWayHandshake, HandshakePcaps, read_handshakes, read_access_points) lives in crates/wifit3-storage/src/pcap_analysis.rs.",
+    ),
+    "persist/probed_ssids.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/probed_ssids.rs",
+        "ported",
+        "Ported append-only probed-SSID wordlist with report-once errors.",
+    ),
+    "persist/sae_capture.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/sae_capture.rs",
+        "ported",
+        "Ported SAE capture JSON/hc49800/hc51200 writers and scalar-dedupe reader.",
+    ),
+    "persist/save.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/save.rs",
+        "ported",
+        "Ported capture save layer: fresh paths, hc22000 dedupe/consolidate, credential writers.",
+    ),
+    "persist/capture_import.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/capture_import.rs",
+        "ported",
+        "Ported directory/zip/pcap/hc22000/potfile/.meta import through the hand-written ZIP reader in crates/wifit3-storage/src/zip.rs (stored+deflate, CRC verification, entry/byte caps, traversal and symlink rejection, plan 25.4), plus save_psks/_save_psk over the Vault.",
+    ),
+    "persist/vault.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/vault.rs",
+        "ported",
+        "Ported the Vault: capture index cache, ap_state/pcap_handshakes caches with revisions and change listeners, reads/summary, SSID-family/sibling propagation (synchronous), the key and hashline/PMKID/SAE-commit saves, delete/recover/legacy-consolidation/zip-export/nickname-maintenance paths, add_probed_ssids/probed_ssids, and the _auto_crack/_auto_crack_sae triggers. Typed difference (plan 8.2/22.3): the manager owns the Vault, so auto-crack submissions cross the crate boundary as data over an mpsc channel (AutoCrackRequest) drained by wifit3-vault's JobManager at the top of poll_jobs, instead of the baseline's synchronous in-save submit_job call.",
+    ),
+    "wlan/sink.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/sink.rs",
+        "skeleton-partial",
+        "OfflineSink ports the pure model-folding half (AP/client registry, signal smoothing, decloak, siblings, handshake/PMKID, WPS identity, SAE commits, WEP IV tally, own-MAC registry) where persist/pcap.rs analysis needs it; packet_stats, async waiters, TX/injection helpers, remove_access_point, delayed own-MAC release and the WEP ARP/ChopChop rings land with the live PacketSink in wifit3-wireless (plan 22.3).",
+    ),
+}
+
+PHASE8_PORTED = {
+    "crack/default_psks.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/default_psks.rs",
+        "ported",
+        "Ported the BSSID-derived default-passphrase algorithms (bssid_as_psk) with the WPA-passphrase validity filter and dedup; tests/crack/test_default_psks.py ported.",
+    ),
+    "crack/wep.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/wep.rs",
+        "ported",
+        "Ported RC4 keystream, ARP known-plaintext keystream recovery and the native PTW cracker (additive per-IV votes, bounded best-first search, tolerant verification); tests/crack/test_wep_crack.py ported (the pickle round-trip becomes a Clone round-trip).",
+    ),
+    "vault/tools/base.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/base.rs",
+        "ported",
+        "Ported the VaultTool trait (name/label/capabilities/capture_types/can_crack/launch/poll_status/auto_crack_config/apply), the jobs-dir layout and require_hashlines; tests/vault/test_cracker.py's queue-label case ported in tools/cracker.rs.",
+    ),
+    "vault/tools/cracker.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/cracker.rs",
+        "ported",
+        "Ported the shared wordlist queue (CrackQueue: tool_state persistence, SSID-passwords slot, labels) and the CrackerTool state machine (apply/wordlist_ended/exhaustion recording/progress strings) as the Cracker trait plus result helpers.",
+    ),
+    "vault/tools/cpu_crack.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/cpu_crack.rs",
+        "ported",
+        "Ported the built-in CPU cracker (wordlist expansion, default-passwords sentinel entry, SSID-variant ordering, per-ESSID PMK derivation with injectable derive_pmk hook, stop/pause/skip, adoption and exhaustion); tests/vault/test_cpu_crack.py ported 1:1 (18 tests).",
+    ),
+    "vault/tools/sae_crack.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/sae_crack.rs",
+        "ported",
+        "Ported the built-in SAE cracker (stored-PWE targets via wifit3-storage sae_recovery, capture re-read per run, Commit-keyed exhaustion, SSID-variant fallback); tests/vault/test_sae_crack.py ported (10 tests; the Vault().manager registration test uses JobManager::new).",
+    ),
+    "vault/manager.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/manager.rs",
+        "ported",
+        "Ported JobManager over the VaultAccess trait (jobs.json load/save with legacy fields, reconcile_on_startup, submit/poll/stop/skip/pause/resume/clear/kill_all, cracked-key persistence with propagation logging, synthetic captures) plus the auto-crack channel drain (tool-side gates: auto_crack_config, can_crack, probed-SSID injection); tests/vault/test_manager.py ported (45 tests incl. the hashcat reconcile case and the auto-crack drain; the async-propagation log case becomes a synchronous Err assertion).",
+    ),
+    "vault/tools/hashcat.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashcat.rs",
+        "ported",
+        "Ported the Hashcat adapter: per-wordlist external process (explicit argument vector, never a shell), --status-json log parsing, potfile key recovery, pidfile stale-pid cleanup, quit/pause/resume keypresses with kill escalation, process tracking with /proc image identity; tests/vault/test_hashcat.py ported (the Windows console-input path is a separate parity target, plan 26.4).",
+    ),
+    "vault/tools/hashcat_keypress.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashcat_keypress.rs",
+        "ported",
+        "Ported the POSIX keypress channel: hashcat's stdin is a named pipe beside its log (libc::mkfifo + O_RDWR), send() writes a keypress and detects a dead reader via ENXIO; tests/vault/test_hashcat_keypress.py posix cases ported. The Windows CONIN$ console-input path is deferred (plan 26.4).",
+    ),
+    "vault/tools/hashcat_console.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashcat_keypress.rs",
+        "skeleton-partial",
+        "Windows-only console-input helper (launch/keypress via CONIN$), never imported by the baseline; the linux/arm64/android build uses the POSIX named-pipe channel in hashcat_keypress.rs instead. Windows is a separate parity target (plan 26.4).",
+    ),
+    "vault/tools/hashtopolis.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashtopolis.rs",
+        "ported",
+        "Ported the Hashtopolis tool: a background worker uploads the WPA*01/02 hashlines, creates the task and polls progress/cracked keys; poll_status reads the cached result, stop archives the task, and an ADOPTABLE relaunched app re-attaches from job.api_id; tests/vault/test_hashtopolis.py tool cases ported (14 tests via a scripted fake API).",
+    ),
+    "vault/tools/hashtopolis_api.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashtopolis_api.rs",
+        "ported",
+        "Ported the Hashtopolis client: User API (POST /api/user.php) and JSON:API v2 (JWT) with pagination, the server-error/unreachable/invalid-url taxonomy, and an injectable Transport; HttpTransport is a hand-rolled HTTP/1.1 client over TcpStream (no external HTTP dep), HTTPS documented as a gap (plan 8.2/26.4); tests/vault/test_hashtopolis.py API cases ported (29 tests via a mock transport).",
+    ),
+}
+
+
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
     rel = path[len("src/wifit3/"):] if path.startswith("src/wifit3/") else path
@@ -677,6 +883,12 @@ def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     if rel in PHASE3_PORTED:
         crate, rust_path, note = PHASE3_PORTED[rel]
         return crate, crate, rust_path, "ported", note
+    if rel in PHASE7_PORTED:
+        crate, rust_path, status, note = PHASE7_PORTED[rel]
+        return crate, crate, rust_path, status, note
+    if rel in PHASE8_PORTED:
+        crate, rust_path, status, note = PHASE8_PORTED[rel]
+        return crate, crate, rust_path, status, note
 
     top = parts[0]
     rest = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
