@@ -105,7 +105,9 @@ fn is_hex(value: &str, exact: Option<usize>, maximum: Option<usize>) -> bool {
     maximum.is_none_or(|max| value.len() <= max)
 }
 
-fn hex_to_bytes(value: &str) -> Option<Vec<u8>> {
+/// Decode an even-length lowercase/uppercase hex string; None on odd length or
+/// a non-hex digit.
+pub fn hex_to_bytes(value: &str) -> Option<Vec<u8>> {
     if value.len() % 2 != 0 {
         return None;
     }

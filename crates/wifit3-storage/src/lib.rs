@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use wifit3_types::{bssid_to_dashed, safe_ssid};
 
+pub mod capture_history;
 pub mod common;
 pub mod config;
 pub mod exhaustion;
@@ -20,6 +21,7 @@ pub mod probed_ssids;
 pub mod sae_capture;
 pub mod save;
 
+pub use capture_history::{load_capture_index, summarize};
 pub use common::{
     LegacyCaptureName, parse_aggregated_hc22000_filename, parse_legacy_capture_filename,
 };
