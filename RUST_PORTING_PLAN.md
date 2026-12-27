@@ -2364,7 +2364,8 @@ Batch 4 — auto-crack wiring completes the offline job layer: the baseline's
 - Local: vault 180 tests, storage 346 tests; `cargo check --workspace` clean;
   fmt + clippy (`-D warnings`) clean. Audit registers regenerated
   (`persist/vault.py` `skeleton-partial` → `ported` with the channel note;
-  `--check` passes).
+  `--check` passes). CI run 52147758445 on commit `498c1cc` (PR #3) green on
+  all 7 jobs.
 
 
 ---
