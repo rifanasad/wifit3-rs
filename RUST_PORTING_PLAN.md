@@ -1787,7 +1787,8 @@ _Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [519689
 | Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51918188370 (commit `875f5be`, code identical to `d429d83`) is green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
 | Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). Merged to `main` via PR #1 as merge commit `aa0f2dd`; CI run 51968940036 on `main` is green on all 7 jobs. |
 | Phase 7 — Persistence, fingerprint and compatibility | **Complete (vault auto-crack coupling deferred to Phase 8)** | Branch `phase7-persistence` (PR #2). Batches 1–9 port 20 baseline sources plus partial `crack/passwords.py`, `crack/sae_recovery.py`, `wlan/sink.py` and `persist/vault.py` into `wifit3-crypto`/`wifit3-protocol`/`wifit3-storage` with baseline-mirrored unit tests; latest CI run 52096886952 (commit `6e4a88e`) green on all 7 jobs. The `JobManager` auto-crack submissions land with Phase 8's `wifit3-vault` (§41.7). |
-| Phases 4–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); G2-independent persistence/analysis/audit work (Phases 7–9) is next. |
+| Phase 8 — Vault, jobs and external-tool adapters | **In progress — batch 1 (offline crypto complete)** | Branch `phase8-vault`. Batch 1 finishes the `crack/` offline-crypto surface: `crack/wep.py` (native PTW cracker), `crack/default_psks.py` and the remainder of `crack/passwords.py` (SSID variants, `$HEX[...]` encoding, wordlist reading) ported into `wifit3-crypto`, and `tests/crack/test_wpa_handshake.py` (63 tests) ported against the Phase 3 `handshake_crack` module — 59 in `wifit3-types`, the 3 hashline-binding halves in `wifit3-crypto` (dependency direction). All pass on first run; CI pending (§41.8). |
+| Phases 4–6, 9–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); G2-independent work continues with Phase 8 (§41.8), then Phases 9–13. |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
 
@@ -2105,6 +2106,43 @@ Batch 1 verification evidence:
   `^PSK:\s*(.+)$` MULTILINE backtracking (20,024-case fuzz, 0 mismatches); the legacy
   `wordlist_path` test input uses single backslashes exactly as the baseline test's raw
   string; `meta_bssid_from_name` accepts the empty-SSID-prefix form the baseline guard allows.
+
+### 41.8 Phase 8 progress (branch `phase8-vault`)
+
+Batch 1 — the offline `crack/` surface completes and the Phase 3 handshake-crackability
+port gains its oracle test suite:
+
+- `wifit3-crypto::wep` (from `crack/wep.py`): `rc4_keystream`,
+  `keystream_from_arp_cipher`/`ARP_REQUEST_PLAINTEXT` and the native PTW cracker
+  (`PtwCracker`: additive per-IV root-sum votes via the first three public KSA steps,
+  bounded best-first "fudge" search with stable vote ranking, tolerant verification that
+  evicts odd-packet-outs). `tests/crack/test_wep_crack.py` ported 1:1 — the pickle
+  round-trip becomes a `Clone` round-trip, the synthetic-IV generator a seeded LCG;
+  40-/104-bit recovery, odd-packet tolerance and the no-false-key guard all pass. The
+  RC4 known-answer test immediately caught a real porting bug (the PRGA output must be
+  `S[(S[i]+S[j]) & 0xFF]`, not the raw sum), which is the point of the KAT.
+- `wifit3-crypto::default_psks` (from `crack/default_psks.py`): `bssid_as_psk` and the
+  validity-filtered, deduped `default_psks`; `tests/crack/test_default_psks.py` ported.
+- `wifit3-crypto::passwords` completed (remainder of `crack/passwords.py`):
+  `ssid_variants` (cases, suffixes, leetspeak, separators, common/year suffixes,
+  0–9999 with the 8-byte padding rule), the byte-path `ssid_variants_bytes` for
+  non-UTF-8 SSIDs, `all_ssid_variants` (defaults first, `$HEX[...]` encoding for
+  unencodable candidates), the capped `ssid_passwords`, and text-mode wordlist reading
+  with Python `errors="ignore"` byte-drop semantics (not U+FFFD replacement) and
+  `\r\n`/`\r`/`\n` boundaries. `tests/crack/test_passwords.py` ported (7 tests incl.
+  the `Café`/`Caf\xe9`/Cyrillic `$HEX[...]` vectors).
+- `tests/crack/test_wpa_handshake.py` (63 tests) ported against the Phase 3
+  `wifit3-types::models::handshake_crack`: 59 pure-crackability tests in-crate, and the
+  3 hashline-binding halves (`eapol_hashlines`/`pmkid_hashline` withholding for reserved,
+  vendor and mixed-Enterprise AKMs) in `wifit3-crypto::hc22000_format` (types cannot
+  depend on crypto). All 62 pass on first run — the Phase 3 port is now oracle-verified,
+  including the arrival-order binding rules (lone-M2 nearest-M1, reconnect spam,
+  NC-tolerance gaps, M4 keystone withholding).
+- Audit registers regenerated: `crack/handshake.py` → `ported` (destination corrected to
+  `wifit3-types/src/models/handshake_crack.rs`), `crack/wep.py` + `crack/default_psks.py`
+  → `ported` (new `PHASE8_PORTED` map), `crack/passwords.py` `skeleton-partial` →
+  `ported`. Local: `wifit3-types` 89, `wifit3-crypto` 67, `wifit3-storage` 342 tests;
+  fmt + clippy clean. CI: pending.
 
 
 ---

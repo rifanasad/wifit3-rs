@@ -347,3 +347,92 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// The hashline-binding halves of `tests/crack/test_wpa_handshake.py`: a
+/// withheld AKM (reserved, vendor, mixed Enterprise) must yield no hashline, so
+/// a banner can never claim a capture `eapol_hashlines`/`pmkid_hashline` then
+/// silently refuses. The pure crackability assertions live beside the rules in
+/// `wifit3-types`' `handshake_crack` tests.
+#[cfg(test)]
+mod withholding_tests {
+    use super::*;
+    use wifit3_types::models::handshake::{EapolHandshake, HandshakeMessage};
+    use wifit3_types::newtypes::{Bssid, MacAddress};
+
+    const ANONCE: [u8; 32] = [0xaa; 32];
+    const SNONCE: [u8; 32] = [0x02; 32];
+
+    fn frame(msg: u8, replay: u64, nonce: &[u8], mic: bool, akm: Option<u8>) -> HandshakeMessage {
+        let mut payload = vec![0u8; 120];
+        payload[5] = 0;
+        payload[6] = 0;
+        HandshakeMessage {
+            raw: Vec::new(),
+            msg_num: msg,
+            replay_hex: format!("{replay:016x}"),
+            nonce: nonce.to_vec(),
+            mic: if mic { vec![0x11; 16] } else { vec![0u8; 16] },
+            eapol_payload: payload,
+            timestamp: 0.0,
+            akm,
+            akm_selection_rejected: false,
+            mdid: Vec::new(),
+            r0khid: Vec::new(),
+            r1khid: Vec::new(),
+        }
+    }
+
+    fn m1m2(offered: &[u8], client: Option<u8>) -> EapolHandshake {
+        let mut handshake = EapolHandshake::with_beacon(
+            Bssid::parse("aa:bb:cc:dd:ee:ff").expect("bssid"),
+            MacAddress::parse("11:22:33:44:55:66").expect("mac"),
+            b"B".to_vec(),
+        );
+        handshake.messages =
+            vec![frame(1, 5, &ANONCE, false, None), frame(2, 5, &SNONCE, true, client)];
+        handshake.akm_offered = offered.to_vec();
+        handshake
+    }
+
+    fn hs_pmkid(
+        offered: &[u8],
+        m1_key_descriptor_version: Option<u8>,
+        vendor: bool,
+    ) -> EapolHandshake {
+        let mut handshake = EapolHandshake::with_beacon(
+            Bssid::parse("aa:bb:cc:dd:ee:ff").expect("bssid"),
+            MacAddress::parse("11:22:33:44:55:66").expect("mac"),
+            b"B".to_vec(),
+        );
+        handshake.pmkid = Some(vec![0x01; 16]);
+        handshake.akm_offered = offered.to_vec();
+        handshake.pmkid_key_descriptor_version = m1_key_descriptor_version;
+        handshake.vendor_akm_offered = vendor;
+        handshake
+    }
+
+    #[test]
+    fn reserved_akm_emits_no_eapol_hashlines() {
+        // test_reserved_akm_is_not_crackable_and_never_misnamed_sae /
+        // test_reserved_akm_unknown_selection_offer_is_withheld (hc halves).
+        assert!(eapol_hashlines(b"Net", &m1m2(&[42], Some(42))).is_empty());
+        assert!(eapol_hashlines(b"Net", &m1m2(&[2, 42], None)).is_empty());
+    }
+
+    #[test]
+    fn vendor_akm_pmkid_hashline_is_withheld() {
+        // test_vendor_akm_pmkid_fallback_is_withheld (hc half).
+        let cases: [&[u8]; 2] = [&[], &[2]];
+        for offered in cases {
+            let handshake = hs_pmkid(offered, Some(2), true);
+            assert!(pmkid_hashline(b"Net", &handshake).is_none());
+        }
+    }
+
+    #[test]
+    fn mixed_enterprise_pmkid_hashline_is_withheld() {
+        // test_pmkid_mixed_enterprise_psk_offer_withheld_without_selection (hc half).
+        let handshake = hs_pmkid(&[1, 2], Some(2), false);
+        assert!(pmkid_hashline(b"Net", &handshake).is_none());
+    }
+}

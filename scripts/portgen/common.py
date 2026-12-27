@@ -620,6 +620,7 @@ def tool_disposition(path: str) -> str:
 
 
 PHASE3_PORTED = {
+    "crack/handshake.py": ("wifit3-types", "crates/wifit3-types/src/models/handshake_crack.rs", "Ported handshake crackability, pairing and hc22000 line building; tests/crack/test_wpa_handshake.py ported with the Phase 8 batch (59 tests in wifit3-types, hashline-binding halves in wifit3-crypto)."),
     "text.py": ("wifit3-types", "crates/wifit3-types/src/text.rs", "Ported with SSID sanitization/display helpers and golden tests."),
     "dot11/__init__.py": ("wifit3-protocol", "crates/wifit3-protocol/src/lib.rs", "Ported protocol module surface and re-exports."),
     "dot11/aes_cmac.py": ("wifit3-crypto", "crates/wifit3-crypto/src/aes.rs", "Ported AES-128/CBC/CMAC primitives with RFC 4493 vectors."),
@@ -674,8 +675,8 @@ PHASE7_PORTED = {
     "crack/passwords.py": (
         "wifit3-crypto",
         "crates/wifit3-crypto/src/passwords.rs",
-        "skeleton-partial",
-        "Ported expand_wordlists and SSID_VARIANTS_VERSION; SSID-variant and default-passphrase generation lands with the Phase 8 cracker.",
+        "ported",
+        "Ported expand_wordlists, SSID variants (cases, suffixes, leetspeak, numbers), all_ssid_variants with $HEX encoding for non-UTF-8 SSIDs, ssid_passwords cap and text-mode wordlist reading; the embedded list is generated_data::DEFAULT_PASSWORDS_ASSET.",
     ),
     "crack/prng.py": (
         "wifit3-crypto",
@@ -793,6 +794,21 @@ PHASE7_PORTED = {
     ),
 }
 
+PHASE8_PORTED = {
+    "crack/default_psks.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/default_psks.rs",
+        "ported",
+        "Ported the BSSID-derived default-passphrase algorithms (bssid_as_psk) with the WPA-passphrase validity filter and dedup; tests/crack/test_default_psks.py ported.",
+    ),
+    "crack/wep.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/wep.rs",
+        "ported",
+        "Ported RC4 keystream, ARP known-plaintext keystream recovery and the native PTW cracker (additive per-IV votes, bounded best-first search, tolerant verification); tests/crack/test_wep_crack.py ported (the pickle round-trip becomes a Clone round-trip).",
+    ),
+}
+
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
@@ -809,6 +825,9 @@ def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
         return crate, crate, rust_path, "ported", note
     if rel in PHASE7_PORTED:
         crate, rust_path, status, note = PHASE7_PORTED[rel]
+        return crate, crate, rust_path, status, note
+    if rel in PHASE8_PORTED:
+        crate, rust_path, status, note = PHASE8_PORTED[rel]
         return crate, crate, rust_path, status, note
 
     top = parts[0]
