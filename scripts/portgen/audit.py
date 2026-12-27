@@ -367,8 +367,98 @@ PHASE7_FEATURES = {
             "ported-phase-7",
             ".meta JSON store with sorted-key atomic writes, BSSID scan cache and thread-safe field updates.",
         ),
+        "raw PCAP output": (
+            "crates/wifit3-storage/src/pcap.rs",
+            "wifit3-storage pcap tests: write_pcap_writes_frame_verbatim, "
+            "write_pcap_preserves_per_frame_timestamps, read_pcap_reads_pcapng_sections_and_interfaces, "
+            "read_pcap_strips_radiotap_header_and_fcs, read_pcap_adds_the_pcapng_timestamp_offset",
+            "partial-phase-7",
+            "Ported classic pcap and pcapng readers/writers with link-type stripping, FCS/radiotap "
+            "handling and timestamp resolution/offset; handshake/AP analysis over pcap files is pending.",
+        ),
+        "capture history": (
+            "crates/wifit3-storage/src/capture_history.rs",
+            "wifit3-storage capture_history tests: handshake_hc22000_is_indexed, "
+            "aggregate_lists_one_entry_per_record_kind, sorted_newest_first, "
+            "txt_ssid_is_the_ssid_line_when_it_names_the_file, summarize_totals_dedupe_and_aggregate",
+            "ported-phase-7",
+            "Capture directory index for legacy split files and per-AP aggregates with payload readers "
+            "and dedupe/summary counts.",
+        ),
+        "import and export": (
+            "crates/wifit3-storage/src/hc22000.rs",
+            "wifit3-storage hc22000 tests: import_writes_hashlines_to_the_aps_file_and_dates_them_in_its_meta, "
+            "reimport_counts_duplicates_and_writes_nothing, add_timestamp_fields_are_dropped",
+            "partial-phase-7",
+            "hc22000 import with per-AP aggregate merge, duplicate detection and .meta dates ported; "
+            "ZIP/directory capture import and vault export pending.",
+        ),
+    },
+    "Offline analysis": {
+        "MIC / PMKID hashline conversion": (
+            "crates/wifit3-protocol/src/wpa_psk.rs + crates/wifit3-crypto/src/hc22000_format.rs",
+            "wifit3-protocol wpa_psk tests: psk_matches_hashcat_pmkid_example, "
+            "psk_matches_hashcat_eapol_example, psk_matches_a_64_hex_raw_pmk, "
+            "psk_verdict_judges_on_authorized_lines_when_there_are_any; "
+            "wifit3-crypto hc22000_format tests: parse_accepts_and_normalizes_valid_lines, "
+            "hashline_id_matches_sha256_prefix",
+            "ported-phase-7",
+            "Hashcat 22000 line parsing/building plus PMK/PMKID/MIC verification across KDV 1/2/3 "
+            "and FT-PSK with nonce-correction flags.",
+        ),
+        "PRNG recovery": (
+            "crates/wifit3-crypto/src/prng.rs",
+            "wifit3-crypto prng tests: glibc_vectors_match_reference, "
+            "glibc_nonce_matches_glibc_past_2038, ralink_vectors_match_reference, "
+            "find_glibc_nonce_seed_roundtrips_in_window, ecos_simple_model_recover_roundtrip, "
+            "ecos_simplest_and_knuth_models_recover_roundtrip",
+            "ported-phase-7",
+            "glibc TYPE_3 additive generator plus Ralink/MediaTek 32-bit LFSR and eCos "
+            "simple/simplest/Knuth models with nonce and seed recovery.",
+        ),
+        "SAE capture/recovery": (
+            "crates/wifit3-crypto/src/sae.rs + crates/wifit3-crypto/src/state_search.rs + "
+            "crates/wifit3-storage/src/sae_recovery.rs",
+            "wifit3-crypto sae tests: known_derivation_matches_baseline_vectors, "
+            "hke_and_pt_round_trip, pwe_from_commit_inverts_the_commit_element; "
+            "state_search tests: recover_state_finds_an_mt3000_state_from_its_scalar, "
+            "lab_states_reproduce_their_capture_scalars, scalar_of_handles_sums_below_and_above_the_order; "
+            "sae_recovery tests: a_hash_to_element_commit_recovers_its_pwe_and_cracks, "
+            "a_hunting_and_pecking_commit_recovers_its_pwe_and_cracks, "
+            "the_recovered_pwe_is_the_aps_own_pwe, a_hash_to_element_target_is_the_mac_independent_pt",
+            "partial-phase-7",
+            "SAE P-256 point math, SSWU/HKDF derive_pt, H2E and H&P PWE derivation, scalar/state "
+            "search and SaeTarget passphrase verification ported; high-level recover_sae_capture "
+            "deferred with Phase 8/9 campaign callers.",
+        ),
     },
     "Vault": {
+        "capture index": (
+            "crates/wifit3-storage/src/capture_history.rs",
+            "wifit3-storage capture_history tests: handshake_and_pmkid_as_separate_files, "
+            "wps_pbc_and_pin_txt_are_indexed, handshake_pcaps_are_indexed_without_being_parsed, "
+            "malformed_hashlines_make_no_entry, missing_dir_is_empty",
+            "ported-phase-7",
+            "Capture directory index binds each persisted capture file to BSSID, SSID and record kind.",
+        ),
+        "CURRENT/STALE/NOT VERIFIED PSK status": (
+            "crates/wifit3-storage/src/ap_state.rs",
+            "wifit3-storage ap_state tests: a_key_matching_the_newest_authorized_hashline_is_current, "
+            "a_newer_authorized_hashline_no_key_matches_is_stale, "
+            "a_key_cracked_late_from_an_old_capture_is_still_stale, "
+            "only_challenge_matches_is_not_verified, "
+            "a_correct_live_verification_after_a_change_makes_the_new_key_current, "
+            "a_live_rejection_newer_than_the_proof_makes_the_key_stale",
+            "ported-phase-7",
+            "Per-key status computation against dated authorized/challenge hashlines, live "
+            "verifications and AP recovered keys, with candidate keys retained.",
+        ),
+        "nickname": (
+            "crates/wifit3-storage/src/config.rs",
+            "wifit3-storage config test: decloak_and_nicknames_rules_match_baseline",
+            "ported-phase-7",
+            "Nickname storage in config (lower-cased BSSID keys, empty clears) plus decloak memory.",
+        ),
         "wordlist history/exhaustion": (
             "crates/wifit3-storage/src/exhaustion.rs + crates/wifit3-storage/src/probed_ssids.rs",
             "wifit3-storage exhaustion tests: wordlist_identity_is_size_and_mtime_ns, "

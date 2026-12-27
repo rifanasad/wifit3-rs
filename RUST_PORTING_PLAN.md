@@ -1786,7 +1786,7 @@ _Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [519689
 | Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
 | Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51918188370 (commit `875f5be`, code identical to `d429d83`) is green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
 | Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). Merged to `main` via PR #1 as merge commit `aa0f2dd`; CI run 51968940036 on `main` is green on all 7 jobs. |
-| Phase 7 — Persistence, fingerprint and compatibility | **In progress — batch 1 complete** | Branch `phase7-persistence` (PR #2). Batch 1 ports 9 baseline sources into `wifit3-crypto`/`wifit3-storage` (`crack/hc22000_format.py`, `crack/passwords.py` subset, `persist/{common,config,meta,exhaustion,probed_ssids,sae_capture,save}.py`) with baseline-mirrored unit tests; CI run 52036288304 (commit `d9f437d`) green on all 7 jobs, and `Cargo.lock` restored from its `cargo-lock` artifact (commit `8142f66`) verified `--locked` by run 52039780129. Registers updated: 8× `ported` + 1× `skeleton-partial` in `source-to-rust.csv`, 5 `ported-phase-7` feature rows (§41.7). Remaining: `pcap`, `capture_history`, `capture_import`, `ap_state`, `vault`. |
+| Phase 7 — Persistence, fingerprint and compatibility | **In progress — batches 1–6 complete** | Branch `phase7-persistence` (PR #2). Batches 1–6 port 17 baseline sources plus partial `crack/passwords.py`, `crack/sae_recovery.py` and `persist/pcap.py` into `wifit3-crypto`/`wifit3-protocol`/`wifit3-storage` with baseline-mirrored unit tests; latest CI run 52063212513 (commit `ec97b23`) green on all 7 jobs. Remaining: `pcap` analysis layer, `capture_import`, `vault` (§41.7). |
 | Phases 4–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); G2-independent persistence/analysis/audit work (Phases 7–9) is next. |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
@@ -1927,8 +1927,50 @@ take an explicit `&Config` instead of reading the baseline global; the default-p
 asset has no on-disk path in the Rust build, so its identity is only resolvable when a
 configured wordlist file exists (matches baseline "file missing → skip").
 
-Still pending in Phase 7: `pcap`, `capture_history`, `capture_import` (ZIP safety),
-`ap_state`, `vault`.
+Batches 2–6 (same branch, each verified by CI on all 7 jobs):
+
+- **Batch 2 — `persist/pcap.py` format layer** (`wifit3-storage::pcap`): classic pcap
+  (both endiannesses, µs/ns magic), pcapng SHB/IDB/EPB blocks with per-interface
+  `tsresol`/`fcslen`/`tsoffset`/linktype state, radiotap/Prism/AVS header stripping and
+  FCS/bad-FCS handling, truncated-record tolerance, `write_pcap` with per-frame timestamps
+  and wall-clock fallback. 24 local tests mirror `tests/persist/test_pcap.py` plus §25.3
+  edge cases. The analysis half (`FourWayHandshake`, `HandshakePcaps`, `read_handshakes`,
+  `read_access_points`) is explicitly deferred and the source row stays `skeleton-partial`.
+  Verified by CI run 52052167963 (after `manual_div_ceil` ×2 and `useless_conversion` lint fixes).
+- **Batch 3 — `persist/capture_history.py`** (`wifit3-storage::capture_history`):
+  `load_capture_index`, `summarize`, `read_wep_key`, `read_wps_psk`, `body_ssid` for both
+  legacy split names and per-AP aggregates, newest-first ordering and filename-SSID
+  fallbacks. 21 tests; CI run 52052167963 green.
+- **Batch 4 — `crack/wpa_psk.py`** (`wifit3-protocol::wpa_psk`): `mic_for`, `pmkid`,
+  `sha256_pmkid`, `is_raw_pmk`, `pmk_matches`, `hashcat_plain`, `psk_matches`, `psk_verdict`
+  across KDV 1/2/3 and FT-PSK, nonce-correction flags and router byte-order handling. CI
+  run 52055921705 green. Kept in `wifit3-protocol` because both storage and crypto callers
+  need the WPA helpers and `wifit3-types` already owns `Hc22000Line`.
+- **Batch 5 — `crack/{prng,sae,state_search}.py` and `crack/sae_recovery.py`**:
+  `wifit3-crypto::prng` (glibc TYPE_3 additive, Ralink/MediaTek 32-bit LFSR, eCos
+  simple/simplest/Knuth models and recovery, 10 tests incl. `prng_vectors.json`),
+  `wifit3-crypto::sae` (fixed-width `U256` P-256 arithmetic, SSWU/HKDF/derive_pt,
+  hunting-and-pecking and H2E PWE helpers; big integers cross the public API as big-endian
+  byte vectors), `wifit3-crypto::state_search` (rand/mask, GF(2) elimination, carry-branch
+  state search; 5 tests), and `wifit3-storage::sae_recovery` (`SaeTarget`,
+  `store_recovered_state`, `sae_target`, `passphrase_matches`; 8 tests, deferred
+  `recover_sae_capture` left `skeleton-partial`). CI run 52057194108 green after commit
+  `1c749ba` (clippy lint fixes).
+- **Batch 6 — `persist/ap_state.py` and `persist/hc22000.py`**
+  (`wifit3-storage::{ap_state,hc22000}`): per-key CURRENT/STALE/NOT VERIFIED status from
+  dated hashlines, live verifications and AP-recovered keys, explicit `captures_dir`
+  arguments instead of baseline globals, `Hc22000Import` with per-AP aggregate merge,
+  duplicate detection and `.meta` date recording (36 + 8 tests). CI run 52063212513 on
+  commit `ec97b23` green on all 7 jobs.
+- Audit registers updated through batch 6 via `scripts/generate_audit.py` (local
+  `--check` passes): `source-to-rust.csv` now marks 17 sources `ported` and 3
+  `skeleton-partial` (`crack/passwords.py`, `crack/sae_recovery.py`, `persist/pcap.py`);
+  `feature-parity.csv` records the batch 2–6 evidence rows (raw PCAP output partial,
+  capture history, import partial, MIC/PMKID conversion, PRNG recovery, SAE partial,
+  capture index, PSK status, nickname).
+
+Still pending in Phase 7: `pcap` analysis layer, `capture_import` (ZIP safety),
+`vault`.
 
 Batch 1 verification evidence:
 

@@ -570,12 +570,12 @@ src/wifit3/crack/default_psks.py,42,wifit3-crypto,wifit3-crypto,crates/wifit3-cr
 src/wifit3/crack/handshake.py,476,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/handshake.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/crack/hc22000_format.py,184,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/hc22000_format.rs,ported,unassigned,"Ported Hashcat 22000 line format: parse/read, hashline ids, PMKID/EAPOL builders."
 src/wifit3/crack/passwords.py,127,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/passwords.rs,skeleton-partial,orchestrator-phase1,Ported expand_wordlists and SSID_VARIANTS_VERSION; SSID-variant and default-passphrase generation lands with the Phase 8 cracker.
-src/wifit3/crack/prng.py,312,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/prng.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/crack/sae.py,188,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/sae.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/crack/sae_recovery.py,74,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/sae_recovery.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/crack/state_search.py,99,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/state_search.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/crack/prng.py,312,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/prng.rs,ported,unassigned,"Ported glibc, Ralink/MediaTek LFSR and eCos PRNG models plus nonce/seed recovery."
+src/wifit3/crack/sae.py,188,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/sae.rs,ported,unassigned,"Ported SAE P-256 arithmetic, SSWU/HKDF derive_pt and H2E/hunting-and-pecking PWE helpers with fixed-width U256."
+src/wifit3/crack/sae_recovery.py,74,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/sae_recovery.rs,skeleton-partial,orchestrator-phase1,"Ported SaeTarget, store_recovered_state, sae_target and passphrase_matches; recover_sae_capture deferred to Phase 8/9 campaign callers."
+src/wifit3/crack/state_search.py,99,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/state_search.rs,ported,unassigned,"Ported rand/mask extraction, GF(2) equation solving and scalar-to-PRNG-state recovery."
 src/wifit3/crack/wep.py,253,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/wep.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/crack/wpa_psk.py,167,wifit3-crypto,wifit3-crypto,crates/wifit3-crypto/src/wpa_psk.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/crack/wpa_psk.py,167,wifit3-protocol,wifit3-protocol,crates/wifit3-protocol/src/wpa_psk.rs,ported,unassigned,"Ported PMK/PMKID/MIC matching, hashcat plain decoding and psk_verdict across KDV 1/2/3 and FT."
 src/wifit3/device/__init__.py,0,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/lib.rs,pending,unassigned,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
 src/wifit3/device/backend.py,121,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/backend.rs,pending,unassigned,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
 src/wifit3/device/manager.py,507,wifit3-usb,wifit3-usb,crates/wifit3-usb/src/manager.rs,pending,unassigned,Backend abstraction stub exists; USB/protocol logic pending (ADR-0001).
@@ -627,15 +627,15 @@ src/wifit3/models/handshake.py,176,wifit3-types,wifit3-types,crates/wifit3-types
 src/wifit3/models/identity.py,257,wifit3-types,wifit3-types,crates/wifit3-types/src/models/identity.rs,ported,unassigned,Ported AP/client identity evidence resolution.
 src/wifit3/models/jobs.py,87,wifit3-types,wifit3-types,crates/wifit3-types/src/models/jobs.rs,ported,unassigned,Ported job/tool result models.
 src/wifit3/persist/__init__.py,0,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/lib.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/persist/ap_state.py,484,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/ap_state.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
-src/wifit3/persist/capture_history.py,172,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/capture_history.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/persist/ap_state.py,484,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/ap_state.rs,ported,unassigned,"Ported .meta AP state: hashlines, keys, CURRENT/STALE/NOT VERIFIED status, live verifications and capture records."
+src/wifit3/persist/capture_history.py,172,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/capture_history.rs,ported,unassigned,"Ported legacy/aggregate capture index, payload readers and summary counts."
 src/wifit3/persist/capture_import.py,295,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/capture_import.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
 src/wifit3/persist/common.py,56,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/common.rs,ported,unassigned,Ported filename/regex helpers; safe_ssid and BSSID conversion re-exported from wifit3-types/src/text.rs.
 src/wifit3/persist/config.py,246,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/config.rs,ported,unassigned,"Ported TOML config model: typed load/save, legacy migration, unknown-key retention (plan 29.1), atomic writes."
 src/wifit3/persist/exhaustion.py,151,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/exhaustion.rs,ported,unassigned,Ported wordlist exhaustion records in .meta with merge/latest semantics.
-src/wifit3/persist/hc22000.py,102,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/hc22000.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/persist/hc22000.py,102,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/hc22000.rs,ported,unassigned,Ported Hashcat 22000 import/dedupe into per-AP aggregate files and .meta dates.
 src/wifit3/persist/meta.py,122,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/meta.rs,ported,unassigned,"Ported .meta JSON store: sorted-key atomic writes, BSSID scan cache, field updates."
-src/wifit3/persist/pcap.py,386,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/pcap.rs,pending,unassigned,Planned Rust destination from the ownership map (plan section 22).
+src/wifit3/persist/pcap.py,386,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/pcap.rs,skeleton-partial,orchestrator-phase1,"Ported classic pcap/pcapng read/write, link-layer stripping and radiotap/FCS handling; FourWayHandshake/read_handshakes/read_access_points analysis deferred to the next batch."
 src/wifit3/persist/probed_ssids.py,68,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/probed_ssids.rs,ported,unassigned,Ported append-only probed-SSID wordlist with report-once errors.
 src/wifit3/persist/sae_capture.py,135,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/sae_capture.rs,ported,unassigned,Ported SAE capture JSON/hc49800/hc51200 writers and scalar-dedupe reader.
 src/wifit3/persist/save.py,346,wifit3-storage,wifit3-storage,crates/wifit3-storage/src/save.rs,ported,unassigned,"Ported capture save layer: fresh paths, hc22000 dedupe/consolidate, credential writers."

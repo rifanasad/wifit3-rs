@@ -677,6 +677,48 @@ PHASE7_PORTED = {
         "skeleton-partial",
         "Ported expand_wordlists and SSID_VARIANTS_VERSION; SSID-variant and default-passphrase generation lands with the Phase 8 cracker.",
     ),
+    "crack/prng.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/prng.rs",
+        "ported",
+        "Ported glibc, Ralink/MediaTek LFSR and eCos PRNG models plus nonce/seed recovery.",
+    ),
+    "crack/sae.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/sae.rs",
+        "ported",
+        "Ported SAE P-256 arithmetic, SSWU/HKDF derive_pt and H2E/hunting-and-pecking PWE helpers with fixed-width U256.",
+    ),
+    "crack/sae_recovery.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/sae_recovery.rs",
+        "skeleton-partial",
+        "Ported SaeTarget, store_recovered_state, sae_target and passphrase_matches; recover_sae_capture deferred to Phase 8/9 campaign callers.",
+    ),
+    "crack/state_search.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/state_search.rs",
+        "ported",
+        "Ported rand/mask extraction, GF(2) equation solving and scalar-to-PRNG-state recovery.",
+    ),
+    "crack/wpa_psk.py": (
+        "wifit3-protocol",
+        "crates/wifit3-protocol/src/wpa_psk.rs",
+        "ported",
+        "Ported PMK/PMKID/MIC matching, hashcat plain decoding and psk_verdict across KDV 1/2/3 and FT.",
+    ),
+    "persist/ap_state.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/ap_state.rs",
+        "ported",
+        "Ported .meta AP state: hashlines, keys, CURRENT/STALE/NOT VERIFIED status, live verifications and capture records.",
+    ),
+    "persist/capture_history.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/capture_history.rs",
+        "ported",
+        "Ported legacy/aggregate capture index, payload readers and summary counts.",
+    ),
     "persist/common.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/common.rs",
@@ -695,11 +737,23 @@ PHASE7_PORTED = {
         "ported",
         "Ported wordlist exhaustion records in .meta with merge/latest semantics.",
     ),
+    "persist/hc22000.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/hc22000.rs",
+        "ported",
+        "Ported Hashcat 22000 import/dedupe into per-AP aggregate files and .meta dates.",
+    ),
     "persist/meta.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/meta.rs",
         "ported",
         "Ported .meta JSON store: sorted-key atomic writes, BSSID scan cache, field updates.",
+    ),
+    "persist/pcap.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/pcap.rs",
+        "skeleton-partial",
+        "Ported classic pcap/pcapng read/write, link-layer stripping and radiotap/FCS handling; FourWayHandshake/read_handshakes/read_access_points analysis deferred to the next batch.",
     ),
     "persist/probed_ssids.py": (
         "wifit3-storage",
