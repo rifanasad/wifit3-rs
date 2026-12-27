@@ -270,7 +270,7 @@ fn pcapng_interface(little: bool, body: &[u8]) -> PcapngInterface {
         } else if code == PCAPNG_IF_TSOFFSET && length == 8 {
             ts_offset = read_i64(body, value_offset, little);
         }
-        option_offset = value_offset + (length + 3) / 4 * 4;
+        option_offset = value_offset + length.div_ceil(4) * 4;
     }
     PcapngInterface {
         linktype: u32::from(read_u16(body, 0, little)),
@@ -321,7 +321,7 @@ fn strip_link_header(linktype: u32, fcs_length: u32, packet: &[u8]) -> Option<&[
     if linktype != LINKTYPE_IEEE802_11_RADIOTAP || packet.len() < 8 {
         return None;
     }
-    let header_length = u16::from(read_u16(packet, 2, true)) as usize;
+    let header_length = read_u16(packet, 2, true) as usize;
     let present = read_u32(packet, 4, true);
     if header_length < 8 || header_length > packet.len() {
         return None;
@@ -335,7 +335,7 @@ fn strip_link_header(linktype: u32, fcs_length: u32, packet: &[u8]) -> Option<&[
             fields_offset += 4;
         }
         if present & RADIOTAP_PRESENT_TSFT != 0 {
-            fields_offset = (fields_offset + 7) / 8 * 8 + 8;
+            fields_offset = fields_offset.div_ceil(8) * 8 + 8;
         }
         if fields_offset < header_length {
             let flags = packet[fields_offset];
