@@ -2220,7 +2220,9 @@ both built-in CPU crackers, plus the `JobManager`:
 - Local: `wifit3-vault` 69 tests, `wifit3-storage` 342 tests; `cargo check --workspace`
   clean; fmt + clippy (`-D warnings`) clean on `wifit3-vault`. Audit registers
   regenerated (`vault/tools/{base,cracker,cpu_crack,sae_crack}.py` + `vault/manager.py`
-  → `ported`; `--check` passes).
+  → `ported`; `--check` passes). CI run 52121237995 on commit `6517c80` (PR #3) green
+  on all 7 jobs (formatting, clippy+unit tests, linux-x64/arm64 + android-arm64
+  builds, dependency/licence audit, audit registers + policy gates).
 
 
 ---
