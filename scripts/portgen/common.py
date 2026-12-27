@@ -664,6 +664,64 @@ PHASE3_PORTED = {
 }
 
 
+PHASE7_PORTED = {
+    "crack/hc22000_format.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/hc22000_format.rs",
+        "ported",
+        "Ported Hashcat 22000 line format: parse/read, hashline ids, PMKID/EAPOL builders.",
+    ),
+    "crack/passwords.py": (
+        "wifit3-crypto",
+        "crates/wifit3-crypto/src/passwords.rs",
+        "skeleton-partial",
+        "Ported expand_wordlists and SSID_VARIANTS_VERSION; SSID-variant and default-passphrase generation lands with the Phase 8 cracker.",
+    ),
+    "persist/common.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/common.rs",
+        "ported",
+        "Ported filename/regex helpers; safe_ssid and BSSID conversion re-exported from wifit3-types/src/text.rs.",
+    ),
+    "persist/config.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/config.rs",
+        "ported",
+        "Ported TOML config model: typed load/save, legacy migration, unknown-key retention (plan 29.1), atomic writes.",
+    ),
+    "persist/exhaustion.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/exhaustion.rs",
+        "ported",
+        "Ported wordlist exhaustion records in .meta with merge/latest semantics.",
+    ),
+    "persist/meta.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/meta.rs",
+        "ported",
+        "Ported .meta JSON store: sorted-key atomic writes, BSSID scan cache, field updates.",
+    ),
+    "persist/probed_ssids.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/probed_ssids.rs",
+        "ported",
+        "Ported append-only probed-SSID wordlist with report-once errors.",
+    ),
+    "persist/sae_capture.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/sae_capture.rs",
+        "ported",
+        "Ported SAE capture JSON/hc49800/hc51200 writers and scalar-dedupe reader.",
+    ),
+    "persist/save.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/save.rs",
+        "ported",
+        "Ported capture save layer: fresh paths, hc22000 dedupe/consolidate, credential writers.",
+    ),
+}
+
+
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
     rel = path[len("src/wifit3/"):] if path.startswith("src/wifit3/") else path
@@ -677,6 +735,9 @@ def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     if rel in PHASE3_PORTED:
         crate, rust_path, note = PHASE3_PORTED[rel]
         return crate, crate, rust_path, "ported", note
+    if rel in PHASE7_PORTED:
+        crate, rust_path, status, note = PHASE7_PORTED[rel]
+        return crate, crate, rust_path, status, note
 
     top = parts[0]
     rest = "/".join(parts[1:]) if len(parts) > 1 else parts[0]

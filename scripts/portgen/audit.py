@@ -331,6 +331,59 @@ PHASE3_FEATURES = {
     },
 }
 
+PHASE7_FEATURES = {
+    "Capture persistence": {
+        "aggregate HC22000": (
+            "crates/wifit3-storage/src/save.rs + crates/wifit3-crypto/src/hc22000_format.rs",
+            "wifit3-storage save tests: hc_files_dedupes_handshake_and_pmkid, "
+            "consolidate_merges_and_dedupes_legacy_files; "
+            "wifit3-crypto hc22000_format tests: parse_accepts_and_normalizes_valid_lines, "
+            "parse_rejects_malformed_lines, hashline_id_matches_sha256_prefix, "
+            "read_hc22000_returns_valid_lines_only",
+            "ported-phase-7",
+            "Per-AP aggregate .hc22000 with typed Hc22000Line format and legacy split-file consolidation.",
+        ),
+        "split/legacy file compatibility": (
+            "crates/wifit3-storage/src/common.rs + crates/wifit3-storage/src/save.rs",
+            "wifit3-storage common tests: legacy_capture_and_aggregated_names_match_baseline, "
+            "legacy_payload_markers_match_baseline; "
+            "save test: consolidate_merges_and_dedupes_legacy_files",
+            "ported-phase-7",
+            "Legacy capture/aggregated filename regexes and legacy text-payload markers match the baseline byte-for-byte.",
+        ),
+        "dedupe": (
+            "crates/wifit3-storage/src/save.rs",
+            "wifit3-storage save tests: hc_files_dedupes_handshake_and_pmkid, "
+            "consolidate_merges_and_dedupes_legacy_files",
+            "ported-phase-7",
+            "Anonce/PMKID dedupe against existing and consolidated files; unauthorized anonce upgrades to authorized.",
+        ),
+        "metadata": (
+            "crates/wifit3-storage/src/meta.rs",
+            "wifit3-storage meta tests: meta_path_sorts_next_to_captures, "
+            "read_meta_empty_for_missing_invalid_or_non_object, "
+            "update_meta_merges_keeps_unknown_and_none_removes, "
+            "update_meta_omits_hidden_ssid_and_writes_ssid_hex, bssid_meta_paths_scan_and_cache",
+            "ported-phase-7",
+            ".meta JSON store with sorted-key atomic writes, BSSID scan cache and thread-safe field updates.",
+        ),
+    },
+    "Vault": {
+        "wordlist history/exhaustion": (
+            "crates/wifit3-storage/src/exhaustion.rs + crates/wifit3-storage/src/probed_ssids.rs",
+            "wifit3-storage exhaustion tests: wordlist_identity_is_size_and_mtime_ns, "
+            "hashline_id_dedupes_and_ignores_case, exhaustion_counts_and_keeps_latest, "
+            "merges_every_ssid_and_resolves_configured_names, "
+            "read_exhausted_wordlists_excludes_state_search; "
+            "probed_ssids tests: pref_off_writes_nothing_and_catch_up_is_sorted, "
+            "new_probes_append_once_and_breaks_are_skipped, "
+            "write_failure_reports_once_until_path_changes",
+            "ported-phase-7",
+            "Per-wordlist-identity exhausted-hashline records in .meta plus the append-only probed-SSID wordlist.",
+        ),
+    },
+}
+
 SUBSYSTEM_RUST = {
     "app/CLI/runtime": "src/main.rs",
     "USB/platform": "crates/wifit3-usb + crates/wifit3-platform",
@@ -385,6 +438,8 @@ def build_feature_parity() -> bytes:
                 test = "GitHub Actions rust-checks + artifact smoke lane; Termux G1 evidence recorded in RUST_PORTING_PLAN.md"
             elif domain in PHASE3_FEATURES and feat in PHASE3_FEATURES[domain]:
                 path, test, status, evidence = PHASE3_FEATURES[domain][feat]
+            elif domain in PHASE7_FEATURES and feat in PHASE7_FEATURES[domain]:
+                path, test, status, evidence = PHASE7_FEATURES[domain][feat]
             elif domain == "UI":
                 path = SUBSYSTEM_RUST[subsystem]
                 status = "headless-registry-stub-phase-1"
