@@ -1,4 +1,10 @@
 //! Shared wordlist queue and cracking-tool state machine (`vault/tools/cracker.py`).
+//!
+//! The baseline's `CrackerTool[QueueT]` is generic over its queue type; here the
+//! state machine lives on the `Cracker<Q: CrackerQueue>` trait and the queue
+//! surface it needs on `CrackerQueue`. `CrackQueue` is the in-memory queue the
+//! built-in CPU/SAE crackers drive; `HashcatQueue` (in `hashcat.rs`) adds the
+//! log/potfile/keypress fields an external process needs.
 
 use std::path::Path;
 
@@ -151,6 +157,79 @@ impl CrackQueue {
     }
 }
 
+/// The queue surface the [`Cracker`] state machine needs, so an external-process
+/// queue ([`HashcatQueue`](crate::tools::hashcat::HashcatQueue)) can reuse it.
+pub(crate) trait CrackerQueue {
+    fn from_job(job: &JobRecord) -> Self;
+    fn write_to(&self, job: &mut JobRecord);
+    fn advance(&mut self);
+    fn is_stopped(&self) -> bool;
+    fn set_stopped(&mut self, stopped: bool);
+    fn is_skipping(&self) -> bool;
+    fn set_skipping(&mut self, skipping: bool);
+    fn has_next(&self) -> bool;
+    fn current_name(&self) -> String;
+    fn label(&self) -> String;
+    /// The exhaustion identity of the current queue entry, when one is recorded.
+    fn identity_at_index(&self) -> Option<String>;
+    fn ssid(&self) -> &str;
+    fn bssid(&self) -> &str;
+    fn capture_ids(&self) -> &[String];
+    /// The wordlists the job was given, without any file wifit3 wrote for it.
+    fn chosen_wordlists(&self) -> Vec<String>;
+}
+
+impl CrackerQueue for CrackQueue {
+    fn from_job(job: &JobRecord) -> Self {
+        CrackQueue::from_job(job)
+    }
+    fn write_to(&self, job: &mut JobRecord) {
+        CrackQueue::write_to(self, job)
+    }
+    fn advance(&mut self) {
+        self.index += 1;
+    }
+    fn is_stopped(&self) -> bool {
+        self.stopped
+    }
+    fn set_stopped(&mut self, stopped: bool) {
+        self.stopped = stopped;
+    }
+    fn is_skipping(&self) -> bool {
+        self.skipping_wordlist
+    }
+    fn set_skipping(&mut self, skipping: bool) {
+        self.skipping_wordlist = skipping;
+    }
+    fn has_next(&self) -> bool {
+        CrackQueue::has_next(self)
+    }
+    fn current_name(&self) -> String {
+        CrackQueue::current_name(self)
+    }
+    fn label(&self) -> String {
+        CrackQueue::label(self)
+    }
+    fn identity_at_index(&self) -> Option<String> {
+        if self.index < 0 {
+            return None;
+        }
+        self.identities.get(self.index as usize).cloned()
+    }
+    fn ssid(&self) -> &str {
+        &self.ssid
+    }
+    fn bssid(&self) -> &str {
+        &self.bssid
+    }
+    fn capture_ids(&self) -> &[String] {
+        &self.capture_ids
+    }
+    fn chosen_wordlists(&self) -> Vec<String> {
+        self.wordlists.clone()
+    }
+}
+
 /// The queue's exhaustion identity for a wordlist entry; the embedded default
 /// list has a stable virtual identity instead of size:mtime.
 pub fn wordlist_entry_identity(entry: &str) -> std::io::Result<String> {
@@ -164,22 +243,21 @@ pub fn progress_msg(state: &str, percent: f64) -> String {
     format!("{state} ({percent:.2}%)")
 }
 
-pub fn running_msg(progress_msg: &str, queue: &CrackQueue) -> String {
-    let label = queue.label();
+pub fn running_msg(progress_msg: &str, label: &str) -> String {
     if label.is_empty() { progress_msg.to_string() } else { format!("{progress_msg} · {label}") }
 }
 
 pub fn running_result(
     progress_msg: &str,
     percent: Option<f64>,
-    queue: &CrackQueue,
+    label: &str,
     actions: JobAction,
 ) -> ToolResult {
     ToolResult {
         status: ToolStatus::Running,
-        value: Some(running_msg(progress_msg, queue)),
+        value: Some(running_msg(progress_msg, label)),
         percent,
-        detail: queue.label(),
+        detail: label.to_string(),
         keys: Vec::new(),
         actions,
     }
@@ -196,10 +274,10 @@ pub fn cracked_result(keys: &[String]) -> ToolResult {
     }
 }
 
-pub fn exhausted_result(queue: &CrackQueue) -> ToolResult {
+pub fn exhausted_result(chosen_wordlists: &[String]) -> ToolResult {
     ToolResult {
         status: ToolStatus::Failure,
-        value: Some(exhausted_msg(queue)),
+        value: Some(exhausted_msg(chosen_wordlists)),
         percent: Some(100.0),
         detail: String::new(),
         keys: Vec::new(),
@@ -207,22 +285,22 @@ pub fn exhausted_result(queue: &CrackQueue) -> ToolResult {
     }
 }
 
-pub fn exhausted_msg(queue: &CrackQueue) -> String {
-    let wordlists = &queue.wordlists;
-    if wordlists.is_empty() {
+/// What the NOT FOUND badge reports: the one wordlist by name, or how many were tried.
+pub fn exhausted_msg(chosen_wordlists: &[String]) -> String {
+    if chosen_wordlists.is_empty() {
         return "SSID passwords".to_string();
     }
-    if wordlists.len() == 1 {
-        return Path::new(&wordlists[0])
+    if chosen_wordlists.len() == 1 {
+        return Path::new(&chosen_wordlists[0])
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
     }
-    format!("{} wordlists", wordlists.len())
+    format!("{} wordlists", chosen_wordlists.len())
 }
 
-pub fn queue_actions(queue: &CrackQueue) -> JobAction {
-    if queue.has_next() { JobAction::STOP | JobAction::SKIP } else { JobAction::STOP }
+pub fn queue_actions(has_next: bool) -> JobAction {
+    if has_next { JobAction::STOP | JobAction::SKIP } else { JobAction::STOP }
 }
 
 pub fn pause_action(progress_msg: &str) -> JobAction {
@@ -276,35 +354,35 @@ pub fn config_strings(job: &JobRecord, key: &str) -> Vec<String> {
     }
 }
 
-/// The shared cracking state machine: both built-in crackers differ only in how
-/// they start, stop, pause and report a running job.
-pub(crate) trait Cracker {
+/// The shared cracking state machine: every cracker differs only in how it
+/// starts, stops, pauses and reports a running job (mirrors `CrackerTool[QueueT]`).
+pub(crate) trait Cracker<Q: CrackerQueue> {
     fn start_wordlist(
         &mut self,
         job: &mut JobRecord,
-        queue: &mut CrackQueue,
+        queue: &mut Q,
         paused: bool,
     ) -> Result<(), String>;
-    fn request_stop(&mut self, job: &JobRecord, queue: &CrackQueue) -> bool;
-    fn request_pause(&mut self, job: &JobRecord, queue: &CrackQueue) -> bool;
-    fn request_resume(&mut self, job: &JobRecord, queue: &CrackQueue) -> bool;
+    fn request_stop(&mut self, job: &mut JobRecord, queue: &mut Q) -> bool;
+    fn request_pause(&mut self, job: &JobRecord, queue: &Q) -> bool;
+    fn request_resume(&mut self, job: &JobRecord, queue: &Q) -> bool;
     fn kill(&mut self, job: &JobRecord);
-    fn running_actions(&self, queue: &CrackQueue, progress_msg: &str) -> JobAction;
+    fn running_actions(&self, queue: &Q, progress_msg: &str) -> JobAction;
     fn captures_dir(&self) -> &Path;
 
-    fn start_next_wordlist(
-        &mut self,
-        job: &mut JobRecord,
-        queue: &mut CrackQueue,
-    ) -> Result<(), String> {
-        queue.passwords_tried = 0;
-        queue.passwords_total = 0;
-        queue.index += 1;
+    /// Move to the next queue entry and start it. The built-in crackers reset
+    /// their per-entry counters first by overriding [`Cracker::start_next_wordlist`].
+    fn advance_and_start(&mut self, job: &mut JobRecord, queue: &mut Q) -> Result<(), String> {
+        queue.advance();
         self.start_wordlist(job, queue, false)
     }
 
+    fn start_next_wordlist(&mut self, job: &mut JobRecord, queue: &mut Q) -> Result<(), String> {
+        self.advance_and_start(job, queue)
+    }
+
     fn apply_action(&mut self, action: JobAction, job: &mut JobRecord) -> bool {
-        let mut queue = CrackQueue::from_job(job);
+        let mut queue = Q::from_job(job);
         if action == JobAction::PAUSE {
             return self.request_pause(job, &queue);
         }
@@ -315,8 +393,8 @@ pub(crate) trait Cracker {
             if !queue.has_next() {
                 return false;
             }
-            if self.request_stop(job, &queue) {
-                queue.skipping_wordlist = true;
+            if self.request_stop(job, &mut queue) {
+                queue.set_skipping(true);
                 queue.write_to(job);
                 return true;
             }
@@ -328,12 +406,12 @@ pub(crate) trait Cracker {
             return true;
         }
         if action == JobAction::STOP {
-            if queue.stopped {
+            if queue.is_stopped() {
                 return true;
             }
-            queue.stopped = true;
+            queue.set_stopped(true);
             queue.write_to(job);
-            if !self.request_stop(job, &queue) {
+            if !self.request_stop(job, &mut queue) {
                 self.kill(job);
             }
             return true;
@@ -341,13 +419,15 @@ pub(crate) trait Cracker {
         false
     }
 
+    /// The result once the running wordlist has exited, starting the next one
+    /// when due; None when it ended without a stop, a skip or exhausting it.
     fn wordlist_ended(
         &mut self,
         job: &mut JobRecord,
-        queue: &mut CrackQueue,
+        queue: &mut Q,
         exhausted: bool,
     ) -> Option<ToolResult> {
-        if queue.stopped {
+        if queue.is_stopped() {
             return Some(ToolResult {
                 status: ToolStatus::Stopped,
                 value: Some("Stopped by user".to_string()),
@@ -357,53 +437,52 @@ pub(crate) trait Cracker {
                 actions: JobAction::NONE,
             });
         }
-        if exhausted && !queue.skipping_wordlist {
+        if exhausted && !queue.is_skipping() {
             self.record_exhausted(queue);
         }
-        if queue.skipping_wordlist && queue.has_next() {
-            queue.skipping_wordlist = false;
+        if queue.is_skipping() && queue.has_next() {
+            queue.set_skipping(false);
             if let Err(error) = self.start_next_wordlist(job, queue) {
                 return Some(error_result(error));
             }
+            let label = queue.label();
             let actions = self.running_actions(queue, "Starting...");
-            return Some(running_result("Starting...", None, queue, actions));
+            return Some(running_result("Starting...", None, &label, actions));
         }
         if exhausted && queue.has_next() {
             if let Err(error) = self.start_next_wordlist(job, queue) {
                 return Some(error_result(error));
             }
+            let label = queue.label();
             let actions = self.running_actions(queue, "Starting...");
-            return Some(running_result("Starting...", None, queue, actions));
+            return Some(running_result("Starting...", None, &label, actions));
         }
         if exhausted {
-            return Some(exhausted_result(queue));
+            return Some(exhausted_result(&queue.chosen_wordlists()));
         }
         None
     }
 
-    fn record_exhausted(&self, queue: &CrackQueue) {
-        if queue.index < 0 {
-            return;
-        }
-        let Some(identity) = queue.identities.get(queue.index as usize) else {
+    fn record_exhausted(&self, queue: &Q) {
+        let Some(identity) = queue.identity_at_index() else {
             return;
         };
         if identity.is_empty() {
             return;
         }
-        let name = if *identity == ssid_variants_identity() {
+        let name = if identity == ssid_variants_identity() {
             SSID_VARIANTS_NAME.to_string()
         } else {
             queue.current_name()
         };
-        let ssid = if queue.ssid.is_empty() { None } else { Some(queue.ssid.as_str()) };
+        let ssid = if queue.ssid().is_empty() { None } else { Some(queue.ssid()) };
         if let Err(error) = record_exhausted(
             self.captures_dir(),
             ssid,
-            &queue.bssid,
-            identity,
+            queue.bssid(),
+            &identity,
             &name,
-            &queue.capture_ids,
+            queue.capture_ids(),
         ) {
             tracing::warn!("Could not record {identity} as exhausted: {error}");
         }

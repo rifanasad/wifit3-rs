@@ -19,6 +19,7 @@ use wifit3_types::newtypes::{Bssid, Timestamp};
 
 use crate::tools::base::{VaultTool, job_file, jobs_dir};
 use crate::tools::cpu_crack::CpuCrackTool;
+use crate::tools::hashcat::HashcatTool;
 use crate::tools::sae_crack::SaeCpuCrackTool;
 
 /// Insertion-ordered job map (Python `dict` semantics for `jobs.json` order).
@@ -88,15 +89,17 @@ pub struct JobManager {
 impl JobManager {
     pub fn new<V: VaultAccess + 'static>(vault: V, config: Config) -> Self {
         let captures_dir = PathBuf::from(&config.captures_dir);
-        let settings = config.cpu_crack.clone();
+        let cpu_settings = config.cpu_crack.clone();
+        let hashcat_settings = config.hashcat.clone();
         let mut manager = Self {
             vault: Box::new(vault),
             config,
             jobs: OrderedJobs::new(),
             tools: HashMap::new(),
         };
-        manager.register_tool(Box::new(CpuCrackTool::new(&captures_dir, settings.clone())));
-        manager.register_tool(Box::new(SaeCpuCrackTool::new(&captures_dir, settings)));
+        manager.register_tool(Box::new(HashcatTool::new(&captures_dir, hashcat_settings)));
+        manager.register_tool(Box::new(CpuCrackTool::new(&captures_dir, cpu_settings.clone())));
+        manager.register_tool(Box::new(SaeCpuCrackTool::new(&captures_dir, cpu_settings)));
         manager.load();
         manager
     }
@@ -1776,6 +1779,59 @@ mod tests {
         assert_eq!(job.status, ToolStatus::Stopped);
         assert_eq!(job.progress_msg, "Stopped when wifit3 closed.");
         assert_eq!(state.lock().unwrap().poll_calls, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reconcile_recovers_the_key_of_a_hashcat_job_from_an_older_jobs_json() {
+        // Its hashcat was started on the capture, with the potfile beside it.
+        let dir = temp_dir("reconcile-hashcat");
+        let mut child = std::process::Command::new("/bin/true").spawn().unwrap();
+        let dead_pid = child.id();
+        let _ = child.wait();
+
+        let capture = dir.join("ASUS_00-11-22-33-44-55.hc22000");
+        std::fs::write(&capture, format!("{}\n", pmkid_line("hunter22", "ASUS"))).unwrap();
+        std::fs::write(dir.join("ASUS_00-11-22-33-44-55.potfile"), "hash*41535553:hunter22\n")
+            .unwrap();
+        let log = dir.join("ASUS_00-11-22-33-44-55.hashcat.log");
+        std::fs::write(&log, "").unwrap();
+        std::fs::write(
+            dir.join("jobs.json"),
+            format!(
+                r#"{{"j1": {{"job_id": "j1", "tool_name": "hashcat", "capture_path": "{}", "status": "RUNNING", "progress_msg": "Running", "pid": {}, "log_path": "{}", "config": {{"hashcat_exe": "/usr/bin/hashcat"}}, "tool_state": {{"wordlists": ["a.txt"]}}}}}}"#,
+                capture.to_string_lossy(),
+                dead_pid,
+                log.to_string_lossy(),
+            ),
+        )
+        .unwrap();
+
+        let cap = PersistedCapture {
+            capture_type: CaptureType::Pmkid,
+            timestamp: Timestamp::new(0),
+            path: capture.to_string_lossy().into_owned(),
+            bssid: Bssid::parse("00:11:22:33:44:55").unwrap(),
+            value: None,
+            ssid: Some("ASUS".to_string()),
+            pin: None,
+            ssid_bytes: None,
+        };
+        let vault = MockVault::new(vec![cap]);
+        let mut manager = JobManager::new(vault.clone(), config_for(&dir));
+
+        manager.reconcile_on_startup();
+
+        assert_eq!(manager.job("j1").unwrap().status, ToolStatus::Success);
+        assert_eq!(
+            vault.lock().saves,
+            vec![(
+                Some("ASUS".to_string()),
+                "00:11:22:33:44:55".to_string(),
+                "hunter22".to_string(),
+                false,
+            )]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

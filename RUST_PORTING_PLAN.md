@@ -2224,6 +2224,56 @@ both built-in CPU crackers, plus the `JobManager`:
   on all 7 jobs (formatting, clippy+unit tests, linux-x64/arm64 + android-arm64
   builds, dependency/licence audit, audit registers + policy gates).
 
+Batch 3a — the Hashcat adapter (external process) lands; the deferred hashcat
+reconcile test is recovered:
+
+- `wifit3-vault::tools::hashcat` (from `vault/tools/hashcat.py`): `HashcatTool`
+  drives one external `hashcat` per queue entry. The executable comes from
+  `job.config["hashcat_exe"]` and the command is an explicit argument vector
+  (`-m 22000 --potfile-path … --status --status-json --status-timer 1 [user args]
+  <hashlines> <wordlist>`) — never a shell, satisfying the packaging gate. The
+  `--status-json` log tail is parsed for status/percent (status 5 → "Exhausted",
+  6 → "Cracked!"), recovered keys are read straight from the potfile
+  (`hashcat_plain`), a stale session pidfile from a killed run is removed, and
+  stop/pause/resume are delivered as `q`/`p`/`r` keypresses with a 10 s quit
+  grace that escalates to a kill. Process liveness uses the tracked handle when
+  present and `kill(pid, 0)` + `/proc/<pid>/exe` image identity otherwise (PID-reuse
+  guard), with zombie reaping (`terminate`+`wait`, deferred when a hashcat hangs on
+  exit). `HashcatQueue` extends the wordlist queue with the log offset, keypress
+  pipe, quit timestamp, SSID-passwords temp list and potfile path.
+- `wifit3-vault::tools::hashcat_keypress` (from `vault/tools/hashcat_keypress.py`):
+  the POSIX keypress channel — hashcat's stdin is a named pipe beside its log
+  (`libc::mkfifo`, opened `O_RDWR`), and `send` writes a keypress, detecting an
+  exited hashcat via `ENXIO`. The `Proc` trait (poll/terminate/wait/kill) wraps
+  `std::process::Child` and is injectable for tests.
+- `Cracker` is now generic over `CrackerQueue` (`Cracker<Q: CrackerQueue>`),
+  mirroring the baseline's `CrackerTool[QueueT]`; `HashcatQueue` reuses the
+  apply/wordlist_ended/exhaustion state machine. A typed difference: the baseline
+  relies on Python's virtual `current_name`, so `HashcatQueue` overrides
+  `current_name`/`label` directly (Rust has no virtual dispatch through the base
+  queue).
+- `JobManager::new` registers `HashcatTool` alongside the two CPU crackers; the
+  deferred `test_reconcile_recovers_the_key_of_a_hashcat_job_from_an_older_jobs_json`
+  is ported and passes (an adopted RUNNING hashcat job recovers its key from the
+  capture's potfile and persists it under the cracked line's SSID).
+- Tests: `test_hashcat.py` ported (46 tests — status/potfile, wordlist queue
+  advance/skip/stop, default+SSID-password ordering, pidfile cleanup, keypress
+  quit/pause/resume with kill escalation, log-tail reading, progress parsing,
+  process identity, `split_args`) and `test_hashcat_keypress.py` POSIX cases (4).
+  Deterministic liveness: tests that need a *dead* pid use a reaped child rather
+  than a fixed number, because this Termux host has a foreign-owned pid 4242 that
+  `kill(pid, 0)` answers EPERM (alive) for. Vault suite now 132 tests, all green.
+- Typed differences recorded: the Windows `CONIN$` console-input path
+  (`hashcat_console.py`) is a separate parity target (plan §26.4) and is not part
+  of the linux/arm64/android build — those platforms use the POSIX named pipe, and
+  a hashcat that takes no keypresses simply loses the pause button (Stop escalates
+  to a kill), exactly as the baseline does when its console helper is unavailable.
+  `hashcat_console.py` is recorded `skeleton-partial` for that reason.
+- Local: vault 132 tests; `cargo check --workspace` clean; fmt + clippy
+  (`-D warnings`) clean. Audit registers regenerated (`vault/tools/hashcat.py` +
+  `vault/tools/hashcat_keypress.py` → `ported`, `hashcat_console.py` →
+  `skeleton-partial`; `--check` passes).
+
 
 ---
 

@@ -173,7 +173,7 @@ impl SaeCpuCrackTool {
             let state = if snapshot.unpaused { "Running" } else { "Paused" };
             let message = progress_msg(state, percent);
             let actions = self.running_actions(&queue, &message);
-            let mut result = running_result(&message, Some(percent), &queue, actions);
+            let mut result = running_result(&message, Some(percent), &queue.label(), actions);
             result.keys = keys;
             return result;
         }
@@ -199,7 +199,7 @@ impl SaeCpuCrackTool {
             }
             let message = progress_msg("Paused", percent);
             let actions = self.running_actions(&queue, &message);
-            return running_result(&message, Some(percent), &queue, actions);
+            return running_result(&message, Some(percent), &queue.label(), actions);
         }
         let mut run = self.runs.remove(&job.job_id);
         let snapshot = run.as_ref().map(|handle| handle.snapshot());
@@ -222,7 +222,7 @@ impl SaeCpuCrackTool {
     }
 
     pub fn apply(&mut self, action: JobAction, job: &mut JobRecord) -> bool {
-        Cracker::apply_action(self, action, job)
+        <Self as Cracker<CrackQueue>>::apply_action(self, action, job)
     }
 }
 
@@ -230,9 +230,19 @@ fn percent_of(tried: i64, total: i64) -> f64 {
     if total != 0 { tried as f64 / total as f64 * 100.0 } else { 0.0 }
 }
 
-impl Cracker for SaeCpuCrackTool {
+impl Cracker<CrackQueue> for SaeCpuCrackTool {
     fn captures_dir(&self) -> &Path {
         &self.captures_dir
+    }
+
+    fn start_next_wordlist(
+        &mut self,
+        job: &mut JobRecord,
+        queue: &mut CrackQueue,
+    ) -> Result<(), String> {
+        queue.passwords_tried = 0;
+        queue.passwords_total = 0;
+        self.advance_and_start(job, queue)
     }
 
     fn start_wordlist(
@@ -260,7 +270,7 @@ impl Cracker for SaeCpuCrackTool {
         Ok(())
     }
 
-    fn request_stop(&mut self, job: &JobRecord, _queue: &CrackQueue) -> bool {
+    fn request_stop(&mut self, job: &mut JobRecord, _queue: &mut CrackQueue) -> bool {
         self.live_run(&job.job_id).is_some_and(|shared| {
             shared.request_stop();
             true
@@ -289,7 +299,7 @@ impl Cracker for SaeCpuCrackTool {
     }
 
     fn running_actions(&self, queue: &CrackQueue, progress_msg: &str) -> JobAction {
-        queue_actions(queue) | pause_action(progress_msg)
+        queue_actions(queue.has_next()) | pause_action(progress_msg)
     }
 }
 
@@ -313,7 +323,7 @@ impl SaeCpuCrackTool {
         queue: &crate::tools::cracker::CrackQueue,
         progress_msg: &str,
     ) -> JobAction {
-        Cracker::running_actions(self, queue, progress_msg)
+        <Self as Cracker<CrackQueue>>::running_actions(self, queue, progress_msg)
     }
 }
 

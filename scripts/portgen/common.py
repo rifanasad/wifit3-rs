@@ -835,7 +835,25 @@ PHASE8_PORTED = {
         "wifit3-vault",
         "crates/wifit3-vault/src/manager.rs",
         "ported",
-        "Ported JobManager over the VaultAccess trait (jobs.json load/save with legacy fields, reconcile_on_startup, submit/poll/stop/skip/pause/resume/clear/kill_all, cracked-key persistence with propagation logging, synthetic captures); tests/vault/test_manager.py ported (39 tests; the hashcat reconcile case and the async-propagation log case adapt to batch 3 and synchronous Rust).",
+        "Ported JobManager over the VaultAccess trait (jobs.json load/save with legacy fields, reconcile_on_startup, submit/poll/stop/skip/pause/resume/clear/kill_all, cracked-key persistence with propagation logging, synthetic captures); tests/vault/test_manager.py ported (40 tests incl. the hashcat reconcile case; the async-propagation log case becomes a synchronous Err assertion).",
+    ),
+    "vault/tools/hashcat.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashcat.rs",
+        "ported",
+        "Ported the Hashcat adapter: per-wordlist external process (explicit argument vector, never a shell), --status-json log parsing, potfile key recovery, pidfile stale-pid cleanup, quit/pause/resume keypresses with kill escalation, process tracking with /proc image identity; tests/vault/test_hashcat.py ported (the Windows console-input path is a separate parity target, plan 26.4).",
+    ),
+    "vault/tools/hashcat_keypress.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashcat_keypress.rs",
+        "ported",
+        "Ported the POSIX keypress channel: hashcat's stdin is a named pipe beside its log (libc::mkfifo + O_RDWR), send() writes a keypress and detects a dead reader via ENXIO; tests/vault/test_hashcat_keypress.py posix cases ported. The Windows CONIN$ console-input path is deferred (plan 26.4).",
+    ),
+    "vault/tools/hashcat_console.py": (
+        "wifit3-vault",
+        "crates/wifit3-vault/src/tools/hashcat_keypress.rs",
+        "skeleton-partial",
+        "Windows-only console-input helper (launch/keypress via CONIN$), never imported by the baseline; the linux/arm64/android build uses the POSIX named-pipe channel in hashcat_keypress.rs instead. Windows is a separate parity target (plan 26.4).",
     ),
 }
 
