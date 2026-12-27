@@ -105,7 +105,7 @@ fn anonce_candidates(anonce: &[u8], message_pair: u32) -> Vec<Vec<u8>> {
         } else {
             u32::from_le_bytes([counter[0], counter[1], counter[2], counter[3]])
         };
-        for delta in (-half..=half).filter(|delta| **delta != 0) {
+        for delta in (-half..=half).filter(|delta| *delta != 0) {
             let corrected = origin.wrapping_add(delta as u32);
             let mut candidate = prefix.to_vec();
             candidate.extend_from_slice(if big {
@@ -152,10 +152,10 @@ fn ft_pmk_matches(pmk: &[u8], line: &Hc22000Line) -> bool {
     let frame_nonce = &eapol[SNONCE_OFFSET..SNONCE_OFFSET + NONCE_LEN];
     let Some(field_nonce) = hex_to_bytes(&line.anonce) else { return false };
     let pair = line.eapol_message_pair().unwrap_or(0);
-    let (snonce, anonce) = if FT_MESSAGE_PAIRS_WITH_SNONCE_FIELD.contains(&pair) {
-        (&field_nonce, frame_nonce)
+    let (snonce, anonce): (&[u8], &[u8]) = if FT_MESSAGE_PAIRS_WITH_SNONCE_FIELD.contains(&pair) {
+        (field_nonce.as_slice(), frame_nonce)
     } else {
-        (frame_nonce, &field_nonce)
+        (frame_nonce, field_nonce.as_slice())
     };
     let pmk_r1 = derive_ft_pmk_r1(&pmk_r0, &r1khid, &mac_sta);
     for corrected_anonce in anonce_candidates(anonce, line.message_pair_bits()) {
@@ -249,12 +249,13 @@ pub fn psk_matches(psk: &str, line: &Hc22000Line) -> bool {
 /// when that cannot be told.
 pub fn psk_verdict(psks: &[String], lines: &[Hc22000Line]) -> Option<bool> {
     let authorized: Vec<&Hc22000Line> = lines.iter().filter(|line| line.authorized()).collect();
+    let authorized_present = !authorized.is_empty();
     let pool: Vec<&Hc22000Line> =
-        if authorized.is_empty() { lines.iter().collect() } else { authorized };
+        if authorized_present { authorized } else { lines.iter().collect() };
     if psks.iter().any(|psk| pool.iter().any(|line| psk_matches(psk, line))) {
         return Some(true);
     }
-    if !psks.is_empty() && !authorized.is_empty() {
+    if !psks.is_empty() && authorized_present {
         return Some(false);
     }
     None
