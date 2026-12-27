@@ -385,7 +385,7 @@ mod tests {
         assert!(is_raw_pmk(&"a1".repeat(32)));
         assert!(is_raw_pmk(&"A1".repeat(32)));
         assert!(!is_raw_pmk(&"z1".repeat(32)));
-        assert!(!is_raw_pmk(&"A1".repeat(31) + "A"));
+        assert!(!is_raw_pmk(&("A1".repeat(31) + "A")));
         assert!(!is_raw_pmk(""));
     }
 
