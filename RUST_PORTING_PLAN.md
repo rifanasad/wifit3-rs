@@ -2272,7 +2272,8 @@ reconcile test is recovered:
 - Local: vault 132 tests; `cargo check --workspace` clean; fmt + clippy
   (`-D warnings`) clean. Audit registers regenerated (`vault/tools/hashcat.py` +
   `vault/tools/hashcat_keypress.py` → `ported`, `hashcat_console.py` →
-  `skeleton-partial`; `--check` passes).
+  `skeleton-partial`; `--check` passes). CI run 52130659546 on commit `8d2eea1`
+  (PR #3) green on all 7 jobs.
 
 
 ---
