@@ -783,8 +783,8 @@ PHASE7_PORTED = {
     "persist/vault.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/vault.rs",
-        "skeleton-partial",
-        "Ported the Vault: capture index cache, ap_state/pcap_handshakes caches with revisions and change listeners, reads/summary, SSID-family/sibling propagation (synchronous), the key and hashline/PMKID/SAE-commit saves, delete/recover/legacy-consolidation/zip-export/nickname-maintenance paths; the JobManager auto-crack submissions (_auto_crack/_auto_crack_sae) and add_probed_ssids land with wifit3-vault (plan 8.2/22.3).",
+        "ported",
+        "Ported the Vault: capture index cache, ap_state/pcap_handshakes caches with revisions and change listeners, reads/summary, SSID-family/sibling propagation (synchronous), the key and hashline/PMKID/SAE-commit saves, delete/recover/legacy-consolidation/zip-export/nickname-maintenance paths, add_probed_ssids/probed_ssids, and the _auto_crack/_auto_crack_sae triggers. Typed difference (plan 8.2/22.3): the manager owns the Vault, so auto-crack submissions cross the crate boundary as data over an mpsc channel (AutoCrackRequest) drained by wifit3-vault's JobManager at the top of poll_jobs, instead of the baseline's synchronous in-save submit_job call.",
     ),
     "wlan/sink.py": (
         "wifit3-storage",
@@ -835,7 +835,7 @@ PHASE8_PORTED = {
         "wifit3-vault",
         "crates/wifit3-vault/src/manager.rs",
         "ported",
-        "Ported JobManager over the VaultAccess trait (jobs.json load/save with legacy fields, reconcile_on_startup, submit/poll/stop/skip/pause/resume/clear/kill_all, cracked-key persistence with propagation logging, synthetic captures); tests/vault/test_manager.py ported (40 tests incl. the hashcat reconcile case; the async-propagation log case becomes a synchronous Err assertion).",
+        "Ported JobManager over the VaultAccess trait (jobs.json load/save with legacy fields, reconcile_on_startup, submit/poll/stop/skip/pause/resume/clear/kill_all, cracked-key persistence with propagation logging, synthetic captures) plus the auto-crack channel drain (tool-side gates: auto_crack_config, can_crack, probed-SSID injection); tests/vault/test_manager.py ported (45 tests incl. the hashcat reconcile case and the auto-crack drain; the async-propagation log case becomes a synchronous Err assertion).",
     ),
     "vault/tools/hashcat.py": (
         "wifit3-vault",

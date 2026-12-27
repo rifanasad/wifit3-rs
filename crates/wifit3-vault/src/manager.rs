@@ -4,13 +4,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use wifit3_crypto::hc22000_format::read_hc22000;
+use wifit3_crypto::hc22000_format::{Hc22000Line, parse_hc22000, read_hc22000};
 use wifit3_protocol::wpa_psk::psk_matches;
 use wifit3_storage::config::Config;
-use wifit3_storage::{PasswordStatus, VaultAccess};
+use wifit3_storage::{AutoCrackRequest, PasswordStatus, VaultAccess, with_probed_ssids};
 use wifit3_types::models::{
     CaptureType, JobAction, JobRecord, JobValue, PersistedCapture, ToolCapability, ToolResult,
     ToolStatus,
@@ -85,6 +86,10 @@ pub struct JobManager {
     config: Config,
     jobs: OrderedJobs,
     tools: HashMap<String, Box<dyn VaultTool>>,
+    /// The Vault's end of the auto-crack channel; `None` until wired. Pending
+    /// requests are drained at the top of `poll_jobs`, so a submission lands
+    /// within one poll tick of the save that triggered it.
+    auto_crack_rx: Option<Receiver<AutoCrackRequest>>,
 }
 
 impl JobManager {
@@ -98,6 +103,7 @@ impl JobManager {
             config,
             jobs: OrderedJobs::new(),
             tools: HashMap::new(),
+            auto_crack_rx: None,
         };
         manager.register_tool(Box::new(HashcatTool::new(&captures_dir, hashcat_settings)));
         manager.register_tool(Box::new(HashtopolisTool::new(hashtopolis_settings)));
@@ -122,6 +128,47 @@ impl JobManager {
         let mut names: Vec<String> = self.tools.keys().cloned().collect();
         names.sort();
         names
+    }
+
+    /// Take the Vault's end of the auto-crack channel (the app layer wires the
+    /// pair: `vault.set_auto_crack_sink(sender)` before the Vault moves into the
+    /// manager, this afterwards).
+    pub fn set_auto_crack_receiver(&mut self, receiver: Receiver<AutoCrackRequest>) {
+        self.auto_crack_rx = Some(receiver);
+    }
+
+    /// Submit every pending auto-crack request the Vault's save paths left.
+    fn drain_auto_crack(&mut self) {
+        let Some(receiver) = self.auto_crack_rx.take() else {
+            return;
+        };
+        while let Ok(request) = receiver.try_recv() {
+            self.submit_auto_crack(request);
+        }
+        self.auto_crack_rx = Some(receiver);
+    }
+
+    /// The baseline's `_auto_crack`/`_auto_crack_sae` tool-side gates: the named
+    /// tool must exist with an auto-crack config, and a hashlines request must
+    /// pass `can_crack` (a Commit never does — the SAE path skips the gate).
+    fn submit_auto_crack(&mut self, request: AutoCrackRequest) {
+        let AutoCrackRequest { tool_name, capture, hashlines, extra_passwords, sae } = request;
+        let config = self.tools.get(tool_name.as_str()).and_then(|tool| {
+            let config = tool.auto_crack_config()?;
+            let config = with_probed_ssids(&config, &extra_passwords);
+            if sae {
+                return Some(config);
+            }
+            let lines: Vec<Hc22000Line> =
+                hashlines.iter().filter_map(|raw| parse_hc22000(raw)).collect();
+            tool.can_crack(&lines).then_some(config)
+        });
+        let Some(config) = config else {
+            return;
+        };
+        if let Err(error) = self.submit_job(&tool_name, &capture, config, &hashlines, true) {
+            tracing::error!("Auto-crack submission failed for {tool_name}: {error}");
+        }
     }
 
     pub fn get_jobs_file(&self) -> PathBuf {
@@ -385,6 +432,8 @@ impl JobManager {
     }
 
     pub fn poll_jobs(&mut self) {
+        // Auto-crack requests first: a job submitted this tick launches this tick.
+        self.drain_auto_crack();
         let mut changed = false;
         let mut capture_cache: Option<BTreeMap<String, PersistedCapture>> = None;
         let mut running_by_tool: HashMap<String, usize> = HashMap::new();
@@ -978,6 +1027,8 @@ mod tests {
         poll_sequence: VecDeque<ToolResult>,
         poll_calls: usize,
         move_on: bool,
+        auto_crack_config: Option<BTreeMap<String, JobValue>>,
+        can_crack: bool,
     }
 
     impl DummyTool {
@@ -996,6 +1047,8 @@ mod tests {
                 poll_sequence: VecDeque::new(),
                 poll_calls: 0,
                 move_on: false,
+                auto_crack_config: None,
+                can_crack: true,
             }));
             (Self { name: name.to_string(), capabilities, state: state.clone() }, state)
         }
@@ -1026,7 +1079,10 @@ mod tests {
             &NO_CAPTURE_TYPES
         }
         fn can_crack(&self, _lines: &[wifit3_crypto::hc22000_format::Hc22000Line]) -> bool {
-            true
+            self.state.lock().unwrap().can_crack
+        }
+        fn auto_crack_config(&self) -> Option<BTreeMap<String, JobValue>> {
+            self.state.lock().unwrap().auto_crack_config.clone()
         }
         fn launch(
             &mut self,
@@ -2157,6 +2213,115 @@ mod tests {
         assert_eq!(job.detail, "");
         assert_eq!(job.key, None);
         assert!(!job.auto_crack);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ----- auto-crack channel (batch 4) -----
+
+    fn auto_crack_request(tool_name: &str, hashlines: Vec<String>, sae: bool) -> AutoCrackRequest {
+        AutoCrackRequest {
+            tool_name: tool_name.to_string(),
+            capture: cap("test.pcap", "00:11:22:33:44:55", None),
+            hashlines,
+            extra_passwords: vec!["CafeGuest".to_string()],
+            sae,
+        }
+    }
+
+    #[test]
+    fn poll_jobs_submits_a_drained_auto_crack_request() {
+        let dir = temp_dir("auto-drain");
+        let (tool, state) = DummyTool::new("dummy", ToolCapability::NONE);
+        state.lock().unwrap().auto_crack_config = Some({
+            let mut config = BTreeMap::new();
+            config.insert("probed_ssid_passwords".to_string(), JobValue::Bool(true));
+            config
+        });
+        let vault = MockVault::new(vec![cap("test.pcap", "00:11:22:33:44:55", None)]);
+        let mut manager = JobManager::new(vault, config_for(&dir));
+        manager.register_tool(Box::new(tool));
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(auto_crack_request("dummy", vec![pmkid_line("newpass1", "Cafe")], false)).unwrap();
+        manager.set_auto_crack_receiver(rx);
+
+        manager.poll_jobs();
+
+        let job = manager.jobs.iter().next().unwrap().1.clone();
+        assert!(job.auto_crack);
+        assert_eq!(job.tool_name, "dummy");
+        assert_eq!(
+            job.config.get("extra_passwords"),
+            Some(&JobValue::Array(vec![JobValue::String("CafeGuest".to_string())]))
+        );
+        // Drained at the top of poll_jobs, so it launches in the same tick.
+        assert_eq!(job.status, ToolStatus::Running);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_drained_request_for_an_unconfigured_tool_is_dropped() {
+        let dir = temp_dir("auto-unconfigured");
+        let (tool, _state) = DummyTool::new("dummy", ToolCapability::NONE);
+        let mut manager = JobManager::new(MockVault::new(vec![]), config_for(&dir));
+        manager.register_tool(Box::new(tool));
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(auto_crack_request("dummy", vec![pmkid_line("newpass1", "Cafe")], false)).unwrap();
+        manager.set_auto_crack_receiver(rx);
+
+        manager.poll_jobs();
+
+        assert!(manager.jobs.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_drained_request_the_tool_cannot_crack_is_dropped() {
+        let dir = temp_dir("auto-cannot-crack");
+        let (tool, state) = DummyTool::new("dummy", ToolCapability::NONE);
+        state.lock().unwrap().can_crack = false;
+        state.lock().unwrap().auto_crack_config = Some(BTreeMap::new());
+        let mut manager = JobManager::new(MockVault::new(vec![]), config_for(&dir));
+        manager.register_tool(Box::new(tool));
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(auto_crack_request("dummy", vec![pmkid_line("newpass1", "Cafe")], false)).unwrap();
+        manager.set_auto_crack_receiver(rx);
+
+        manager.poll_jobs();
+
+        assert!(manager.jobs.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sae_request_skips_the_can_crack_gate() {
+        let dir = temp_dir("auto-sae-gate");
+        let (tool, state) = DummyTool::new("dummy", ToolCapability::NONE);
+        state.lock().unwrap().can_crack = false;
+        state.lock().unwrap().auto_crack_config = Some(BTreeMap::new());
+        let vault = MockVault::new(vec![cap("test.pcap", "00:11:22:33:44:55", None)]);
+        let mut manager = JobManager::new(vault, config_for(&dir));
+        manager.register_tool(Box::new(tool));
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(auto_crack_request("dummy", Vec::new(), true)).unwrap();
+        manager.set_auto_crack_receiver(rx);
+
+        manager.poll_jobs();
+
+        assert_eq!(manager.jobs.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_drained_request_for_an_unknown_tool_is_dropped() {
+        let dir = temp_dir("auto-unknown-tool");
+        let mut manager = JobManager::new(MockVault::new(vec![]), config_for(&dir));
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(auto_crack_request("nope", Vec::new(), false)).unwrap();
+        manager.set_auto_crack_receiver(rx);
+
+        manager.poll_jobs();
+
+        assert!(manager.jobs.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -2326,6 +2326,46 @@ Batch 3b — the Hashtopolis adapter (server-side cracking) lands:
   (formatting, clippy+unit tests, linux-x64/arm64 + android-arm64 builds,
   dependency/licence audit, audit registers + policy gates).
 
+Batch 4 — auto-crack wiring completes the offline job layer: the baseline's
+`Vault._auto_crack`/`_auto_crack_sae` triggers now reach the `JobManager`.
+
+- Decision — breaking the Vault↔JobManager cycle: the baseline's `Vault` owns
+  `JobManager(self)` and submits auto-crack jobs synchronously from inside the
+  save paths, but the port fixed the ownership direction in batch 2 (the manager
+  owns `Box<dyn VaultAccess>`), so the reverse edge would be an ownership cycle.
+  Chosen resolution (operator mandate to deepen the plan where it is thin): an
+  **mpsc channel carrying data only**. `wifit3-storage` defines
+  `AutoCrackRequest` (tool name, capture, uncracked raw hashlines, probed SSIDs,
+  SAE flag) and the `Vault` gains `set_auto_crack_sink(Sender)`; the save paths
+  apply the baseline's storage-side conditions (a named `Config.auto_crack` tool,
+  non-CURRENT status, `crosses_auto_crack_threshold` or a newly-stale status, a
+  hashline capture; for SAE: the first Commit, non-public-key method) and offer a
+  request. `JobManager` gains `set_auto_crack_receiver` and drains it at the top
+  of `poll_jobs`, applying the tool-side gates (`auto_crack_config`, `can_crack`,
+  probed-SSID injection via the shared `with_probed_ssids`) before `submit_job`.
+  Typed difference: a submission lands within one poll tick of its triggering
+  save instead of synchronously inside it; since the UI polls jobs on a timer and
+  the drained job launches in the same tick, the observable behaviour (job
+  appears and starts on the next poll) is preserved. The alternative
+  (a synchronous callback into the manager) was rejected: it needs a lifetime
+  parameter on `Vault` or reintroduces the cycle.
+- `Vault::add_probed_ssids`/`probed_ssids` completed (the baseline's
+  session-probed-SSID injection, sorted, applied only when the tool's config asks
+  for `probed_ssid_passwords`); `with_probed_ssids` is shared with the manager so
+  both paths inject identically.
+- The four deferred storage assertions are recovered: a matching known PSK, a
+  related-AP key cracking a Commit (CURRENT), and a cracked PBC capture submit
+  nothing; a capture refuting a CURRENT PBC key submits exactly one request
+  carrying the AP's uncracked hashlines. New mechanism tests cover the
+  hashlines and SAE happy paths, the public-key-method SAE gate, and
+  `add_probed_ssids`; five manager tests cover the drain (submit + same-tick
+  launch, unconfigured/cannot-crack/unknown-tool drops, SAE skipping the
+  `can_crack` gate).
+- Local: vault 180 tests, storage 346 tests; `cargo check --workspace` clean;
+  fmt + clippy (`-D warnings`) clean. Audit registers regenerated
+  (`persist/vault.py` `skeleton-partial` → `ported` with the channel note;
+  `--check` passes).
+
 
 ---
 

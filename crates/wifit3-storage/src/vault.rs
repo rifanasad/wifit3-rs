@@ -15,6 +15,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -23,8 +24,11 @@ use wifit3_crypto::state_search::recover_state;
 use wifit3_fingerprint::strip_suffix;
 use wifit3_protocol::wpa_psk::{is_raw_pmk, psk_matches, psk_verdict};
 use wifit3_types::Result;
+use wifit3_types::dot11::SaeCommitStatus;
 use wifit3_types::error::Wifit3Error;
-use wifit3_types::models::{AccessPoint, CaptureType, PersistedCapture, WPS_CAPTURE_TYPES};
+use wifit3_types::models::{
+    AccessPoint, CaptureType, JobValue, PersistedCapture, ToolName, WPS_CAPTURE_TYPES,
+};
 use wifit3_types::newtypes::{Bssid, SsidBytes, Timestamp};
 use wifit3_types::text::displayable_ssid;
 use wifit3_types::{bssid_to_dashed, safe_ssid};
@@ -131,6 +135,8 @@ pub struct Vault {
     pcap_handshakes: BTreeMap<String, Vec<crate::pcap_analysis::FourWayHandshake>>,
     change_listeners: Vec<ChangeListener>,
     probed_ssids_source: Box<dyn Fn() -> Vec<String>>,
+    /// The JobManager's end of the auto-crack channel; `None` until wired.
+    auto_crack_tx: Option<mpsc::Sender<AutoCrackRequest>>,
     refresh_count: u64,
     change_counts: BTreeMap<String, u64>,
     /// Surfaced as toasts by the app on mount. The ported index load is
@@ -148,6 +154,58 @@ pub struct HashlineSaveResult {
     pub matches_saved_psk: Option<bool>,
 }
 
+/// A pending auto-crack submission: the save paths detect the baseline's
+/// `_auto_crack`/`_auto_crack_sae` storage-side conditions and hand the decision
+/// inputs to the `JobManager` over a channel. The manager owns the Vault, so the
+/// reverse edge (Vault calling the manager) would be an ownership cycle; the
+/// channel carries data only. The manager still applies the tool-side gates
+/// (`auto_crack_config`, `can_crack`) before submitting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoCrackRequest {
+    /// The tool the baseline would name: `Config.auto_crack` for hashlines,
+    /// always SAE_CPU_CRACK for a Commit.
+    pub tool_name: String,
+    /// The capture the job cracks: the AP's newest hashline file, or the Commit.
+    pub capture: PersistedCapture,
+    /// The AP's uncracked hashlines (raw), empty for a Commit.
+    pub hashlines: Vec<String>,
+    /// This session's probed SSIDs, applied as `extra_passwords` when the
+    /// tool's auto-crack config asks for them.
+    pub extra_passwords: Vec<String>,
+    /// True for the SAE path: no `can_crack` gate (a Commit is not a hashline).
+    pub sae: bool,
+}
+
+/// Python truthiness of a persisted config value.
+fn json_truthy(value: Option<&JobValue>) -> bool {
+    match value {
+        None | Some(JobValue::Null) => false,
+        Some(JobValue::Bool(flag)) => *flag,
+        Some(JobValue::Int(number)) => *number != 0,
+        Some(JobValue::Float(number)) => *number != 0.0,
+        Some(JobValue::String(text)) => !text.is_empty(),
+        Some(JobValue::Array(items)) => !items.is_empty(),
+        Some(JobValue::Object(map)) => !map.is_empty(),
+    }
+}
+
+/// `config` plus the probed SSIDs as `extra_passwords`, when it asks for them
+/// (the baseline's `Vault.add_probed_ssids`).
+pub fn with_probed_ssids(
+    config: &BTreeMap<String, JobValue>,
+    probed: &[String],
+) -> BTreeMap<String, JobValue> {
+    if !json_truthy(config.get("probed_ssid_passwords")) {
+        return config.clone();
+    }
+    let mut out = config.clone();
+    out.insert(
+        "extra_passwords".to_string(),
+        JobValue::Array(probed.iter().cloned().map(JobValue::String).collect()),
+    );
+    out
+}
+
 impl Vault {
     /// Builds the Vault over `config`'s captures directory and scans it.
     pub fn new(config: &Config) -> Self {
@@ -158,6 +216,7 @@ impl Vault {
             pcap_handshakes: BTreeMap::new(),
             change_listeners: Vec::new(),
             probed_ssids_source: Box::new(Vec::new),
+            auto_crack_tx: None,
             refresh_count: 0,
             change_counts: BTreeMap::new(),
             errors: Vec::new(),
@@ -188,6 +247,22 @@ impl Vault {
     /// wordlists.
     pub fn set_probed_ssids_source(&mut self, source: impl Fn() -> Vec<String> + 'static) {
         self.probed_ssids_source = Box::new(source);
+    }
+
+    /// Hand the JobManager's channel end to the Vault; the save paths'
+    /// auto-crack requests flow through it (plan §8.2: the manager owns the
+    /// Vault, so the trigger crosses the crate boundary as data, not a call).
+    pub fn set_auto_crack_sink(&mut self, sender: mpsc::Sender<AutoCrackRequest>) {
+        self.auto_crack_tx = Some(sender);
+    }
+
+    /// `config` plus this session's probed SSIDs as `extra_passwords`, when it
+    /// asks for them.
+    pub fn add_probed_ssids(
+        &self,
+        config: &BTreeMap<String, JobValue>,
+    ) -> BTreeMap<String, JobValue> {
+        with_probed_ssids(config, &self.probed_ssids())
     }
 
     /// This session's probed SSIDs, sorted.
@@ -788,10 +863,77 @@ impl Vault {
         })
     }
 
+    /// Hand a request to the JobManager, when a sink is wired. A disconnected
+    /// receiver means nothing is listening; the save still succeeded.
+    fn offer_auto_crack(&self, request: AutoCrackRequest) {
+        if let Some(sender) = &self.auto_crack_tx {
+            let _ = sender.send(request);
+        }
+    }
+
+    /// The baseline's `_auto_crack`: the storage-side conditions (a named tool,
+    /// a non-CURRENT status, a crossed threshold or a newly stale one, and a
+    /// hashline capture to crack) become a request; the tool-side gates
+    /// (`auto_crack_config`, `can_crack`) stay with the manager.
+    fn auto_crack(&mut self, bssid: &str, before: &ApState) {
+        let Some(tool_name) = self.config.auto_crack.map(|tool| tool.as_str().to_string()) else {
+            return;
+        };
+        let after = self.ap_state(bssid);
+        if after.status == PasswordStatus::Current {
+            return;
+        }
+        let became_stale =
+            before.status == PasswordStatus::Current && after.status == PasswordStatus::Stale;
+        let before_lines: Vec<Hc22000Line> =
+            before.hashlines.iter().map(|hashline| hashline.line.clone()).collect();
+        let after_lines: Vec<Hc22000Line> =
+            after.hashlines.iter().map(|hashline| hashline.line.clone()).collect();
+        if !(crosses_auto_crack_threshold(&before_lines, &after_lines) || became_stale) {
+            return;
+        }
+        let Some(capture) = after.hashline_capture.clone() else {
+            return;
+        };
+        let hashlines: Vec<String> =
+            after.uncracked.iter().map(|hashline| hashline.raw.clone()).collect();
+        self.offer_auto_crack(AutoCrackRequest {
+            tool_name,
+            capture,
+            hashlines,
+            extra_passwords: self.probed_ssids(),
+            sae: false,
+        });
+    }
+
+    /// The baseline's `_auto_crack_sae`: whichever tool auto-crack names, the
+    /// SAE tool is the one that reads a Commit, and only the first Commit of an
+    /// AP crosses the threshold.
+    fn auto_crack_sae(&mut self, capture: &PersistedCapture) {
+        if self.config.auto_crack.is_none() {
+            return;
+        }
+        let bssid = capture.bssid.to_string();
+        let state = self.ap_state(&bssid);
+        if state.status == PasswordStatus::Current {
+            return;
+        }
+        if !crosses_sae_auto_crack_threshold(&state.sae_commits) {
+            return;
+        }
+        self.offer_auto_crack(AutoCrackRequest {
+            tool_name: ToolName::SaeCpuCrack.as_str().to_string(),
+            capture: capture.clone(),
+            hashlines: Vec::new(),
+            extra_passwords: self.probed_ssids(),
+            sae: true,
+        });
+    }
+
     /// Run `write`; date its new hashlines in the .meta and check them against
     /// the saved PSKs. Unless one matches, the baseline auto-cracks the AP's
-    /// uncracked hashlines — that submission lands with `wifit3-vault`'s
-    /// `JobManager`.
+    /// uncracked hashlines — the request goes to `wifit3-vault`'s `JobManager`
+    /// over the auto-crack channel.
     fn save_hashlines(
         &mut self,
         ap: &AccessPoint,
@@ -879,6 +1021,9 @@ impl Vault {
             let psk_list: Vec<String> = psks.iter().cloned().collect();
             matches_saved_psk = psk_verdict(&psk_list, &new_lines);
         }
+        if matches_saved_psk != Some(true) {
+            self.auto_crack(&bssid, &state);
+        }
         Ok(Some(HashlineSaveResult { path: result.path, was_new: true, matches_saved_psk }))
     }
 
@@ -951,6 +1096,7 @@ impl Vault {
                 pin: None,
                 ssid_bytes: capture.ssid_bytes.as_deref().map(SsidBytes::new),
             };
+            let auto_crack_capture = persisted.clone();
             self.insert_capture(persisted);
             let bssid = capture.bssid.clone();
             let own_psks: BTreeSet<String> =
@@ -974,8 +1120,9 @@ impl Vault {
                     }
                 }
             }
-            // The baseline's `_auto_crack_sae` submission lands with
-            // wifit3-vault's JobManager.
+            if capture.method != SaeCommitStatus::HashToElementPublicKey {
+                self.auto_crack_sae(&auto_crack_capture);
+            }
         }
         Ok(result)
     }
@@ -2199,14 +2346,17 @@ mod tests {
 
     #[test]
     fn save_does_not_submit_when_a_known_psk_matches_the_capture() {
-        // The baseline also asserts `submit_job` was not called; that lands with
-        // wifit3-vault's JobManager.
+        // The baseline also asserts `submit_job` was not called: a matching
+        // saved PSK skips the auto-crack call entirely, so no request flows.
         let dir = temp_dir("known_psk_matches");
         let mut vault = vault_for(&dir);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
         let mut access_point = ap_with_pmkid_for("knownpsk", CLIENT);
         access_point.wps_pbc_psk = Some("knownpsk".to_string());
         let result = vault.save_pmkid(&access_point, CLIENT).expect("save").expect("result");
         assert_eq!(result.matches_saved_psk, Some(true));
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
         cleanup(&dir);
     }
 
@@ -2937,15 +3087,19 @@ mod tests {
 
     #[test]
     fn a_new_sae_commit_takes_a_related_aps_psk() {
-        // The baseline also asserts no auto-crack job was submitted; that lands
-        // with wifit3-vault's JobManager.
+        // The baseline also asserts no auto-crack job was submitted: the related
+        // AP's key cracks the Commit, making the status CURRENT, which gates
+        // `_auto_crack_sae` out.
         let dir = temp_dir("sae_takes_psk");
         let psk = "correct horse";
         let bssid = "02:00:00:00:00:10";
         write_wpa_psk(&dir, "aa-bb-cc-dd-ee-01", "HomeNet", 1700000001, psk);
         let mut vault = vault_for(&dir);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
         vault.save_sae_commit(&hunting_and_pecking_commit(bssid, "HomeNet_5G", psk)).expect("save");
         assert_eq!(vault.known_psk(&ap(bssid, None)).as_deref(), Some(psk));
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
         cleanup(&dir);
     }
 
@@ -3073,10 +3227,12 @@ mod tests {
 
     #[test]
     fn a_capture_the_pbc_psk_cracks_keeps_it_current() {
-        // The baseline also asserts no job was submitted; that lands with
-        // wifit3-vault's JobManager.
+        // The baseline also asserts no job was submitted: the pbc PSK cracks the
+        // capture, so `_auto_crack` is never called.
         let dir = temp_dir("pbc_cracks");
         let mut vault = vault_for(&dir);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
         vault.save_wps_pbc(&ap("aa:bb:cc:dd:ee:ff", Some("HomeNet")), "hunter22").expect("save");
         let result = vault
             .save_pmkid(
@@ -3089,16 +3245,19 @@ mod tests {
         let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
         assert_eq!(state.status, PasswordStatus::Current);
         assert!(state.uncracked.is_empty());
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
         cleanup(&dir);
     }
 
     #[test]
     fn a_capture_refuting_a_current_pbc_psk_makes_it_stale() {
-        // The baseline also asserts one auto-crack job was submitted; that lands
-        // with wifit3-vault's JobManager.
+        // The baseline also asserts one auto-crack job was submitted: the key
+        // went STALE, so the request carries the AP's uncracked hashlines.
         let dir = temp_dir("pbc_stale");
         write_wps_pbc(&dir, "aa-bb-cc-dd-ee-ff", "HomeNet", 1_700_000_000, "hunter22");
         let mut vault = vault_for(&dir);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
         vault
             .save_pmkid(
                 &ap_with_pmkid_ssid("hunter22", "11:22:33:44:55:01", "HomeNet"),
@@ -3123,7 +3282,104 @@ mod tests {
         assert_eq!(state.status, PasswordStatus::Stale);
         assert_eq!(state.status_key.map(|key| key.value).as_deref(), Some("hunter22"));
         assert!(vault.known_psk(&ap("aa:bb:cc:dd:ee:ff", Some("HomeNet"))).is_none());
+
+        let request = rx.try_recv().expect("one auto-crack request");
+        assert_eq!(request.tool_name, "cpu_crack");
+        assert!(!request.sae);
+        assert_eq!(request.hashlines, vec![state.uncracked[0].raw.clone()]);
+        assert_eq!(request.capture.bssid.to_string(), "aa:bb:cc:dd:ee:ff");
+        assert!(request.extra_passwords.is_empty());
         cleanup(&dir);
+    }
+
+    #[test]
+    fn add_probed_ssids_adds_the_session_ssids_when_asked() {
+        let dir = temp_dir("add_probed_ssids");
+        let mut vault = vault_for(&dir);
+        vault.set_probed_ssids_source(|| vec!["Zed".to_string(), "Alpha".to_string()]);
+        assert_eq!(vault.probed_ssids(), vec!["Alpha".to_string(), "Zed".to_string()]);
+
+        let mut config = BTreeMap::new();
+        config.insert("probed_ssid_passwords".to_string(), JobValue::Bool(true));
+        let with = vault.add_probed_ssids(&config);
+        assert_eq!(
+            with.get("extra_passwords"),
+            Some(&JobValue::Array(vec![
+                JobValue::String("Alpha".to_string()),
+                JobValue::String("Zed".to_string()),
+            ]))
+        );
+
+        // Not asked for: the config comes back unchanged.
+        let mut plain = BTreeMap::new();
+        plain.insert("wordlists".to_string(), JobValue::Array(Vec::new()));
+        assert_eq!(vault.add_probed_ssids(&plain), plain);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_new_pmkid_submits_an_auto_crack_request() {
+        let dir = temp_dir("auto_crack_request");
+        let mut vault = vault_for(&dir);
+        vault.set_probed_ssids_source(|| vec!["CafeGuest".to_string()]);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
+
+        vault.save_pmkid(&ap_with_pmkid_for("newpass1", CLIENT), CLIENT).expect("save");
+
+        let request = rx.try_recv().expect("auto-crack request");
+        assert_eq!(request.tool_name, "cpu_crack"); // Config::default().auto_crack
+        assert!(!request.sae);
+        assert_eq!(request.extra_passwords, vec!["CafeGuest".to_string()]);
+        assert_eq!(request.capture.bssid.to_string(), "aa:bb:cc:dd:ee:ff");
+        assert_eq!(request.capture.capture_type, CaptureType::Pmkid);
+        assert_eq!(request.hashlines.len(), 1);
+        assert!(parse_hc22000_in_tests(&request.hashlines[0]).is_some());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_sae_commit_submits_an_auto_crack_request() {
+        let dir = temp_dir("sae_auto_crack_request");
+        let mut vault = vault_for(&dir);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
+
+        vault
+            .save_sae_commit(&hunting_and_pecking_commit(
+                "02:00:00:00:00:10",
+                "HomeNet_5G",
+                "correct horse",
+            ))
+            .expect("save");
+
+        let request = rx.try_recv().expect("auto-crack request");
+        assert_eq!(request.tool_name, "sae_cpu_crack"); // always the SAE tool
+        assert!(request.sae);
+        assert!(request.hashlines.is_empty());
+        assert_eq!(request.capture.capture_type, CaptureType::Sae);
+        assert_eq!(request.capture.bssid.to_string(), "02:00:00:00:00:10");
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_public_key_commit_is_not_auto_cracked() {
+        let dir = temp_dir("sae_public_key_gate");
+        let mut vault = vault_for(&dir);
+        let (tx, rx) = mpsc::channel();
+        vault.set_auto_crack_sink(tx);
+        let mut commit =
+            hunting_and_pecking_commit("02:00:00:00:00:10", "HomeNet_5G", "correct horse");
+        commit.method = SaeCommitStatus::HashToElementPublicKey;
+
+        vault.save_sae_commit(&commit).expect("save");
+
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        cleanup(&dir);
+    }
+
+    fn parse_hc22000_in_tests(raw: &str) -> Option<Hc22000Line> {
+        wifit3_crypto::hc22000_format::parse_hc22000(raw)
     }
 
     #[test]
