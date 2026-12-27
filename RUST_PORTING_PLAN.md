@@ -2447,7 +2447,8 @@ Batch 2 — the radio boundary and the first campaign family (deauth):
   batch 1, fixed here — `campaigns/treelog.py`, `campaigns/deauth.py` →
   `ported`; `--check` passes, 67 files).
 - Local: fmt + clippy (`-D warnings`) clean across audit/wireless/types;
-  `cargo check --workspace` clean.
+  `cargo check --workspace` clean. CI run 52168112736 on commit `69a4a48`
+  (PR #4) green on all 7 jobs.
 
 
 ---
