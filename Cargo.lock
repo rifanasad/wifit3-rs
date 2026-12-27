@@ -694,6 +694,7 @@ name = "wifit3-wireless"
 version = "0.9.0+termux.1"
 dependencies = [
  "wifit3-drivers",
+ "wifit3-protocol",
  "wifit3-types",
 ]
 

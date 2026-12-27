@@ -27,6 +27,7 @@ pub mod sae_recovery;
 pub mod save;
 pub mod sink;
 pub mod vault;
+pub mod wep_store;
 pub mod zip;
 
 pub use ap_state::{

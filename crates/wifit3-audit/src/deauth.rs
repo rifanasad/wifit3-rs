@@ -519,6 +519,13 @@ mod tests {
         fn current_channel(&self) -> Channel {
             Channel::new(6)
         }
+        fn set_channel(&mut self, _channel: Channel) -> io::Result<()> {
+            Ok(())
+        }
+        fn register_rx_callback(&mut self, _callback: wifit3_wireless::radio::RxCallback) -> u64 {
+            0
+        }
+        fn unregister_rx_callback(&mut self, _id: u64) {}
         fn send_no_wait(&mut self, frame: &[u8]) -> io::Result<()> {
             let mut state = self.0.lock().unwrap();
             if frame.first() == Some(&0xC0) {

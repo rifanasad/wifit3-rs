@@ -16,10 +16,17 @@
 //! mutability instead of borrow-checker friction.
 
 use std::io;
+use std::sync::Arc;
 use std::time::Duration;
 
+use wifit3_protocol::packet::Packet;
 use wifit3_types::models::{AccessPoint, Client};
 use wifit3_types::newtypes::{Bssid, Channel};
+
+/// An RX subscriber: the baseline's `iface.register_rx_callback` takes a
+/// bound method the interface calls on its event loop; here it is a shared
+/// closure the Phase 6 RX thread calls with each parsed frame.
+pub type RxCallback = Arc<dyn Fn(Packet) + Send + Sync>;
 
 /// What a campaign asks the array for before it owns a card (the baseline's
 /// `array.lease(...)` keyword surface).
@@ -40,6 +47,8 @@ pub struct LeaseSpec {
 pub trait RadioInterface {
     /// The channel the card is currently tuned to.
     fn current_channel(&self) -> Channel;
+    /// Re-tune the card (the baseline's `await iface.set_channel(...)`).
+    fn set_channel(&mut self, channel: Channel) -> io::Result<()>;
     /// Fire-and-forget injection (never waits for an ACK).
     fn send_no_wait(&mut self, frame: &[u8]) -> io::Result<()>;
     /// Inject with slow retry until the frame is ACKed; true when it landed.
@@ -48,6 +57,13 @@ pub trait RadioInterface {
     fn enable_rx_acks(&mut self) -> io::Result<()>;
     /// Disarm TX-ACK detection.
     fn disable_rx_acks(&mut self) -> io::Result<()>;
+    /// Subscribe to received frames (the baseline's
+    /// `iface.register_rx_callback`); returns the opaque id
+    /// [`RadioInterface::unregister_rx_callback`] takes.
+    fn register_rx_callback(&mut self, callback: RxCallback) -> u64;
+    /// Unsubscribe by the id [`RadioInterface::register_rx_callback`]
+    /// returned (the baseline unregisters by function identity).
+    fn unregister_rx_callback(&mut self, id: u64);
 }
 
 /// A leased card + its monitor identity. Dropped ⇒ released (the baseline's

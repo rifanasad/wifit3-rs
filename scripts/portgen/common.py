@@ -894,6 +894,18 @@ PHASE9_PORTED = {
         "ported",
         "Ported the decloak campaign (sibling-SSID candidate generation, directed/broadcast probe sweeps, association claim sweep) plus KnownDecloakCampaign; the auth/assoc exchange is the injectable wifit3-wireless::station Association boundary (real exchange = Phase 6, the baseline's tests inject a fake the same way); the remembered-SSID gate moves from the baseline's process-global Config read in visible() to construction (new returns None); tests/campaigns/test_decloak.py mirrored 11/11.",
     ),
+    "wlan/wep_store.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/wep_store.rs",
+        "ported",
+        "Ported the passive WEP capture store: unique-IV dedup + rate tracking, the ARP-replay ring (ARP_REQUEST_LENGTHS size heuristic, both DS directions, capped), the broader ChopChop chop-seed ring, and the PTW crack-sample buckets with the separate sample-rate ETA (samples gate cracking, not unique IVs); injectable now becomes Option<f64> epoch seconds; tests/wlan/test_wep_store.py mirrored 19/19.",
+    ),
+    "campaigns/wep/fake_auth.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wep/fake_auth.rs",
+        "ported",
+        "Ported the WEP fake-auth gate (aireplay-ng -1): the lazy start/ensure_associated state machine (3 silent auth rounds, 5s post-failure backoff, log-once-per-episode, recovery log) and the RX watcher for auth/assoc-resp/deauth replies addressed to our STA MAC, over the new RadioInterface RX boundary (register/unregister_rx_callback + set_channel); shared state behind Arc<Mutex> for the Phase 6 RX thread; tests/campaigns/test_wep_fake_auth.py mirrored 11/11 (the 3 frame-builder tests are already covered by the protocol auth_assoc port).",
+    ),
 }
 
 

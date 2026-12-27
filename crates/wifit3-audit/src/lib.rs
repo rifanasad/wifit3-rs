@@ -12,6 +12,7 @@ pub mod csa;
 pub mod deauth;
 pub mod decloak;
 pub mod treelog;
+pub mod wep;
 
 pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSink};
 pub use deauth::{DeauthBroadcastOnce, DeauthCampaign, DeauthClientOnce, DeauthResult};
