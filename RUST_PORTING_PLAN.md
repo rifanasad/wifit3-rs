@@ -2578,6 +2578,9 @@ Batch 5 — the WEP IV engines (ARP replay + ChopChop):
 - Ledger: `campaigns/wep/arp_replay.py` and `campaigns/wep/chopchop.py` →
   `ported` (`PHASE9_PORTED`); `--check` passes, 67 files. The `WepCampaign`
   orchestrator (`campaigns/wep/campaign.py`) stays pending for batch 6.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
+  --workspace` green (43 suites). CI run 52190019718 on commit `0991d23`
+  (PR #4) green on all 7 jobs.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
