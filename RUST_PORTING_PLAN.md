@@ -2367,6 +2367,49 @@ Batch 4 — auto-crack wiring completes the offline job layer: the baseline's
   `--check` passes). CI run 52147758445 on commit `498c1cc` (PR #3) green on
   all 7 jobs.
 
+Phase 8 merged to `main` via PR #3 as merge commit `f8716aa`; the `main` CI run
+52148924231 is green on all 7 jobs.
+
+### 41.9 Phase 9 progress (branch `phase9-campaigns`)
+
+Batch 1 — the campaign workflow boundary: the radio-owning attack base class
+lands in `wifit3-audit`, engine-pure and UI-independent (plan §16 Phase 9, §9).
+
+- `wifit3-audit::campaign` (from `campaigns/campaign.py`): the `Campaign` trait
+  (identity + button metadata, the type-level `visible`/`ineligible_reason`
+  gates, `loop_body`/`teardown`/`check_auto_stop`) and the `CampaignSlot` radio
+  mutex with its driver: worker thread, cooperative stop, exit-driven teardown
+  on natural completion / user stop / crash alike, and lazy reaping so the next
+  `run()` claims a freed radio. The baseline's class-level `active` slot becomes
+  an explicit owned object; its `array.select_iface(ap.channel)` gate becomes an
+  injectable `IfaceSelector` (the Phase 6 wireless engine supplies the real one;
+  a plain `run()` is ungated, mirroring `array=None`).
+- Typed differences recorded: asyncio tasks become std threads with
+  `Arc<AtomicBool>` stop/done signals (ADR-0002); `check_auto_stop` is consulted
+  inside the campaign's own loop at the baseline's await-equivalent points
+  instead of from a UI tick (the UI cannot call instance methods on a
+  thread-owned campaign) — the observable stop end is identical; Python
+  exceptions become `Result`s and panics, both contained by the driver and
+  logged like the baseline's `logger.exception`; status/headline rendering
+  (`status_headlines`/`status_under_card`/`status_under_dash`) stays with the
+  TUI layer — the baseline itself marks those properties an unfinished pass
+  whose rendering "deliberately stays in `ui.focus_model`".
+- Tests: `tests/campaigns/test_campaign_base.py` mirrored 1:1 (8 tests: mutex
+  refusal, drain refusal, natural-completion teardown, contained `_loop` and
+  teardown crashes with the baseline's log substrings via a capturing tracing
+  subscriber, request-stop slot retention, idempotent stop) plus four additions
+  (channel-gate abort, panic containment, gating defaults, log-sink delivery).
+  `wifit3-audit`: 15 tests green, run repeatedly for timing flakiness.
+- Feature ledger: the four coverable "Audit workflow" rows are now
+  `ported/partial-phase-9` (`exclusive radio resource`, `active campaign
+  ownership`, `eligibility reason`, `start/progress/stop/final result`);
+  `explicit campaigns` (the button registry) and `event correlation` stay
+  `not-started` for later Phase 9 batches, as does per-campaign behaviour
+  (deauth/decloak/eviltwin/pin/pmkid/pbc/wps/wep/verify/saenguine), which lands
+  batch by batch on the same boundary.
+- Local: fmt + clippy (`-D warnings`) clean; audit registers regenerated
+  (`--check` passes, 67 files).
+
 
 ---
 

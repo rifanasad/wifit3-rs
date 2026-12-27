@@ -518,6 +518,49 @@ def split_top_level(text: str) -> list[str]:
     return out
 
 
+PHASE9_FEATURES = {
+    "Audit workflow": {
+        "exclusive radio resource": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: mutex_refuses_a_second_campaign, "
+            "second_campaign_refused_while_first_drains, stop_is_idempotent_after_completion",
+            "ported-phase-9",
+            "CampaignSlot is the radio mutex (the baseline's class-level `active` slot as an "
+            "explicit owned object): at most one campaign owns the radio; a finished campaign "
+            "is reaped lazily so the next run() may claim it.",
+        ),
+        "active campaign ownership": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: start_claims_radio_then_stop_releases_it, "
+            "request_stop_holds_slot_until_teardown_ends, "
+            "teardown_runs_on_natural_completion_without_stop",
+            "ported-phase-9",
+            "The active campaign owns the slot until its loop + teardown finish; teardown runs "
+            "on natural completion, user stop, and contained crash alike (worker thread with "
+            "Arc<AtomicBool> stop/done, ADR-0002 std threads only).",
+        ),
+        "eligibility reason": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: gating_defaults_hide_campaigns",
+            "ported-phase-9",
+            "visible/ineligible_reason are type-level gates (baseline classmethods, `where "
+            "Self: Sized`) the Focus button row derives from; the base hides every campaign "
+            "and reports no reason until per-campaign ports override them.",
+        ),
+        "start/progress/stop/final result": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: crash_in_run_is_contained_and_releases_radio, "
+            "crash_in_teardown_still_releases_radio, a_channel_gate_aborts_before_the_loop, "
+            "a_panic_in_the_loop_is_contained, the_log_sink_receives_campaign_messages",
+            "partial-phase-9",
+            "run/stop/request_stop/done lifecycle with the UI log sink, the injectable channel "
+            "gate (array.select_iface stand-in until the Phase 6 wireless engine) and "
+            "crash-contained teardown; per-campaign progress rendering lands with each "
+            "campaign port (status rendering itself stays with the TUI layer, Phase 11).",
+        ),
+    },
+}
+
 def build_feature_parity() -> bytes:
     header = ["domain", "feature", "rust_subsystem", "rust_path", "rust_test", "status", "evidence"]
     rows = []
@@ -530,6 +573,8 @@ def build_feature_parity() -> bytes:
                 path, test, status, evidence = PHASE3_FEATURES[domain][feat]
             elif domain in PHASE7_FEATURES and feat in PHASE7_FEATURES[domain]:
                 path, test, status, evidence = PHASE7_FEATURES[domain][feat]
+            elif domain in PHASE9_FEATURES and feat in PHASE9_FEATURES[domain]:
+                path, test, status, evidence = PHASE9_FEATURES[domain][feat]
             elif domain == "UI":
                 path = SUBSYSTEM_RUST[subsystem]
                 status = "headless-registry-stub-phase-1"

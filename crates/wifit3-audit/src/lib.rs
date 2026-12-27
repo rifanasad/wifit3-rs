@@ -1,11 +1,15 @@
-//! Workflow audit trail and default log redaction.
+//! Workflow audit trail, campaign lifecycle and default log redaction.
 //!
 //! Plan sections 9 and 27 require task start/stop/result records that never leak
 //! credentials, keys or identifying network data in logs or debug bundles. The
-//! bounded in-memory trail here is the pure foundation; persistent rotation and
-//! the workflow state machines arrive with Phases 9 and 13.
+//! bounded in-memory trail here is the pure foundation; the campaign state
+//! machines (`campaign`) arrive with Phase 9, persistent rotation with Phase 13.
 
 use std::collections::VecDeque;
+
+pub mod campaign;
+
+pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSink};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
