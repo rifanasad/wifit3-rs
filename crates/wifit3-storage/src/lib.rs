@@ -19,6 +19,7 @@ pub mod meta;
 pub mod pcap;
 pub mod probed_ssids;
 pub mod sae_capture;
+pub mod sae_recovery;
 pub mod save;
 
 pub use capture_history::{load_capture_index, summarize};
@@ -30,6 +31,7 @@ pub use exhaustion::{ExhaustedWordlist, Exhaustion};
 pub use pcap::{PcapFrame, pcap_frames, read_pcap, write_pcap};
 pub use probed_ssids::ProbedSsidFile;
 pub use sae_capture::SaeCapture;
+pub use sae_recovery::{SaeTarget, passphrase_matches, sae_target, store_recovered_state};
 pub use save::{HcFiles, SaveResult};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
