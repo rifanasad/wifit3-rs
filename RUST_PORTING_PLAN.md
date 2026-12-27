@@ -2315,6 +2315,16 @@ Batch 3b — the Hashtopolis adapter (server-side cracking) lands:
 - Local: vault 175 tests; `cargo check --workspace` clean; fmt + clippy
   (`-D warnings`) clean. Audit registers regenerated (`vault/tools/hashtopolis.py`
   + `vault/tools/hashtopolis_api.py` → `ported`; `--check` passes).
+- Decision — repository visibility: `rifanasad/wifit3-rs` was switched from private
+  to **public** (operator decision). GitHub Actions is metered against the account
+  billing/spending limit for private repos, which had rejected every job of this
+  batch's first run (52137518097, "account payments have failed or your spending
+  limit needs to be increased"); on a public repo Actions is free and unlimited, so
+  the rerun of the same commit went green on all 7 jobs. No source change was
+  involved — the batch-3b tree is byte-identical to the run that first failed.
+- CI run 52137518097 (rerun) on commit `cda651d` (PR #3) green on all 7 jobs
+  (formatting, clippy+unit tests, linux-x64/arm64 + android-arm64 builds,
+  dependency/licence audit, audit registers + policy gates).
 
 
 ---
