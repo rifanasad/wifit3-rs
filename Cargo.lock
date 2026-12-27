@@ -643,6 +643,7 @@ dependencies = [
  "serde_json",
  "toml",
  "wifit3-crypto",
+ "wifit3-fingerprint",
  "wifit3-protocol",
  "wifit3-types",
 ]

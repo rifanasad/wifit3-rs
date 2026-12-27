@@ -26,6 +26,7 @@ pub mod sae_capture;
 pub mod sae_recovery;
 pub mod save;
 pub mod sink;
+pub mod vault;
 pub mod zip;
 
 pub use ap_state::{
@@ -49,6 +50,9 @@ pub use sae_capture::SaeCapture;
 pub use sae_recovery::{SaeTarget, passphrase_matches, sae_target, store_recovered_state};
 pub use save::{HcFiles, SaveResult};
 pub use sink::{OfflineSink, feed_raw_frame};
+pub use vault::{
+    KIND_LABELS, Vault, crosses_auto_crack_threshold, crosses_sae_auto_crack_threshold,
+};
 pub use zip::{ZipArchive, ZipEntry, ZipError};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

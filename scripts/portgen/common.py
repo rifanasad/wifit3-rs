@@ -779,6 +779,12 @@ PHASE7_PORTED = {
         "skeleton-partial",
         "Ported directory/zip/pcap/hc22000/potfile/.meta import through the hand-written ZIP reader in crates/wifit3-storage/src/zip.rs (stored+deflate, CRC verification, entry/byte caps, traversal and symlink rejection, plan 25.4); save_psks/_save_psk deferred to the Vault batch.",
     ),
+    "persist/vault.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/vault.rs",
+        "skeleton-partial",
+        "Ported the Vault core: capture index cache, ap_state/pcap_handshakes caches with revisions and change listeners, SSID-family/sibling propagation (synchronous), reads/summary and the WEP/WPS/PSK key writes; the JobManager auto-crack coupling, handshake/PMKID/SAE hashline saves, delete/recover/legacy/zip-export paths and capture_import::save_psks land with wifit3-vault (plan 8.2/22.3).",
+    ),
     "wlan/sink.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/sink.rs",

@@ -27,7 +27,7 @@ use crate::sink::OfflineSink;
 
 /// One 4-way of one client (one ANonce): its frames in arrival order and the
 /// AP's beacon.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FourWayHandshake {
     pub bssid: Bssid,
     pub client_mac: MacAddress,
