@@ -2521,7 +2521,8 @@ Batch 4 — the WEP suite foundation (store + fake-auth gate):
   56 tests green (3× repeat); `cargo test --workspace` green (43 suites).
 - Ledger: `wlan/wep_store.py` and `campaigns/wep/fake_auth.py` → `ported`
   (`PHASE9_PORTED`); `--check` passes, 67 files.
-- Local: fmt + clippy (`-D warnings`) clean workspace-wide.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide. CI run
+  52175457434 on commit `a482fe0` (PR #4) green on all 7 jobs.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
