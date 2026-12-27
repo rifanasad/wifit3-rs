@@ -303,6 +303,11 @@ mod tests {
         load_capture_index(&config)
     }
 
+    /// The indexed captures of the test BSSID, cloned out of the index.
+    fn captures_for(dir: &Path) -> Vec<PersistedCapture> {
+        index_for(dir).get(BSSID_COLON).cloned().expect("bssid")
+    }
+
     fn write(dir: &Path, name: &str, content: &str) {
         fs::write(dir.join(name), content).expect("write");
     }
@@ -328,7 +333,7 @@ mod tests {
     fn pmkid_hc22000_is_indexed() {
         let dir = temp_dir("pmkid");
         write(&dir, &legacy_name("TestNet", 1700000001, "pmkid", "hc22000"), &pmkid_line_default());
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(
             captures.iter().map(|c| c.capture_type).collect::<Vec<_>>(),
             vec![CaptureType::Pmkid]
@@ -341,7 +346,7 @@ mod tests {
         let dir = temp_dir("both-files");
         write(&dir, &legacy_name("TestNet", 1700000002, "handshake", "hc22000"), &hs_line());
         write(&dir, &legacy_name("TestNet", 1700000003, "pmkid", "hc22000"), &pmkid_line_default());
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         let mut types: Vec<CaptureType> = captures.iter().map(|c| c.capture_type).collect();
         types.sort();
         assert_eq!(types, vec![CaptureType::Hs, CaptureType::Pmkid]);
@@ -352,7 +357,7 @@ mod tests {
     fn wep_key_txt_is_indexed() {
         let dir = temp_dir("wep");
         write(&dir, &legacy_name("TestNet", 1700000004, "wep_key", "txt"), WEPKEY_TXT);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures.len(), 1);
         assert_eq!(captures[0].capture_type, CaptureType::Wep);
         assert_eq!(captures[0].value.as_deref(), Some("6162636465"));
@@ -380,11 +385,11 @@ mod tests {
         let dir = temp_dir("empty-pin");
         let body = WPS_PIN_TXT.replace("PIN: 12345670", "PIN: ");
         write(&dir, &legacy_name("TestNet", 1700000006, "wps_pin", "txt"), &body);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].pin.as_deref(), Some(""));
         let body = WPS_PIN_TXT.replace("PIN: 12345670", "PIN: <empty>");
         write(&dir, &legacy_name("TestNet", 1700000006, "wps_pin", "txt"), &body);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].pin.as_deref(), Some(""));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -397,7 +402,7 @@ mod tests {
             &legacy_name("TestNet", 1700000012, "wpa_psk", "txt"),
             "SSID: TestNet\nBSSID: aa:bb:cc:dd:ee:ff\nPSK: crackedpass\n",
         );
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures.len(), 1);
         assert_eq!(captures[0].capture_type, CaptureType::WpaPsk);
         assert_eq!(captures[0].value.as_deref(), Some("crackedpass"));
@@ -409,14 +414,14 @@ mod tests {
         let dir = temp_dir("pcap");
         fs::write(dir.join(legacy_name("TestNet", 1700000007, "handshake", "pcap")), b"binary-ish")
             .expect("write");
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures.len(), 1);
         assert_eq!(captures[0].capture_type, CaptureType::Hs);
         // The same capture as .hc22000 and .pcap yields two entries.
         write(&dir, &legacy_name("TestNet", 1700000021, "handshake", "hc22000"), &hs_line());
         fs::write(dir.join(legacy_name("TestNet", 1700000021, "handshake", "pcap")), b"binary-ish")
             .expect("write");
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures.len(), 3);
         assert!(captures.iter().all(|c| c.capture_type == CaptureType::Hs));
         let _ = fs::remove_dir_all(&dir);
@@ -426,7 +431,7 @@ mod tests {
     fn bssid_is_stored_in_colon_form() {
         let dir = temp_dir("bssid");
         write(&dir, &legacy_name("TestNet", 1700000000, "handshake", "hc22000"), &hs_line());
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].bssid.to_string(), BSSID_COLON);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -436,7 +441,7 @@ mod tests {
         let dir = temp_dir("aggregate");
         let content = format!("{}{}{}", hs_line(), pmkid_line_default(), pmkid_line_default());
         write(&dir, &format!("TestNet_{BSSID_DASH}.hc22000"), &content);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         let mut types: Vec<CaptureType> = captures.iter().map(|c| c.capture_type).collect();
         types.sort();
         assert_eq!(types, vec![CaptureType::Hs, CaptureType::Pmkid]);
@@ -448,7 +453,7 @@ mod tests {
         let dir = temp_dir("malformed");
         let content = format!("{}WPA*01*truncated\nWPA*02*x\n", hs_line());
         write(&dir, &format!("TestNet_{BSSID_DASH}.hc22000"), &content);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(
             captures.iter().map(|c| c.capture_type).collect::<Vec<_>>(),
             vec![CaptureType::Hs]
@@ -494,7 +499,7 @@ mod tests {
         let dir = temp_dir("sorted");
         write(&dir, &legacy_name("TestNet", 1700000000, "handshake", "hc22000"), &hs_line());
         write(&dir, &legacy_name("TestNet", 1700009999, "pmkid", "hc22000"), &pmkid_line_default());
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(
             captures.iter().map(|c| c.timestamp.get()).collect::<Vec<_>>(),
             [1700009999, 1700000000]
@@ -507,12 +512,12 @@ mod tests {
         let dir = temp_dir("agg-kinds");
         // HS only.
         write(&dir, &format!("TestNet_{BSSID_DASH}.hc22000"), &hs_line());
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures.len(), 1);
         assert_eq!(captures[0].capture_type, CaptureType::Hs);
         // PMKID only.
         write(&dir, &format!("TestNet_{BSSID_DASH}.hc22000"), &pmkid_line_default());
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures.len(), 1);
         assert_eq!(captures[0].capture_type, CaptureType::Pmkid);
         let _ = fs::remove_dir_all(&dir);
@@ -523,11 +528,11 @@ mod tests {
         let dir = temp_dir("essid-sSID");
         let content = pmkid_line("Café📶".as_bytes());
         write(&dir, &format!("Caf___{BSSID_DASH}_1700000000_pmkid.hc22000"), &content);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].ssid.as_deref(), Some("Café📶"));
         // The aggregated form resolves the same way.
         write(&dir, &format!("Caf___{BSSID_DASH}.hc22000"), &content);
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert!(captures.iter().any(|c| c.ssid.as_deref() == Some("Café📶")));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -538,7 +543,7 @@ mod tests {
         // b"Caf\xe9": the trailing byte is not valid UTF-8 and ssid_text drops
         // it, so "Caf" does not sanitize to the filename's "Caf_".
         write(&dir, &legacy_name("Caf_", 1700000000, "pmkid", "hc22000"), &pmkid_line(b"Caf\xe9"));
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].ssid.as_deref(), Some("Caf_"));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -547,7 +552,7 @@ mod tests {
     fn essid_not_naming_the_file_keeps_the_filename_ssid() {
         let dir = temp_dir("essid-other");
         write(&dir, &legacy_name("TestNet", 1700000000, "pmkid", "hc22000"), &pmkid_line(b"Other"));
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].ssid.as_deref(), Some("TestNet"));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -560,7 +565,7 @@ mod tests {
             &legacy_name("Caf_", 1700000012, "wpa_psk", "txt"),
             "SSID: Café\nBSSID: aa:bb:cc:dd:ee:ff\nPSK: crackedpass\n",
         );
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].ssid.as_deref(), Some("Café"));
         // An empty SSID line keeps the filename SSID.
         write(
@@ -568,7 +573,7 @@ mod tests {
             &legacy_name("hidden", 1700000013, "wpa_psk", "txt"),
             "SSID: \nBSSID: aa:bb:cc:dd:ee:ff\nPSK: crackedpass\n",
         );
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         let hidden = captures.iter().find(|c| c.timestamp.get() == 1700000013).expect("hidden");
         assert_eq!(hidden.ssid.as_deref(), Some("hidden"));
         let _ = fs::remove_dir_all(&dir);
@@ -579,7 +584,7 @@ mod tests {
         let dir = temp_dir("pcap-ssid");
         fs::write(dir.join(format!("Caf__{BSSID_DASH}_1700000000_handshake.pcap")), [0u8; 24])
             .expect("write");
-        let captures = index_for(&dir).get(BSSID_COLON).expect("bssid");
+        let captures = captures_for(&dir);
         assert_eq!(captures[0].ssid.as_deref(), Some("Caf_"));
         let _ = fs::remove_dir_all(&dir);
     }
