@@ -752,8 +752,8 @@ PHASE7_PORTED = {
     "persist/pcap.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/pcap.rs",
-        "skeleton-partial",
-        "Ported classic pcap/pcapng read/write, link-layer stripping and radiotap/FCS handling; FourWayHandshake/read_handshakes/read_access_points analysis deferred to the next batch.",
+        "ported",
+        "Ported classic pcap/pcapng read/write, link-layer stripping and radiotap/FCS handling; the analysis half (FourWayHandshake, HandshakePcaps, read_handshakes, read_access_points) lives in crates/wifit3-storage/src/pcap_analysis.rs.",
     ),
     "persist/probed_ssids.py": (
         "wifit3-storage",
@@ -772,6 +772,12 @@ PHASE7_PORTED = {
         "crates/wifit3-storage/src/save.rs",
         "ported",
         "Ported capture save layer: fresh paths, hc22000 dedupe/consolidate, credential writers.",
+    ),
+    "wlan/sink.py": (
+        "wifit3-storage",
+        "crates/wifit3-storage/src/sink.rs",
+        "skeleton-partial",
+        "OfflineSink ports the pure model-folding half (AP/client registry, signal smoothing, decloak, siblings, handshake/PMKID, WPS identity, SAE commits, WEP IV tally, own-MAC registry) where persist/pcap.rs analysis needs it; packet_stats, async waiters, TX/injection helpers, remove_access_point, delayed own-MAC release and the WEP ARP/ChopChop rings land with the live PacketSink in wifit3-wireless (plan 22.3).",
     ),
 }
 

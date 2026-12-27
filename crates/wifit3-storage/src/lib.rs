@@ -19,10 +19,12 @@ pub mod exhaustion;
 pub mod hc22000;
 pub mod meta;
 pub mod pcap;
+pub mod pcap_analysis;
 pub mod probed_ssids;
 pub mod sae_capture;
 pub mod sae_recovery;
 pub mod save;
+pub mod sink;
 
 pub use ap_state::{
     ApState, DatedHashline, Key, LiveVerification, PasswordStatus, SaeCommitFile, SsidHistory,
@@ -38,10 +40,12 @@ pub use config::{Config, ConfigError, CpuCrackSettings, HashcatSettings, Hashtop
 pub use exhaustion::{ExhaustedWordlist, Exhaustion};
 pub use hc22000::Hc22000Import;
 pub use pcap::{PcapFrame, pcap_frames, read_pcap, write_pcap};
+pub use pcap_analysis::{FourWayHandshake, HandshakePcaps, read_access_points, read_handshakes};
 pub use probed_ssids::ProbedSsidFile;
 pub use sae_capture::SaeCapture;
 pub use sae_recovery::{SaeTarget, passphrase_matches, sae_target, store_recovered_state};
 pub use save::{HcFiles, SaveResult};
+pub use sink::{OfflineSink, feed_raw_frame};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 

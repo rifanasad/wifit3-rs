@@ -180,6 +180,24 @@ fn eapol_framing_lengths() {
     assert_eq!(ident[5], 0x42);
     assert_eq!(ident[8], EAP_TYPE_IDENTITY);
     assert!(ident.ends_with(REGISTRAR_IDENTITY));
+    // The 802.1X Packet Body Length spans the whole EAP packet, so it equals the
+    // EAP Length field (baseline `_eapol_eap` writes `len(eap)`). A mismatch here
+    // makes `WlanFrameParser` run past the frame end and misclassify it as data.
+    assert_eq!(ident[2..4], ident[6..8]);
+}
+
+#[test]
+fn identity_response_frame_parses_as_eap() {
+    let ident = eap_identity_response(0x42, REGISTRAR_IDENTITY);
+    let bssid = [0x34u8; 6];
+    let sta = [0x02u8; 6];
+    let mut frame = mac_header([0x08, 0x01], &bssid, &sta, &bssid, [0, 0]);
+    frame.extend_from_slice(&LLC_SNAP_EAPOL);
+    frame.extend_from_slice(&ident);
+    let parsed =
+        wifit3_protocol::parser::WlanFrameParser::parse_80211_frame(&frame, -40).expect("parses");
+    assert_eq!(parsed.label(), "eap");
+    assert!(matches!(parsed.body, wifit3_protocol::packet::PacketBody::Eap { eap_type: Some(1) }));
 }
 
 #[test]

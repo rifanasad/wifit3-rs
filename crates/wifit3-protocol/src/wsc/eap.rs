@@ -28,7 +28,9 @@ pub fn eapol_start() -> Vec<u8> {
 
 fn eapol_eap(eap_code: u8, eap_id: u8, eap_body: &[u8]) -> Vec<u8> {
     let eap_len = u16::try_from(4 + eap_body.len()).unwrap_or(u16::MAX);
-    let dot1x_len = u16::try_from(4 + 4 + eap_body.len()).unwrap_or(u16::MAX);
+    // The 802.1X Packet Body Length is the whole EAP packet, i.e. `len(eap)` —
+    // the same value as the EAP Length field (baseline `_eapol_eap`).
+    let dot1x_len = eap_len;
     let mut out = Vec::with_capacity(4 + 4 + eap_body.len());
     out.extend_from_slice(&[DOT1X_VERSION, DOT1X_TYPE_EAP_PACKET]);
     out.extend_from_slice(&dot1x_len.to_be_bytes());

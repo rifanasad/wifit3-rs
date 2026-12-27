@@ -1786,7 +1786,7 @@ _Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [519689
 | Phase 1 — Rust skeleton and build matrix | **Complete (G1)** | 14 member crates at version `0.9.0+termux.1`, Rust edition 2024, toolchain pinned to `1.101.0`, committed `Cargo.lock`; CLI contract (`--version`, `--help`, `--smoke`, `--list-usb`, `--quiet/--debug/--trace`); 86 embedded assets (9,410,818 B) SHA-256 verified at run time; static driver registry (27 drivers / 2 shared bases / 416 ID rows / 413 unique / 3 duplicate claims / 5 zero-CD / 3 family resolvers / 8 setup keys); fingerprint (58,688 OUI entries), crypto data (7 model / 235 OUI algos / 605 OUI pins; 2,300 default passwords), protocol constants, TUI screen registry (18 screens / 46 ANSI assets), platform host detection + bounded Termux:API runner, USB stub backend. CI run 51879348125 is green on all 7 jobs: audit-verify, formatting, clippy `-D warnings` + 58 unit tests, cargo-deny supply chain, and builds/smoke tests for all three targets. |
 | Phase 2 — Android USB proof of concept | **Implementation complete; G2 hardware sign-off open** | ADR-0001 Option A: `GrantedFd` RAII + pure-Rust `UsbfsContext` (`/proc/self/fd/<fd>` identity, `USBDEVFS_CONTROL`/`BULK`/`GET_SPEED`, 18-byte descriptor parse, hangup poll) and `MockBackend`/`MockContext`; same-binary Termux FD bridge (`--termux-usb-callback <socket>`, `AF_UNIX` `SCM_RIGHTS`, strict cmsg validation, `MSG_CMSG_CLOEXEC`, 0600 socket under `$PREFIX/tmp` bound before spawn, 120 s acquire timeout, SIGTERM→5 s→SIGKILL reap before unlink) and `TermuxManager` (2 s / 15 s reconcile, 30 s→600 s denial backoff, multi-context enumeration/lookup, explicit watcher thread). ADR-0002 deferred Tokio (std threads/blocking I/O only); R-014 resolved as quick 20-min grading gate vs 30-min full stability certification in `docs/GRADING.md`. CI run 51918188370 (commit `875f5be`, code identical to `d429d83`) is green on all 7 jobs (audit-verify, fmt, clippy `-D warnings`, workspace tests, cargo-deny, 3 target builds). Termux artifact smoke passes including `[ok] termux usb bridge: same-binary callback descriptor handoff verified`; real authorized USB device permission dialog/discovery/ioctl transfers/replug not yet exercised (no adapter attached) → gate G2 remains open. |
 | Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). Merged to `main` via PR #1 as merge commit `aa0f2dd`; CI run 51968940036 on `main` is green on all 7 jobs. |
-| Phase 7 — Persistence, fingerprint and compatibility | **In progress — batches 1–6 complete** | Branch `phase7-persistence` (PR #2). Batches 1–6 port 17 baseline sources plus partial `crack/passwords.py`, `crack/sae_recovery.py` and `persist/pcap.py` into `wifit3-crypto`/`wifit3-protocol`/`wifit3-storage` with baseline-mirrored unit tests; latest CI run 52063212513 (commit `ec97b23`) green on all 7 jobs. Remaining: `pcap` analysis layer, `capture_import`, `vault` (§41.7). |
+| Phase 7 — Persistence, fingerprint and compatibility | **In progress — batches 1–7 complete** | Branch `phase7-persistence` (PR #2). Batches 1–7 port 18 baseline sources plus partial `crack/passwords.py`, `crack/sae_recovery.py` and `wlan/sink.py` into `wifit3-crypto`/`wifit3-protocol`/`wifit3-storage` with baseline-mirrored unit tests; batches 1–6 CI run 52063212513 (commit `ec97b23`) green on all 7 jobs, batch 7 CI pending. Remaining: `capture_import`, `vault` (§41.7). |
 | Phases 4–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); G2-independent persistence/analysis/audit work (Phases 7–9) is next. |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
@@ -1968,9 +1968,43 @@ Batches 2–6 (same branch, each verified by CI on all 7 jobs):
   `feature-parity.csv` records the batch 2–6 evidence rows (raw PCAP output partial,
   capture history, import partial, MIC/PMKID conversion, PRNG recovery, SAE partial,
   capture index, PSK status, nickname).
+- **Batch 7 — `persist/pcap.py` analysis layer and the `wlan/sink.py` offline slice**
+  (`wifit3-storage::{pcap_analysis,sink}`): `FourWayHandshake` (`from_pair`, `first_seen`,
+  `messages_label`, `matches_psk`, `write`), `HandshakePcaps` (one pcap per ANonce
+  instance, rewrite when the handshake gains frames, skip when it has none),
+  `read_handshakes` (cumulative frame dedupe, timestamp ordering across files,
+  beacon/probe-response/caller-SSID resolution, beacon/AKM backfill) and
+  `read_access_points` (sink replay with frame timestamps, probe-response-as-beacon,
+  hidden-AP decloak from the last reveal frame, PMKID extraction). `OfflineSink` ports
+  the pure model-folding half of the baseline sink: AP/client registry, per-card signal
+  smoothing with the -100 dummy guard, encryption-rank evidence retention, decloak
+  (probe response and accepted association), sibling clustering, handshake/PMKID
+  tracking incl. `confirm_pmkid_akm`, WPS M1 + beacon identity, EAP-method observation
+  with the no-username-privacy guarantee, SAE commit store (scalar keys, cap, observed
+  statuses, own-MAC exclusion), WEP unique-IV tally, own/forged-MAC registry and
+  probed-SSID recording, plus a `feed_raw_frame` convenience. Typed differences
+  (recorded): explicit `captures_dir`/`now_epoch` parameters replace the baseline
+  `Config.captures_dir`/`fresh_path` globals; `last_beacon_time` uses a
+  process-relative monotonic clock (only differences are compared); `register_forged_mac`
+  returns the registered string (baseline returns `None`). Live-only pieces stay out of
+  scope and land with the live `PacketSink` in `wifit3-wireless` (§22.3): packet
+  dashboard/`packet_stats`, async waiters/dispatch, `record_tx`/`record_injected_*`,
+  `remove_access_point`, the delayed own-MAC release and the WEP ARP/ChopChop rings.
+  Also fixed a real parity bug the new tests exposed: `wifit3-protocol::wsc::eap`
+  `eapol_eap` wrote the 802.1X Packet Body Length as `len(eap) + 4`; the baseline writes
+  `len(eap)`, and the oversized field made `WlanFrameParser` run past the frame end and
+  classify every `eap_identity_response`/`eap_wsc_response` frame as `"data"`. Regression
+  tests: length-field agreement in `eapol_framing_lengths` and an end-to-end
+  `identity_response_frame_parses_as_eap`. 87 new local tests mirror
+  `tests/wlan/test_sink.py`, `tests/wlan/test_sink_sae.py`, the picture edges of
+  `tests/wlan/test_sink_picture.py` and the analysis half of
+  `tests/persist/test_pcap.py` (incl. the UTF-8/Latin-1/GBK SSID cases); `wifit3-storage`
+  232/232 and the full `wifit3-protocol` suite pass, `cargo fmt --all --check` and
+  workspace clippy are clean. Audit registers regenerated: `persist/pcap.py` now
+  `ported` (analysis row points at `pcap_analysis.rs`), `wlan/sink.py` added as
+  `skeleton-partial` with the live-half deferral noted. CI verification: pending.
 
-Still pending in Phase 7: `pcap` analysis layer, `capture_import` (ZIP safety),
-`vault`.
+Still pending in Phase 7: `capture_import` (ZIP safety), `vault`.
 
 Batch 1 verification evidence:
 
