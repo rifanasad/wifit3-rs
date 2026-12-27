@@ -69,9 +69,11 @@ pub fn is_raw_pmk(psk: &str) -> bool {
 /// to 3 bits. Python tolerates short slices by zero-padding; parsed lines
 /// always carry the full EAPOL, and the padding keeps the tolerance.
 fn key_descriptor(eapol: &[u8]) -> Option<KeyDescriptorVersion> {
+    let start = KEY_INFO_OFFSET.min(eapol.len());
+    let end = (KEY_INFO_OFFSET + 2).min(eapol.len());
     let mut value = 0u16;
-    for index in KEY_INFO_OFFSET..(KEY_INFO_OFFSET + 2).min(eapol.len()) {
-        value = (value << 8) | u16::from(eapol[index]);
+    for byte in &eapol[start..end] {
+        value = (value << 8) | u16::from(*byte);
     }
     KeyDescriptorVersion::from_u8((value & KEY_DESCRIPTOR_VERSION_MASK) as u8)
 }
@@ -633,14 +635,14 @@ mod tests {
         assert_eq!(verdict(&["hashcat?"], &[HASHCAT_EAPOL_LINE]), Some(false));
         let challenge = challenge_line();
         let unmatched = unmatched_authorized_line();
-        assert_eq!(verdict(&["hashcat!"], &[&challenge, &unmatched]), Some(false));
+        assert_eq!(verdict(&["hashcat!"], &[challenge.as_str(), unmatched.as_str()]), Some(false));
     }
 
     #[test]
     fn psk_verdict_on_only_m1m2_lines_matches_or_cannot_tell() {
         let challenge = challenge_line();
-        assert_eq!(verdict(&["hashcat!"], &[&challenge]), Some(true));
-        assert_eq!(verdict(&["hashcat?"], &[&challenge]), None);
+        assert_eq!(verdict(&["hashcat!"], &[challenge.as_str()]), Some(true));
+        assert_eq!(verdict(&["hashcat?"], &[challenge.as_str()]), None);
     }
 
     #[test]
