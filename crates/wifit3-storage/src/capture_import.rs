@@ -16,11 +16,13 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::Value;
-use wifit3_crypto::hc22000_format::{hex_to_bytes, parse_hc22000, pmkid_hashline};
-use wifit3_protocol::wpa_psk::hashcat_plain;
+use wifit3_crypto::hc22000_format::{Hc22000Line, hex_to_bytes, parse_hc22000, pmkid_hashline};
+use wifit3_protocol::wpa_psk::{hashcat_plain, pmk_matches};
+use wifit3_types::Result;
 use wifit3_types::bssid_to_colon;
-use wifit3_types::models::{CrackablePair, EapolHandshake, hc22000_line};
+use wifit3_types::models::{CaptureType, CrackablePair, EapolHandshake, hc22000_line};
 use wifit3_types::newtypes::{Bssid, MacAddress};
+use wifit3_types::text::ssid_text;
 
 use crate::ap_state::{HASHLINES_KEY, LIVE_VERIFICATIONS_KEY, MANUAL_CAPTURES_KEY};
 use crate::capture_history::{body_ssid, read_wep_key, read_wps_psk};
@@ -31,6 +33,7 @@ use crate::hc22000::Hc22000Import;
 use crate::meta::{MetaFields, read_meta_unlocked, write_meta_unlocked};
 use crate::pcap::pcap_frames;
 use crate::pcap_analysis::{FourWayHandshake, read_access_points, read_handshakes};
+use crate::vault::Vault;
 use crate::zip::{ZipArchive, ZipError};
 use crate::{fresh_capture_path, is_importable_extension};
 
@@ -325,7 +328,8 @@ impl CaptureImport {
                 self.hashcat_psks.push((
                     name.to_string(),
                     hex_to_bytes(&String::from_utf8_lossy(pmk)).unwrap_or_default(),
-                    essid.to_vec(),
+                    // The ESSID field is hex text; the baseline decodes it.
+                    hex_to_bytes(&String::from_utf8_lossy(essid)).unwrap_or_default(),
                     psk,
                 ));
             } else if let Some(rest) = match_wpa_sec_potfile_line(line) {
@@ -468,6 +472,95 @@ impl CaptureImport {
         }
     }
 
+    /// Save each PSK: a key file's for an AP the Vault has a handshake or
+    /// PMKID of, a hashcat potfile's for each AP with a hashline its PMK
+    /// matches, a wpa-sec potfile's for its AP; then for related APs.
+    pub fn save_psks(&mut self, vault: &mut Vault) -> Result<()> {
+        let psks = self.psks.clone();
+        for (name, ssid, bssid, psk) in &psks {
+            let has_evidence = vault.persisted(bssid).iter().any(|capture| {
+                matches!(capture.capture_type, CaptureType::Hs | CaptureType::Pmkid)
+            });
+            if !has_evidence {
+                self.import.problems.push((
+                    name.clone(),
+                    "no handshake or PMKID of this AP, PSK skipped".to_string(),
+                ));
+                continue;
+            }
+            self.save_psk(vault, ssid, bssid, psk, None, true)?;
+        }
+        let wpa_sec_psks = self.wpa_sec_psks.clone();
+        for (_name, bssid, ssid_bytes, psk) in &wpa_sec_psks {
+            self.save_psk(vault, &ssid_text(ssid_bytes), bssid, psk, Some(ssid_bytes), true)?;
+        }
+        let hashcat_psks = self.hashcat_psks.clone();
+        let mut hashlines_by_ssid: BTreeMap<Vec<u8>, Vec<(String, Hc22000Line)>> = BTreeMap::new();
+        if !hashcat_psks.is_empty() {
+            let bssids: BTreeSet<String> =
+                vault.all_captures().iter().map(|capture| capture.bssid.to_string()).collect();
+            for bssid in bssids {
+                let state = vault.ap_state(&bssid);
+                for hashline in &state.hashlines {
+                    if let Some(essid) = hex_to_bytes(&hashline.line.essid) {
+                        hashlines_by_ssid
+                            .entry(essid)
+                            .or_default()
+                            .push((bssid.clone(), hashline.line.clone()));
+                    }
+                }
+            }
+        }
+        let mut unmatched: BTreeMap<String, usize> = BTreeMap::new();
+        for (name, pmk, ssid_bytes, psk) in &hashcat_psks {
+            let mut bssids: Vec<String> = hashlines_by_ssid
+                .get(ssid_bytes)
+                .map(|lines| {
+                    lines
+                        .iter()
+                        .filter(|(_, line)| pmk_matches(pmk, line))
+                        .map(|(bssid, _)| bssid.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            bssids.sort();
+            bssids.dedup();
+            if bssids.is_empty() {
+                *unmatched.entry(name.clone()).or_insert(0) += 1;
+            }
+            for bssid in bssids {
+                self.save_psk(vault, &ssid_text(ssid_bytes), &bssid, psk, Some(ssid_bytes), false)?;
+            }
+        }
+        for (name, count) in unmatched {
+            self.import
+                .problems
+                .push((name, format!("{count} hashcat lines match no hashline in the Vault")));
+        }
+        Ok(())
+    }
+
+    fn save_psk(
+        &mut self,
+        vault: &mut Vault,
+        ssid: &str,
+        bssid: &str,
+        psk: &str,
+        ssid_bytes: Option<&[u8]>,
+        manual: bool,
+    ) -> Result<()> {
+        let result = vault.save_wpa_psk(Some(ssid), bssid, psk, manual, ssid_bytes)?;
+        if result.as_ref().is_none_or(|result| !result.was_new) {
+            self.import.duplicates += 1;
+            return Ok(());
+        }
+        self.keys += 1;
+        self.import.bssids.insert(bssid.to_string());
+        // The baseline fires this on a background thread and ignores the result.
+        let _ = vault.propagate_verified_psk(bssid, Some(ssid), psk);
+        Ok(())
+    }
+
     /// Each 4-way the AP has no pcap of, in its own pcap named by its first
     /// frame's time.
     pub fn write_pcaps(&mut self) -> io::Result<()> {
@@ -540,7 +633,7 @@ fn collect_files(path: &Path, out: &mut Vec<PathBuf>) {
         return;
     };
     let mut children: Vec<PathBuf> =
-        entries.filter_map(Result::ok).map(|entry| entry.path()).collect();
+        entries.filter_map(|entry| entry.ok()).map(|entry| entry.path()).collect();
     children.sort();
     for child in children {
         if child.is_dir() {
@@ -783,7 +876,7 @@ mod tests {
     fn handshake_pcap_names(captures: &Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(captures)
             .expect("read captures")
-            .filter_map(Result::ok)
+            .filter_map(|entry| entry.ok())
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| name.ends_with("_handshake.pcap"))
             .collect();
@@ -1338,6 +1431,139 @@ mod tests {
                 ("old/b_11-22-33-44-55-66.meta".to_string(), "not a wifit3 .meta".to_string()),
             ]
         );
+        cleanup(&dir);
+    }
+
+    // ----- save_psks (the Vault-dependent half of the baseline tests) -----
+
+    fn to_hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn config_for_captures(captures: &Path) -> Config {
+        let mut config = Config::default();
+        config.captures_dir = captures.to_string_lossy().into_owned();
+        config
+    }
+
+    #[test]
+    fn a_psk_is_saved_only_for_an_ap_with_a_handshake_or_pmkid() {
+        let dir = temp_dir("ci_psk");
+        let selected = dir.join("old");
+        fs::create_dir_all(&selected).expect("selected");
+        fs::write(selected.join("a.hc22000"), format!("{PMKID}\n")).expect("write");
+        let psk_text = "SSID: Test1\nBSSID: aa:bb:cc:dd:ee:ff\nPSK: rightpass\n";
+        fs::write(selected.join("Test1_aa-bb-cc-dd-ee-ff_1700000000_wpa_psk.txt"), psk_text)
+            .expect("write");
+        fs::write(selected.join("Other_11-22-33-44-55-66_1700000000_wpa_psk.txt"), psk_text)
+            .expect("write");
+        let captures = dir.join("captures");
+        let mut config = config_for_captures(&captures);
+        let mut result = CaptureImport::new(captures.as_path(), true);
+        result.add_paths(&[selected], &mut config).expect("import");
+        let mut vault = Vault::new(&config);
+        result.save_psks(&mut vault).expect("save psks");
+        assert_eq!(result.keys, 1);
+        let keys: Vec<String> =
+            vault.ap_state("aa:bb:cc:dd:ee:ff").keys.iter().map(|key| key.value.clone()).collect();
+        assert_eq!(keys, vec!["rightpass".to_string()]);
+        assert!(result.import.problems.contains(&(
+            "old/Other_11-22-33-44-55-66_1700000000_wpa_psk.txt".to_string(),
+            "no handshake or PMKID of this AP, PSK skipped".to_string()
+        )));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_wpa_sec_potfile_saves_each_psk_for_its_ap_and_skips_extra_colons() {
+        let dir = temp_dir("ci_wpa_sec");
+        let selected = dir.join("old");
+        fs::create_dir_all(&selected).expect("selected");
+        let mut data = b"aabbccddeeff:112233445566:WPA2-WPA3-PMKID:password\n".to_vec();
+        data.extend_from_slice(b"aabbccddee01:112233445566:wifit3-gbk-\xc4\xe3:password\n");
+        data.extend_from_slice(b"aabbccddee02:112233445566:wifit3:col:on:password\n");
+        data.extend_from_slice(b"aabbccddee02:112233445566:wifit3:col:on:pass:word\n");
+        fs::write(selected.join("wpa-sec.founds.potfile"), &data).expect("write");
+        let captures = dir.join("captures");
+        let mut config = config_for_captures(&captures);
+        let mut result = CaptureImport::new(captures.as_path(), true);
+        result.add_paths(&[selected], &mut config).expect("import");
+        let mut vault = Vault::new(&config);
+        result.save_psks(&mut vault).expect("save psks");
+        assert_eq!(result.keys, 2);
+        let keys: Vec<String> =
+            vault.ap_state("aa:bb:cc:dd:ee:ff").keys.iter().map(|key| key.value.clone()).collect();
+        assert_eq!(keys, vec!["password".to_string()]);
+        let state = vault.ap_state("aa:bb:cc:dd:ee:01");
+        assert_eq!(state.ssid_bytes.as_deref(), Some(&b"wifit3-gbk-\xc4\xe3"[..]));
+        assert!(vault.ap_state("aa:bb:cc:dd:ee:02").keys.is_empty());
+        assert!(result.import.problems.contains(&(
+            "old/wpa-sec.founds.potfile".to_string(),
+            "2 wpa-sec lines skipped: ESSID or PSK contains ':'".to_string()
+        )));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_hashcat_potfile_saves_each_psk_for_the_aps_whose_hashline_its_pmk_matches() {
+        let dir = temp_dir("ci_hashcat");
+        let selected = dir.join("old");
+        fs::create_dir_all(&selected).expect("selected");
+        let pmk_right = derive_pmk("rightpass", b"Test1");
+        let pmk_word = derive_pmk("pass:word", b"Test2");
+        let pmk_wrong = derive_pmk("wrongpass", b"Test1");
+        let pmkid_line = |pmk: &[u8], mac_ap: &str, ssid: &[u8]| {
+            format!(
+                "WPA*01*{}*{}*112233445566*{}***\n",
+                to_hex(&wifit3_protocol::wpa_psk::pmkid(pmk, &hex(mac_ap), &hex("112233445566"))),
+                mac_ap,
+                to_hex(ssid)
+            )
+        };
+        fs::write(
+            selected.join("a.hc22000"),
+            format!(
+                "{}{}",
+                pmkid_line(&pmk_right, "aabbccddeeff", b"Test1"),
+                pmkid_line(&pmk_word, "aabbccddee01", b"Test2")
+            ),
+        )
+        .expect("write");
+        fs::write(
+            selected.join("hashcat.potfile"),
+            format!(
+                "{}*{}:rightpass\n{}*{}:$HEX[{}]\n{}*{}:wrongpass\nnot a potfile line\n",
+                to_hex(&pmk_right),
+                to_hex(b"Test1"),
+                to_hex(&pmk_word),
+                to_hex(b"Test2"),
+                to_hex(b"pass:word"),
+                to_hex(&pmk_wrong),
+                to_hex(b"Test1")
+            ),
+        )
+        .expect("write");
+        let captures = dir.join("captures");
+        let mut config = config_for_captures(&captures);
+        let mut result = CaptureImport::new(captures.as_path(), true);
+        result.add_paths(&[selected], &mut config).expect("import");
+        let mut vault = Vault::new(&config);
+        result.save_psks(&mut vault).expect("save psks");
+        assert_eq!(result.keys, 2);
+        let right_keys: Vec<String> =
+            vault.ap_state("aa:bb:cc:dd:ee:ff").keys.iter().map(|key| key.value.clone()).collect();
+        assert_eq!(right_keys, vec!["rightpass".to_string()]);
+        let word_keys: Vec<String> =
+            vault.ap_state("aa:bb:cc:dd:ee:01").keys.iter().map(|key| key.value.clone()).collect();
+        assert_eq!(word_keys, vec!["pass:word".to_string()]);
+        assert!(result.import.problems.contains(&(
+            "old/hashcat.potfile".to_string(),
+            "1 lines not hashcat 22000 or wpa-sec".to_string()
+        )));
+        assert!(result.import.problems.contains(&(
+            "old/hashcat.potfile".to_string(),
+            "1 hashcat lines match no hashline in the Vault".to_string()
+        )));
         cleanup(&dir);
     }
 }

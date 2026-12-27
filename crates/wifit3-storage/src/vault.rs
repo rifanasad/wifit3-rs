@@ -10,28 +10,43 @@
 //! propagation executor land with `wifit3-vault`; propagation is synchronous
 //! here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde_json::Value;
 use wifit3_crypto::hc22000_format::Hc22000Line;
+use wifit3_crypto::state_search::recover_state;
 use wifit3_fingerprint::strip_suffix;
 use wifit3_protocol::wpa_psk::{is_raw_pmk, psk_matches, psk_verdict};
 use wifit3_types::Result;
+use wifit3_types::error::Wifit3Error;
 use wifit3_types::models::{AccessPoint, CaptureType, PersistedCapture, WPS_CAPTURE_TYPES};
 use wifit3_types::newtypes::{Bssid, SsidBytes, Timestamp};
 use wifit3_types::text::displayable_ssid;
+use wifit3_types::{bssid_to_dashed, safe_ssid};
 
 use crate::ap_state::{
     ApState, Key, PasswordStatus, load_ap_state, read_hashlines, record_hashline_dates,
 };
 use crate::capture_history::{load_capture_index, summarize};
+use crate::common::parse_legacy_capture_filename;
 use crate::config::Config;
-use crate::meta::{MetaFields, MetaStore};
-use crate::pcap_analysis::read_handshakes;
-use crate::sae_recovery::passphrase_matches;
-use crate::save::{SaveResult, write_wep_key, write_wpa_psk, write_wps_pbc, write_wps_pin};
+use crate::exhaustion::{STATE_SEARCH_IDENTITY, STATE_SEARCH_NAME, record_exhausted};
+use crate::meta::{MetaFields, MetaStore, read_meta_unlocked};
+use crate::pcap_analysis::{HandshakePcaps, read_handshakes};
+use crate::sae_capture::{
+    SaeCapture, hc49800_path, read_sae_capture, sae_capture_id, save_sae_capture, write_hc49800,
+    write_sae_capture,
+};
+use crate::sae_recovery::{passphrase_matches, sae_target, store_recovered_state};
+use crate::save::{
+    SaveResult, consolidate_hc_files, save_handshake as write_handshake_file,
+    save_pmkid as write_pmkid_file, write_wep_key, write_wpa_psk, write_wps_pbc, write_wps_pin,
+};
 use crate::sink::OfflineSink;
 
 /// Capture-kind -> human label, in display order (the baseline `_KIND_LABELS`).
@@ -121,6 +136,16 @@ pub struct Vault {
     /// Surfaced as toasts by the app on mount. The ported index load is
     /// infallible, so this stays empty until a fallible path lands.
     pub errors: Vec<String>,
+    handshake_pcaps: HandshakePcaps,
+}
+
+/// A hashline save's result, plus whether the new hashlines match the saved
+/// PSKs (`psk_verdict`; `None` when an unmatched M1+M2 proves nothing).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HashlineSaveResult {
+    pub path: PathBuf,
+    pub was_new: bool,
+    pub matches_saved_psk: Option<bool>,
 }
 
 impl Vault {
@@ -136,6 +161,7 @@ impl Vault {
             refresh_count: 0,
             change_counts: BTreeMap::new(),
             errors: Vec::new(),
+            handshake_pcaps: HandshakePcaps::new(),
         };
         vault.refresh(config);
         vault
@@ -730,6 +756,558 @@ impl Vault {
         )?;
         Ok(())
     }
+
+    // ----- hashline saves -----
+
+    /// Save the AP's 4-way handshake for `client_mac`, and its pcap when
+    /// `save_pcap` is on.
+    pub fn save_handshake(
+        &mut self,
+        ap: &AccessPoint,
+        client_mac: &str,
+    ) -> Result<Option<HashlineSaveResult>> {
+        let captures_dir = self.captures_dir().to_path_buf();
+        let result = self.save_hashlines(ap, CaptureType::Hs, move || {
+            write_handshake_file(&captures_dir, ap, client_mac)
+        })?;
+        if result.is_some() && self.config.save_pcap {
+            self.index_handshake_pcap(ap, client_mac);
+        }
+        Ok(result)
+    }
+
+    /// Save the AP's PMKID for `client_mac`.
+    pub fn save_pmkid(
+        &mut self,
+        ap: &AccessPoint,
+        client_mac: &str,
+    ) -> Result<Option<HashlineSaveResult>> {
+        let captures_dir = self.captures_dir().to_path_buf();
+        self.save_hashlines(ap, CaptureType::Pmkid, move || {
+            write_pmkid_file(&captures_dir, ap, client_mac)
+        })
+    }
+
+    /// Run `write`; date its new hashlines in the .meta and check them against
+    /// the saved PSKs. Unless one matches, the baseline auto-cracks the AP's
+    /// uncracked hashlines — that submission lands with `wifit3-vault`'s
+    /// `JobManager`.
+    fn save_hashlines(
+        &mut self,
+        ap: &AccessPoint,
+        kind: CaptureType,
+        write: impl FnOnce() -> Result<Option<SaveResult>>,
+    ) -> Result<Option<HashlineSaveResult>> {
+        let bssid = ap.bssid.to_string();
+        let state = self.ap_state(&bssid);
+        let Some(result) = write()? else {
+            return Ok(None);
+        };
+        self.update_meta(
+            ap.ssid.as_deref(),
+            &bssid,
+            ap.ssid_bytes.as_ref().map(SsidBytes::as_bytes),
+        )?;
+        if !result.was_new {
+            return Ok(Some(HashlineSaveResult {
+                path: result.path,
+                was_new: false,
+                matches_saved_psk: None,
+            }));
+        }
+        let capture = PersistedCapture {
+            capture_type: kind,
+            timestamp: Timestamp::new(epoch_now()),
+            path: result.path.to_string_lossy().into_owned(),
+            bssid: ap.bssid,
+            value: None,
+            ssid: ap.ssid.clone(),
+            pin: None,
+            ssid_bytes: ap.ssid_bytes.clone(),
+        };
+        let mut with_capture = self.index.get(&bssid).cloned().unwrap_or_default();
+        with_capture.insert(0, capture.clone());
+        let after = read_hashlines(&bssid, &with_capture);
+        let before: BTreeSet<String> =
+            state.hashlines.iter().map(|hashline| hashline.id.clone()).collect();
+        let new_lines: Vec<Hc22000Line> = after
+            .iter()
+            .filter(|(id, _)| !before.contains(id))
+            .map(|(_, (_, line))| line.clone())
+            .collect();
+        let mut psks: BTreeSet<String> = BTreeSet::new();
+        let mut matches_saved_psk = None;
+        if !new_lines.is_empty() {
+            crate::ap_state::record_hashlines_captured(
+                self.captures_dir(),
+                ap.ssid.as_deref(),
+                &bssid,
+                after
+                    .iter()
+                    .filter(|(id, _)| !before.contains(id))
+                    .map(|(_, (raw, _))| raw.as_str()),
+            )?;
+            for key in &state.keys {
+                if key.key_type == CaptureType::WpaPsk {
+                    psks.insert(key.value.clone());
+                }
+            }
+            psks.extend(ap.wps_pbc_psk.clone());
+            psks.extend(ap.wps_pin_psk.clone());
+            psks.retain(|value| !value.is_empty());
+            let psk_list: Vec<String> = psks.iter().cloned().collect();
+            matches_saved_psk = psk_verdict(&psk_list, &new_lines);
+        }
+        self.insert_capture(capture);
+        if !new_lines.is_empty() && matches_saved_psk != Some(true) {
+            let mut related_psks: BTreeSet<String> = BTreeSet::new();
+            for (other, _) in self.related_aps(&bssid, ap.ssid.as_deref()) {
+                let other_state = self.ap_state(&other);
+                for key in &other_state.keys {
+                    if key.key_type == CaptureType::WpaPsk {
+                        related_psks.insert(key.value.clone());
+                    }
+                }
+            }
+            let candidates: Vec<String> = related_psks.difference(&psks).cloned().collect();
+            for psk in candidates {
+                if new_lines.iter().any(|line| psk_matches(&psk, line)) {
+                    self.save_wpa_psk(ap.ssid.as_deref(), &bssid, &psk, false, None)?;
+                    psks.insert(psk);
+                }
+            }
+            let psk_list: Vec<String> = psks.iter().cloned().collect();
+            matches_saved_psk = psk_verdict(&psk_list, &new_lines);
+        }
+        Ok(Some(HashlineSaveResult { path: result.path, was_new: true, matches_saved_psk }))
+    }
+
+    /// Index the handshake pcaps [`HandshakePcaps`] just wrote (the baseline's
+    /// `save_handshake` pcap half).
+    fn index_handshake_pcap(&mut self, ap: &AccessPoint, client_mac: &str) {
+        let bssid = ap.bssid.to_string();
+        let captures_dir = self.captures_dir().to_path_buf();
+        let written = self.handshake_pcaps.save(ap, client_mac, &captures_dir, epoch_now() as i64);
+        let indexed: BTreeSet<String> =
+            self.persisted(&bssid).iter().map(|capture| capture.path.clone()).collect();
+        for path in &written {
+            if indexed.contains(&path.to_string_lossy().into_owned()) {
+                continue;
+            }
+            let name = path
+                .file_name()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            // fresh_capture_path names always parse; keep the baseline's guard.
+            let Some(parsed) = parse_legacy_capture_filename(&name) else {
+                continue;
+            };
+            self.index.entry(bssid.clone()).or_default().insert(
+                0,
+                PersistedCapture {
+                    capture_type: CaptureType::Hs,
+                    timestamp: Timestamp::new(parsed.epoch),
+                    path: path.to_string_lossy().into_owned(),
+                    bssid: ap.bssid,
+                    value: None,
+                    ssid: Some(safe_ssid(ap.ssid.as_deref())),
+                    pin: None,
+                    ssid_bytes: None,
+                },
+            );
+        }
+        if !written.is_empty() {
+            self.notify_changed(Some(&bssid));
+        }
+    }
+
+    /// Write a SAE Commit and its PWE to the captures directory.
+    pub fn save_sae_commit(&mut self, capture: &SaeCapture) -> Result<SaveResult> {
+        if capture.ssid.is_none() || capture.ssid_bytes.is_none() {
+            return Err(Wifit3Error::Message(
+                "Cannot save an SAE Commit when the SSID is hidden".to_string(),
+            ));
+        }
+        let result = save_sae_capture(self.captures_dir(), capture)?;
+        self.update_meta(capture.ssid.as_deref(), &capture.bssid, capture.ssid_bytes.as_deref())?;
+        if result.was_new {
+            let name = result
+                .path
+                .file_name()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let Some(parsed) = parse_legacy_capture_filename(&name) else {
+                return Err(Wifit3Error::Message(format!(
+                    "{name} is not a wifit3 capture file name"
+                )));
+            };
+            let persisted = PersistedCapture {
+                capture_type: CaptureType::Sae,
+                timestamp: Timestamp::new(parsed.epoch),
+                path: result.path.to_string_lossy().into_owned(),
+                bssid: Bssid::parse(&capture.bssid)?,
+                value: None,
+                ssid: capture.ssid.clone(),
+                pin: None,
+                ssid_bytes: capture.ssid_bytes.as_deref().map(SsidBytes::new),
+            };
+            self.insert_capture(persisted);
+            let bssid = capture.bssid.clone();
+            let own_psks: BTreeSet<String> =
+                self.ap_state(&bssid).keys.iter().map(|key| key.value.clone()).collect();
+            let mut related_psks: BTreeSet<String> = BTreeSet::new();
+            for (other, _) in self.related_aps(&bssid, capture.ssid.as_deref()) {
+                let other_state = self.ap_state(&other);
+                for key in &other_state.keys {
+                    if key.key_type == CaptureType::WpaPsk && !is_raw_pmk(&key.value) {
+                        related_psks.insert(key.value.clone());
+                    }
+                }
+            }
+            let target = sae_target(capture);
+            let candidates: Vec<String> = related_psks.difference(&own_psks).cloned().collect();
+            for psk in candidates {
+                if let Some(target) = &target {
+                    if passphrase_matches(target, psk.as_bytes()) {
+                        self.save_wpa_psk(capture.ssid.as_deref(), &bssid, &psk, false, None)?;
+                        break;
+                    }
+                }
+            }
+            // The baseline's `_auto_crack_sae` submission lands with
+            // wifit3-vault's JobManager.
+        }
+        Ok(result)
+    }
+
+    // ----- filesystem ops (the screen goes through these, never touches disk) -----
+
+    /// Delete every file of the AP in the captures directory (each SSID's
+    /// captures and .meta, the WPS resume file) and drop the cache entries
+    /// backed by them.
+    pub fn delete_ap(&mut self, bssid: &str) -> Result<()> {
+        let needle = format!("_{}", bssid_to_dashed(bssid));
+        let mut paths: BTreeSet<PathBuf> =
+            self.persisted(bssid).iter().map(|capture| PathBuf::from(&capture.path)).collect();
+        if let Ok(entries) = fs::read_dir(self.captures_dir()) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // The baseline globs directories too; unlinking one would only
+                // fail, so this port skips non-files.
+                if path.is_file() && ap_glob_matches(&name, &needle) {
+                    paths.insert(path);
+                }
+            }
+        }
+        paths.insert(self.captures_dir().join(crate::wps_run_state_name(bssid)));
+        self.delete_files(bssid, &paths)
+    }
+
+    /// Delete every capture file holding the AP's key `key_id` (and any key
+    /// held only in those files), with their live checks and Add key marks.
+    pub fn delete_key(&mut self, bssid: &str, key_id: (CaptureType, String)) -> Result<()> {
+        let state = self.ap_state(bssid);
+        let Some(key) = state.keys.iter().find(|key| key.id() == key_id).cloned() else {
+            return Ok(());
+        };
+        let paths: BTreeSet<PathBuf> =
+            key.captures.iter().map(|capture| PathBuf::from(&capture.path)).collect();
+        let removed: Vec<Key> = state
+            .keys
+            .iter()
+            .filter(|key| {
+                key.captures.iter().all(|capture| paths.contains(&PathBuf::from(&capture.path)))
+            })
+            .cloned()
+            .collect();
+        let mut first_error = self.delete_files(bssid, &paths).err();
+        let gone: Vec<Key> = removed
+            .into_iter()
+            .filter(|key| key.captures.iter().all(|capture| !Path::new(&capture.path).exists()))
+            .collect();
+        for gone_key in &gone {
+            if let Err(error) = crate::ap_state::forget_key(self.captures_dir(), gone_key) {
+                if first_error.is_none() {
+                    first_error = Some(Wifit3Error::Io(error));
+                }
+            }
+        }
+        if !gone.is_empty() {
+            self.notify_changed(Some(bssid));
+        }
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Delete `paths`, drop the deleted ones from the index and notify every
+    /// BSSID that lost one; returns the first failed delete.
+    fn delete_files(&mut self, bssid: &str, paths: &BTreeSet<PathBuf>) -> Result<()> {
+        let mut first_error: Option<Wifit3Error> = None;
+        for path in paths {
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    if first_error.is_none() {
+                        first_error = Some(Wifit3Error::Io(error));
+                    }
+                }
+            }
+        }
+        let deleted: BTreeSet<PathBuf> =
+            paths.iter().filter(|path| !path.exists()).cloned().collect();
+        let mut changed: BTreeSet<String> = BTreeSet::from([bssid.to_string()]);
+        for (indexed_bssid, captures) in self.index.iter_mut() {
+            let remaining: Vec<PersistedCapture> = captures
+                .iter()
+                .filter(|capture| !deleted.contains(Path::new(&capture.path)))
+                .cloned()
+                .collect();
+            if remaining.len() == captures.len() {
+                continue;
+            }
+            changed.insert(indexed_bssid.clone());
+            *captures = remaining;
+        }
+        self.index.retain(|_, captures| !captures.is_empty());
+        for changed_bssid in &changed {
+            self.notify_changed(Some(changed_bssid));
+        }
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Recover and store the PWE of an old SAE capture saved without one, or
+    /// record that its AP is not vulnerable; true when the PWE was recovered.
+    pub fn recover_sae_pwe(&mut self, capture: &PersistedCapture) -> Result<bool> {
+        let path = Path::new(&capture.path);
+        let mut sae_capture = read_sae_capture(path).ok_or_else(|| {
+            Wifit3Error::Message(format!(
+                "Not a readable SAE capture: {}",
+                path.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            ))
+        })?;
+        let state = recover_state(&sae_capture.scalar);
+        let mut recovered = false;
+        if let Some(state) = state {
+            if store_recovered_state(&mut sae_capture, state) {
+                write_sae_capture(&sae_capture, path)?;
+                recovered = true;
+            }
+        }
+        if !recovered {
+            record_exhausted(
+                self.captures_dir(),
+                sae_capture.ssid.as_deref(),
+                &sae_capture.bssid,
+                STATE_SEARCH_IDENTITY,
+                STATE_SEARCH_NAME,
+                &[sae_capture_id(&sae_capture)],
+            )?;
+        }
+        self.notify_changed(Some(&capture.bssid.to_string()));
+        Ok(recovered)
+    }
+
+    /// Write the .hc49800 of each H&P Commit whose PWE was recovered before
+    /// wifit3 wrote them.
+    pub fn write_missing_hc49800_files(&self) {
+        for captures in self.index.values() {
+            for capture in captures {
+                if capture.capture_type != CaptureType::Sae {
+                    continue;
+                }
+                let path = Path::new(&capture.path);
+                let Some(sae_capture) = read_sae_capture(path) else {
+                    continue;
+                };
+                if hc49800_path(path).exists() {
+                    continue;
+                }
+                // A malformed capture or unwritable file only skips this one.
+                let _ = write_hc49800(&sae_capture, path);
+            }
+        }
+    }
+
+    /// Pre-aggregate per-capture .hc22000 files still on disk.
+    fn legacy_hc_files(&self) -> Vec<PathBuf> {
+        let root = self.captures_dir();
+        if !root.is_dir() {
+            return Vec::new();
+        }
+        fs::read_dir(root)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|path| {
+                        path.is_file()
+                            && path
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .and_then(parse_legacy_capture_filename)
+                                .is_some_and(|parsed| parsed.extension == "hc22000")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Number of legacy per-capture .hc22000 files that could be consolidated.
+    pub fn legacy_hc_file_count(&self) -> usize {
+        self.legacy_hc_files().len()
+    }
+
+    /// Distinct SSID+BSSID the legacy files would collapse into (one each).
+    pub fn legacy_hc_unique_count(&self) -> usize {
+        let mut keys = BTreeSet::new();
+        for path in self.legacy_hc_files() {
+            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+                if let Some(parsed) = parse_legacy_capture_filename(name) {
+                    keys.insert(format!(
+                        "{}_{}",
+                        safe_ssid(Some(&parsed.ssid)),
+                        bssid_to_dashed(&parsed.bssid)
+                    ));
+                }
+            }
+        }
+        keys.len()
+    }
+
+    /// Merge legacy per-capture .hc22000 files into one per AP, then refresh
+    /// the cache. Returns (migrated AP count, deleted file count).
+    pub fn consolidate_legacy_hc_files(&mut self) -> Result<(usize, usize)> {
+        let counts = consolidate_hc_files(self.captures_dir())?;
+        let config = self.config.clone();
+        self.refresh(&config);
+        Ok(counts)
+    }
+
+    /// Once, when the config has no `[nicknames]` table: move each AP's
+    /// nickname from the .meta of its newest capture's SSID into the config,
+    /// save it, then drop the .meta key.
+    pub fn move_nicknames_to_config(
+        &mut self,
+        config: &mut Config,
+        config_path: &Path,
+    ) -> Result<()> {
+        if config.nicknames.is_some() {
+            return Ok(());
+        }
+        config.nicknames = Some(BTreeMap::new());
+        let mut nickname_paths = Vec::new();
+        for bssid in self.index.keys() {
+            let meta = crate::meta_path(self.captures_dir(), self.ssid(bssid).as_deref(), bssid);
+            let stored = read_meta_unlocked(&meta);
+            if let Some(nickname) =
+                stored.get("nickname").and_then(Value::as_str).filter(|value| !value.is_empty())
+            {
+                config.set_nickname(bssid, nickname);
+                nickname_paths.push(meta);
+            }
+        }
+        config.save_path(config_path).map_err(|error| Wifit3Error::Message(error.to_string()))?;
+        for path in &nickname_paths {
+            // A failed removal only leaves a stale .meta key behind.
+            let _ = MetaStore::new(self.captures_dir())
+                .update_meta_file(path, MetaFields::new().remove("nickname"));
+        }
+        Ok(())
+    }
+
+    /// Zip the given captures' files (deduped) into `save_as`, defaulting to a
+    /// timestamped archive beside the captures directory. None if none of the
+    /// files exist. Entries are STORED (the baseline deflates; a hand-written
+    /// compressor is out of scope and stored entries are valid ZIPs).
+    pub fn zip_captures(
+        &self,
+        captures: &[PersistedCapture],
+        save_as: Option<&Path>,
+    ) -> Result<Option<PathBuf>> {
+        let mut candidates: Vec<PathBuf> =
+            captures.iter().map(|capture| PathBuf::from(&capture.path)).collect();
+        candidates.extend(captures.iter().map(|capture| {
+            crate::meta_path(
+                self.captures_dir(),
+                capture.ssid.as_deref(),
+                &capture.bssid.to_string(),
+            )
+        }));
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut paths = Vec::new();
+        for path in candidates {
+            if path.is_file() && seen.insert(path.to_string_lossy().into_owned()) {
+                paths.push(path);
+            }
+        }
+        if paths.is_empty() {
+            return Ok(None);
+        }
+        let save_as = save_as.map(Path::to_path_buf).unwrap_or_else(|| {
+            let parent = self.captures_dir().parent().unwrap_or(self.captures_dir());
+            parent.join(format!("wifit3_captures_{}.zip", epoch_now()))
+        });
+        let mut files = Vec::new();
+        for path in &paths {
+            let name = path
+                .file_name()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            files.push((name, fs::read(path).map_err(Wifit3Error::Io)?));
+        }
+        crate::zip::write_stored_zip(&save_as, &files).map_err(Wifit3Error::Io)?;
+        Ok(Some(save_as))
+    }
+
+    /// Reveal the captures directory in the OS file manager.
+    pub fn open_directory(&self) -> Result<()> {
+        let captures_dir = self.captures_dir();
+        if !captures_dir.is_dir() {
+            return Err(Wifit3Error::Message(format!(
+                "No captures dir: {}",
+                captures_dir.display()
+            )));
+        }
+        let command = file_manager_command(captures_dir);
+        Command::new(&command[0]).args(&command[1..]).spawn().map_err(Wifit3Error::Io)?;
+        Ok(())
+    }
+}
+
+/// The file manager command for `dir` (the baseline's `_open_in_file_manager`;
+/// Windows opens the directory with Explorer instead of `os.startfile`).
+pub fn file_manager_command(dir: &Path) -> Vec<String> {
+    let path = dir.to_string_lossy().into_owned();
+    if cfg!(windows) {
+        vec!["explorer".to_string(), path]
+    } else if cfg!(target_os = "macos") {
+        vec!["open".to_string(), path]
+    } else {
+        vec!["xdg-open".to_string(), path]
+    }
+}
+
+/// The captures-directory glob `*_{dashed}[._]*`: the dashed BSSID followed by
+/// a `.` or `_` separator (or the name end).
+fn ap_glob_matches(name: &str, needle: &str) -> bool {
+    let mut start = 0;
+    while let Some(index) = name[start..].find(needle) {
+        let rest = &name[index + needle.len()..];
+        if rest.starts_with('.') || rest.starts_with('_') {
+            return true;
+        }
+        start = index + 1;
+    }
+    false
 }
 
 fn has_value(capture: &PersistedCapture) -> bool {
@@ -743,11 +1321,18 @@ mod tests {
     use std::rc::Rc;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use serde_json::json;
+    use wifit3_crypto::hc22000_format::hashline_id;
     use wifit3_protocol::eapol::{LLC_SNAP_EAPOL, data_header, eapol_key, set_mic};
-    use wifit3_protocol::mac::{BROADCAST_MAC, mac_header};
-    use wifit3_protocol::wpa::{KCK_LEN, derive_pmk, derive_ptk, eapol_mic};
+    use wifit3_protocol::mac::{BROADCAST_MAC, mac_header, str_to_mac};
+    use wifit3_protocol::wpa::{KCK_LEN, derive_pmk, derive_ptk, eapol_mic, eapol_mic_hmac_md5};
+    use wifit3_types::dot11::SaeCommitStatus;
+    use wifit3_types::models::{EapolHandshake, HandshakeMessage};
+    use wifit3_types::newtypes::MacAddress;
 
+    use crate::exhaustion::ExhaustedWordlist;
     use crate::pcap::write_pcap;
+    use crate::zip::ZipArchive;
 
     const AP_BSSID: &str = "aa:bb:cc:dd:ee:ff";
 
@@ -1178,42 +1763,6 @@ mod tests {
     }
 
     #[test]
-    fn every_save_writes_the_meta() {
-        let dir = temp_dir("meta_writes");
-        let mut vault = vault_for(&dir);
-        vault
-            .save_wps_pin(
-                &ap("00:11:22:33:44:02", Some("Pin")),
-                "12345670",
-                Some("pw123456"),
-                false,
-            )
-            .expect("save");
-        vault.save_wps_pbc(&ap("00:11:22:33:44:03", Some("Pbc")), "pw123456").expect("save");
-        vault
-            .save_wpa_psk(Some("Psk"), "00:11:22:33:44:04", "pw123456", false, None)
-            .expect("save");
-        vault.save_wep_key(&ap("00:11:22:33:44:05", Some("Wep")), b"abcde", false).expect("save");
-        let mut metas: Vec<String> = fs::read_dir(&dir)
-            .expect("read dir")
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|name| name.ends_with(".meta"))
-            .collect();
-        metas.sort();
-        assert_eq!(
-            metas,
-            vec![
-                "Pbc_00-11-22-33-44-03.meta".to_string(),
-                "Pin_00-11-22-33-44-02.meta".to_string(),
-                "Psk_00-11-22-33-44-04.meta".to_string(),
-                "Wep_00-11-22-33-44-05.meta".to_string(),
-            ]
-        );
-        cleanup(&dir);
-    }
-
-    #[test]
     fn capture_payload_value_then_file() {
         let dir = temp_dir("payload");
         let mut vault = vault_for(&dir);
@@ -1375,5 +1924,1208 @@ mod tests {
         second.extend_from_slice(&LLC_SNAP_EAPOL);
         second.extend_from_slice(&m2);
         vec![(first, timestamp), (second, timestamp + 0.005)]
+    }
+
+    // ----- batch 9b fixtures (the baseline test_vault.py helpers) -----
+
+    const CLIENT: &str = "11:22:33:44:55:66";
+    const STA: &str = "112233445566";
+
+    fn to_hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn mac_hex(mac: &str) -> Vec<u8> {
+        hex(&mac.replace(':', ""))
+    }
+
+    fn eapol_payload(mic: &[u8; 16], key_data_len: usize) -> Vec<u8> {
+        let mut payload = vec![0u8; 99 + key_data_len];
+        payload[0] = 0x02;
+        payload[1] = 0x03;
+        payload[2..4]
+            .copy_from_slice(&u16::try_from(95 + key_data_len).expect("len").to_be_bytes());
+        payload[4] = 0x02;
+        payload[5..7].copy_from_slice(&0x008au16.to_be_bytes());
+        payload[81..97].copy_from_slice(mic);
+        payload[97..99].copy_from_slice(&u16::try_from(key_data_len).expect("len").to_be_bytes());
+        payload
+    }
+
+    fn ef(
+        msg_num: u8,
+        nonce: Vec<u8>,
+        key_data_len: usize,
+        payload_mic: Option<&[u8; 16]>,
+    ) -> HandshakeMessage {
+        let mic = [0xaa; 16];
+        HandshakeMessage {
+            raw: vec![0u8; 24],
+            msg_num,
+            replay_hex: to_hex(&(5u64).to_be_bytes()),
+            nonce,
+            mic: mic.to_vec(),
+            eapol_payload: eapol_payload(payload_mic.unwrap_or(&mic), key_data_len),
+            timestamp: 0.0,
+            akm: None,
+            akm_selection_rejected: false,
+            mdid: Vec::new(),
+            r0khid: Vec::new(),
+            r1khid: Vec::new(),
+        }
+    }
+
+    fn nonce_fixed(prefix: u8) -> Vec<u8> {
+        let mut value = vec![prefix];
+        value.resize(32, 0);
+        value
+    }
+
+    fn ap_with_hs(
+        bssid: &str,
+        ssid: &str,
+        client_mac: &str,
+        pmkid: Option<Vec<u8>>,
+    ) -> AccessPoint {
+        let mut access_point = ap(bssid, Some(ssid));
+        let client = MacAddress::parse(client_mac).expect("client");
+        let mut hs = EapolHandshake::with_beacon(access_point.bssid, client, b"BEACON".to_vec());
+        hs.pmkid = pmkid;
+        // The baseline `extend`s the message list, bypassing add_message's dedupe.
+        hs.messages.push(ef(1, nonce_fixed(0xa0), 0, Some(&[0u8; 16])));
+        hs.messages.push(ef(2, nonce_fixed(0xb0), 22, None));
+        access_point.handshakes.insert(client, hs);
+        access_point
+    }
+
+    fn ap_with_pmkid_for(psk: &str, client_mac: &str) -> AccessPoint {
+        ap_with_pmkid_ssid(psk, client_mac, "HomeNet")
+    }
+
+    fn pmkid_fn(pmk: &[u8], aa: &[u8], spa: &[u8]) -> Vec<u8> {
+        wifit3_protocol::wpa_psk::pmkid(pmk, aa, spa)
+    }
+
+    fn write_pmkid_line(dir: &Path, ssid: &str, bssid: &str, pmk: &[u8]) {
+        let mac_ap: String = bssid.chars().filter(|character| *character != ':').collect();
+        let line = format!(
+            "WPA*01*{}*{}*{}*{}***\n",
+            to_hex(&pmkid_fn(pmk, &mac_hex(&mac_ap), &mac_hex(STA))),
+            mac_ap,
+            STA,
+            to_hex(ssid.as_bytes())
+        );
+        fs::write(dir.join(format!("{ssid}_{}.hc22000", bssid_to_dashed(bssid))), line)
+            .expect("write");
+    }
+
+    fn write_m1m2_line(dir: &Path, ssid: &str, bssid: &str, psk: &str) {
+        let mac_ap: String = bssid.chars().filter(|character| *character != ':').collect();
+        let aa = mac_hex(&mac_ap);
+        let spa = mac_hex(STA);
+        let anonce = vec![0xa0; 32];
+        let snonce = vec![0x5b; 32];
+        let eapol = eapol_key(
+            0x0109,
+            0,
+            1,
+            &snonce,
+            &hex("30140100000fac040100000fac040100000fac060000"),
+            &[0u8; 16],
+        )
+        .expect("eapol");
+        let ptk =
+            derive_ptk(&derive_pmk(psk, ssid.as_bytes()), &aa, &spa, &anonce, &snonce, KCK_LEN);
+        let mic = eapol_mic_hmac_md5(&ptk, &eapol);
+        let line = format!(
+            "WPA*02*{}*{}*{}*{}*{}*{}*00\n",
+            to_hex(&mic),
+            to_hex(&aa),
+            to_hex(&spa),
+            to_hex(ssid.as_bytes()),
+            to_hex(&anonce),
+            to_hex(&eapol)
+        );
+        fs::write(dir.join(format!("{ssid}_{}.hc22000", bssid_to_dashed(bssid))), line)
+            .expect("write");
+    }
+
+    fn append_eapol_line(dir: &Path, ssid: &str, bssid: &str, message_pair: &str) {
+        let mac_ap: String = bssid.chars().filter(|character| *character != ':').collect();
+        let line = format!(
+            "WPA*02*{}*{}*{}*{}*{}*{}*{}\n",
+            "00".repeat(16),
+            mac_ap,
+            STA,
+            to_hex(ssid.as_bytes()),
+            "11".repeat(32),
+            to_hex(&eapol_payload(&[0u8; 16], 0)),
+            message_pair
+        );
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(dir.join(format!("{ssid}_{}.hc22000", bssid_to_dashed(bssid))))
+            .expect("open");
+        file.write_all(line.as_bytes()).expect("write");
+    }
+
+    fn write_hashline_dates(dir: &Path, ssid: &str, bssid: &str, epochs: &[(String, i64)]) {
+        let mut hashlines = serde_json::Map::new();
+        for (raw, epoch) in epochs {
+            hashlines.insert(hashline_id(raw), json!({ "captured": [epoch] }));
+        }
+        MetaStore::new(dir)
+            .update_meta(
+                Some(ssid),
+                bssid,
+                None,
+                MetaFields::new().set("hashlines", Value::Object(hashlines)),
+            )
+            .expect("update meta");
+    }
+
+    // ----- hashline saves -----
+
+    #[test]
+    fn save_handshake_and_pmkid_cached_and_summarized() {
+        let dir = temp_dir("hs_summarized");
+        let mut vault = vault_for(&dir);
+        let access_point = ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, Some(vec![0x11; 16]));
+        assert!(
+            vault.save_handshake(&access_point, CLIENT).expect("save").expect("result").was_new
+        );
+        assert!(vault.save_pmkid(&access_point, CLIENT).expect("save").expect("result").was_new);
+        let types: BTreeSet<CaptureType> = vault
+            .persisted("aa:bb:cc:dd:ee:ff")
+            .iter()
+            .map(|capture| capture.capture_type)
+            .collect();
+        assert_eq!(types, BTreeSet::from([CaptureType::Hs, CaptureType::Pmkid]));
+        assert_eq!(vault.summary().as_deref(), Some("1 handshake, 1 PMKID"));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn save_handshake_writes_a_pcap_only_when_save_pcap_is_on() {
+        let dir = temp_dir("save_pcap_toggle");
+        let captures = dir.join("captures");
+        fs::create_dir_all(&captures).expect("captures");
+        let mut config = config_for(&captures);
+        config.save_pcap = false;
+        let mut vault = Vault::new(&config);
+        let access_point = ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, None);
+        vault.save_handshake(&access_point, CLIENT).expect("save");
+        assert!(handshake_pcap_names(&captures).is_empty());
+        config.save_pcap = true;
+        vault.refresh(&config);
+        vault.save_handshake(&access_point, CLIENT).expect("save");
+        assert_eq!(handshake_pcap_names(&captures).len(), 1);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn save_handshake_indexes_its_new_pcap() {
+        let dir = temp_dir("index_pcap");
+        let mut vault = vault_for(&dir);
+        let access_point = ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, None);
+        vault.save_handshake(&access_point, CLIENT).expect("save");
+        let paths: Vec<String> = vault
+            .persisted("aa:bb:cc:dd:ee:ff")
+            .iter()
+            .map(|capture| capture.path.clone())
+            .collect();
+        assert!(paths.iter().any(|path| path.ends_with("_handshake.pcap")));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn save_does_not_submit_when_a_known_psk_matches_the_capture() {
+        // The baseline also asserts `submit_job` was not called; that lands with
+        // wifit3-vault's JobManager.
+        let dir = temp_dir("known_psk_matches");
+        let mut vault = vault_for(&dir);
+        let mut access_point = ap_with_pmkid_for("knownpsk", CLIENT);
+        access_point.wps_pbc_psk = Some("knownpsk".to_string());
+        let result = vault.save_pmkid(&access_point, CLIENT).expect("save").expect("result");
+        assert_eq!(result.matches_saved_psk, Some(true));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_capture_a_related_aps_key_cracks_gets_that_key() {
+        let dir = temp_dir("related_key_cracks");
+        write_wpa_psk(&dir, "02-00-00-00-00-10", "HomeNet_5G", 1700000001, "knownpsk");
+        let mut vault = vault_for(&dir);
+        let result = vault
+            .save_pmkid(&ap_with_pmkid_for("knownpsk", CLIENT), CLIENT)
+            .expect("save")
+            .expect("result");
+        assert_eq!(result.matches_saved_psk, Some(true));
+        let keys: BTreeSet<String> =
+            vault.ap_state("aa:bb:cc:dd:ee:ff").keys.iter().map(|key| key.value.clone()).collect();
+        assert!(keys.contains("knownpsk"));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn save_submits_when_no_known_psk_matches_the_capture() {
+        let dir = temp_dir("no_known_psk");
+        let mut vault = vault_for(&dir);
+        let mut access_point = ap_with_pmkid_for("newpsk", CLIENT);
+        access_point.wps_pbc_psk = Some("oldpsk".to_string());
+        let result = vault.save_pmkid(&access_point, CLIENT).expect("save").expect("result");
+        assert_eq!(result.matches_saved_psk, Some(false));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn an_unmatched_m1m2_capture_is_neither_a_match_nor_a_mismatch() {
+        let dir = temp_dir("unmatched_m1m2");
+        let mut vault = vault_for(&dir);
+        let mut access_point = ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, None);
+        access_point.wps_pbc_psk = Some("oldpsk".to_string());
+        let result = vault.save_handshake(&access_point, CLIENT).expect("save").expect("result");
+        assert_eq!(result.matches_saved_psk, None);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn an_m1m2_capture_a_saved_pbc_psk_does_not_crack_changes_nothing() {
+        let dir = temp_dir("m1m2_pbc_nothing");
+        let mut vault = vault_for(&dir);
+        vault.save_wps_pbc(&ap("aa:bb:cc:dd:ee:ff", Some("HomeNet")), "pbcpsk").expect("save");
+        let result = vault
+            .save_handshake(&ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, None), CLIENT)
+            .expect("save")
+            .expect("result");
+        assert_eq!(result.matches_saved_psk, None);
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        assert!(state.hashlines.iter().all(|hashline| !hashline.line.authorized()));
+        assert_eq!(state.status, PasswordStatus::Current);
+        assert_eq!(state.status_key.map(|key| key.value).as_deref(), Some("pbcpsk"));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_saved_psk_blocks_auto_crack_only_while_it_is_current() {
+        for (verifications, status) in [
+            (vec![], PasswordStatus::NotVerified),
+            (vec![(1_700_000_002, true)], PasswordStatus::Current),
+            (vec![(1_700_000_002, true), (1_700_000_003, false)], PasswordStatus::Stale),
+        ] {
+            let dir = temp_dir("psk_current_window");
+            write_wpa_psk(&dir, "aa-bb-cc-dd-ee-ff", "HomeNet", 1700000001, "oldpsk");
+            let mut fields = MetaFields::new();
+            let records: Vec<Value> = verifications
+                .iter()
+                .map(|(at, correct)| {
+                    json!({ "kind": "WPA_PSK", "key": "oldpsk", "at": at, "correct": correct })
+                })
+                .collect();
+            fields = fields.set("live_verifications", Value::Array(records));
+            MetaStore::new(&dir)
+                .update_meta(Some("HomeNet"), "aa:bb:cc:dd:ee:ff", None, fields)
+                .expect("update meta");
+            let mut vault = vault_for(&dir);
+            assert_eq!(vault.ap_state("aa:bb:cc:dd:ee:ff").status, status);
+            vault
+                .save_handshake(&ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, None), CLIENT)
+                .expect("save");
+            cleanup(&dir);
+        }
+    }
+
+    #[test]
+    fn a_psk_a_newer_capture_refutes_is_not_held() {
+        let dir = temp_dir("refuted_psk");
+        write_wpa_psk(&dir, "aa-bb-cc-dd-ee-ff", "HomeNet", 1700000001, "oldpsk");
+        let mut vault = vault_for(&dir);
+        let access_point = ap("aa:bb:cc:dd:ee:ff", Some("HomeNet"));
+        assert_eq!(vault.known_psk(&access_point).as_deref(), Some("oldpsk"));
+        let result = vault
+            .save_pmkid(&ap_with_pmkid_for("newpsk", CLIENT), CLIENT)
+            .expect("save")
+            .expect("result");
+        assert_eq!(result.matches_saved_psk, Some(false));
+        assert!(vault.known_psk(&access_point).is_none());
+        assert!(!vault.has_psk(&access_point));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn save_dates_its_new_hashlines_in_the_meta() {
+        let dir = temp_dir("save_dates");
+        let mut vault = vault_for(&dir);
+        vault
+            .save_handshake(&ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, None), CLIENT)
+            .expect("save");
+        let meta =
+            read_meta_unlocked(&crate::meta_path(&dir, Some("HomeNet"), "aa:bb:cc:dd:ee:ff"));
+        let hashlines = meta.get("hashlines").and_then(Value::as_object).expect("hashlines");
+        assert_eq!(hashlines.len(), 1);
+        let captured = hashlines
+            .values()
+            .next()
+            .expect("record")
+            .get("captured")
+            .and_then(Value::as_array)
+            .expect("captured");
+        assert_eq!(captured.len(), 1);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn every_save_writes_the_meta() {
+        let dir = temp_dir("meta_all_saves");
+        let mut vault = vault_for(&dir);
+        let access_point = ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, Some(vec![0x11; 16]));
+        vault.save_handshake(&access_point, CLIENT).expect("save");
+        vault.save_pmkid(&access_point, CLIENT).expect("save");
+        vault
+            .save_wps_pin(
+                &ap("00:11:22:33:44:02", Some("Pin")),
+                "12345670",
+                Some("pw123456"),
+                false,
+            )
+            .expect("save");
+        vault.save_wps_pbc(&ap("00:11:22:33:44:03", Some("Pbc")), "pw123456").expect("save");
+        vault
+            .save_wpa_psk(Some("Psk"), "00:11:22:33:44:04", "pw123456", false, None)
+            .expect("save");
+        vault.save_wep_key(&ap("00:11:22:33:44:05", Some("Wep")), b"abcde", false).expect("save");
+        let mut metas: Vec<String> = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".meta"))
+            .collect();
+        metas.sort();
+        assert_eq!(
+            metas,
+            vec![
+                "HomeNet_aa-bb-cc-dd-ee-ff.meta".to_string(),
+                "Pbc_00-11-22-33-44-03.meta".to_string(),
+                "Pin_00-11-22-33-44-02.meta".to_string(),
+                "Psk_00-11-22-33-44-04.meta".to_string(),
+                "Wep_00-11-22-33-44-05.meta".to_string(),
+            ]
+        );
+        cleanup(&dir);
+    }
+
+    // ----- PSK verification -----
+
+    #[test]
+    fn verify_wpa_psk_true_false_none_and_raw_pmk() {
+        let dir = temp_dir("verify_psk");
+        let pmk = derive_pmk("correct horse", b"HomeNet");
+        write_pmkid_line(&dir, "HomeNet", "aa:bb:cc:dd:ee:01", &pmk);
+        let vault = vault_for(&dir);
+        assert_eq!(vault.verify_wpa_psk("aa:bb:cc:dd:ee:01", "correct horse"), Some(true));
+        assert_eq!(vault.verify_wpa_psk("aa:bb:cc:dd:ee:01", "wrong horse"), Some(false));
+        assert_eq!(
+            vault.verify_wpa_psk("aa:bb:cc:dd:ee:01", &to_hex(&pmk).to_uppercase()),
+            Some(true)
+        );
+        assert_eq!(vault.verify_wpa_psk("aa:bb:cc:dd:ee:99", "correct horse"), None);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn verify_wpa_psk_m1m2_lines_cannot_reject() {
+        let dir = temp_dir("verify_m1m2");
+        append_eapol_line(&dir, "HomeNet", "02:00:00:00:00:01", "00");
+        append_eapol_line(&dir, "HomeNet", "02:00:00:00:00:01", "80");
+        let vault = vault_for(&dir);
+        assert_eq!(vault.verify_wpa_psk("02:00:00:00:00:01", "wrong horse"), None);
+        append_eapol_line(&dir, "HomeNet", "02:00:00:00:00:01", "02");
+        let vault = vault_for(&dir);
+        assert_eq!(vault.verify_wpa_psk("02:00:00:00:00:01", "wrong horse"), Some(false));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn verify_wpa_psk_matches_beside_m1m2_lines() {
+        let dir = temp_dir("verify_beside");
+        let pmk = derive_pmk("correct horse", b"HomeNet");
+        write_pmkid_line(&dir, "HomeNet", "02:00:00:00:00:01", &pmk);
+        append_eapol_line(&dir, "HomeNet", "02:00:00:00:00:01", "00");
+        let vault = vault_for(&dir);
+        assert_eq!(vault.verify_wpa_psk("02:00:00:00:00:01", &to_hex(&pmk)), Some(true));
+        assert_eq!(vault.verify_wpa_psk("02:00:00:00:00:01", &"f".repeat(64)), Some(false));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn dates_read_from_pcaps_are_saved_so_they_are_read_once() {
+        let dir = temp_dir("pcap_dates");
+        let bssid = "aa:bb:cc:dd:ee:01";
+        let pmk = derive_pmk("correct horse", b"HomeNet");
+        write_pmkid_line(&dir, "HomeNet", bssid, &pmk);
+        let pmkid = pmkid_fn(&pmk, &mac_hex(bssid), &mac_hex(STA));
+        let pcap = dir.join("HomeNet_aa-bb-cc-dd-ee-01_1700000005_pmkid.pcap");
+        // The PMKID rides in the M1's key data.
+        let mut key_data = vec![0xdd, 0x14, 0x00, 0x0f, 0xac, 0x04];
+        key_data.extend_from_slice(&pmkid);
+        let m1 = eapol_key(0x008a, 16, 1, &[0u8; 32], &key_data, &[0u8; 16]).expect("m1");
+        let mut header = data_header(false, &mac_hex(bssid), &mac_hex(STA));
+        header.extend_from_slice(&LLC_SNAP_EAPOL);
+        header.extend_from_slice(&m1);
+        write_pcap(&pcap, &[(header, 1_700_000_003.5)]).expect("write");
+        let mut vault = vault_for(&dir);
+        assert_eq!(vault.ap_state(bssid).hashlines[0].captured, vec![1_700_000_003]);
+        fs::remove_file(&pcap).expect("remove pcap");
+        vault.refresh(&config_for(&dir));
+        assert_eq!(vault.ap_state(bssid).hashlines[0].captured, vec![1_700_000_003]);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_typed_psk_a_dated_authorized_capture_refutes_is_stale_and_not_held() {
+        let dir = temp_dir("typed_refutes");
+        let bssid = "aa:bb:cc:dd:ee:01";
+        write_pmkid_line(&dir, "HomeNet", bssid, &derive_pmk("correct horse", b"HomeNet"));
+        let mut vault = vault_for(&dir);
+        let raw = vault.ap_state(bssid).hashlines[0].raw.clone();
+        write_hashline_dates(&dir, "HomeNet", bssid, &[(raw, 1_700_000_000)]);
+        vault.notify_changed(Some(bssid));
+        assert_eq!(vault.verify_wpa_psk(bssid, "wrong horse"), Some(false));
+        vault.save_wpa_psk(Some("HomeNet"), bssid, "wrong horse", false, None).expect("save");
+        let state = vault.ap_state(bssid);
+        assert_eq!(state.status, PasswordStatus::Stale);
+        assert!(state.status_key.is_none());
+        assert!(vault.known_psk(&ap(bssid, None)).is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_key_typed_in_is_not_verified_until_a_live_check_accepts_it() {
+        for use_wps_pin in [false, true] {
+            let dir = temp_dir("typed_key");
+            let mut vault = vault_for(&dir);
+            let typed = ap("02:00:00:00:00:01", Some("A"));
+            let recovered = ap("02:00:00:00:00:02", Some("B"));
+            if use_wps_pin {
+                vault.save_wps_pin(&typed, "12345670", None, true).expect("save");
+                vault.save_wps_pin(&recovered, "12345670", None, false).expect("save");
+            } else {
+                vault.save_wep_key(&typed, b"abcde", true).expect("save");
+                vault.save_wep_key(&recovered, b"abcde", false).expect("save");
+            }
+            let typed_key = vault.ap_state("02:00:00:00:00:01").keys[0].clone();
+            let recovered_key = vault.ap_state("02:00:00:00:00:02").keys[0].clone();
+            assert_eq!(
+                vault.ap_state("02:00:00:00:00:01").key_statuses.get(&typed_key.id()),
+                Some(&PasswordStatus::NotVerified)
+            );
+            assert_eq!(
+                vault.ap_state("02:00:00:00:00:02").key_statuses.get(&recovered_key.id()),
+                Some(&PasswordStatus::Current)
+            );
+            vault.record_live_verification(&typed_key, true).expect("verify");
+            assert_eq!(
+                vault.ap_state("02:00:00:00:00:01").key_statuses.get(&typed_key.id()),
+                Some(&PasswordStatus::Current)
+            );
+            cleanup(&dir);
+        }
+    }
+
+    fn handshake_pcap_names(captures: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(captures)
+            .expect("read captures")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with("_handshake.pcap"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    // ----- cache / notify / exhaustion -----
+
+    #[test]
+    fn ap_state_is_cached_until_that_ap_changes() {
+        let dir = temp_dir("state_cache");
+        let mut vault = vault_for(&dir);
+        let home = ap("aa:bb:cc:dd:ee:ff", Some("HomeNet"));
+        let other = ap("aa:bb:cc:dd:ee:01", Some("Other"));
+        vault.save_wep_key(&home, b"abcde", false).expect("save");
+        vault.save_wep_key(&other, b"fghij", false).expect("save");
+        let _ = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        let _ = vault.ap_state("aa:bb:cc:dd:ee:01");
+        assert!(vault.cached_ap_state("aa:bb:cc:dd:ee:ff").is_some());
+        assert!(vault.cached_ap_state("aa:bb:cc:dd:ee:01").is_some());
+
+        vault.save_wep_key(&other, b"klmno", false).expect("save");
+        // The other AP's own save dropped its state; the home AP's is kept.
+        assert!(vault.cached_ap_state("aa:bb:cc:dd:ee:ff").is_some());
+        assert!(vault.cached_ap_state("aa:bb:cc:dd:ee:01").is_none());
+        assert_eq!(vault.ap_state("aa:bb:cc:dd:ee:01").keys.len(), 2);
+
+        vault.refresh(&config_for(&dir));
+        assert!(vault.cached_ap_state("aa:bb:cc:dd:ee:ff").is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn each_write_notifies_its_ap_and_a_refresh_every_ap() {
+        let dir = temp_dir("notify_all");
+        let mut vault = vault_for(&dir);
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let recorder = Rc::clone(&changes);
+        vault.subscribe(move |bssid| recorder.borrow_mut().push(bssid.map(str::to_string)));
+        let access_point = ap(AP_BSSID, Some("HomeNet"));
+        vault.save_wep_key(&access_point, b"abcde", false).expect("save");
+        let key = vault.ap_state(AP_BSSID).keys[0].clone();
+        vault.record_live_verification(&key, true).expect("verify");
+        vault.delete_ap(AP_BSSID).expect("delete");
+        vault.refresh(&config_for(&dir));
+        let recorded = changes.borrow();
+        assert_eq!(recorded.len(), 4);
+        assert!(recorded[..3].iter().all(|item| item.as_deref() == Some(AP_BSSID)));
+        assert!(recorded[3].is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn ap_state_lists_the_wordlists_that_ran_out_on_its_uncracked_lines() {
+        let dir = temp_dir("exhausted_lines");
+        let mut vault = vault_for(&dir);
+        let access_point = ap_with_hs("aa:bb:cc:dd:ee:ff", "HomeNet", CLIENT, Some(vec![0x11; 16]));
+        vault.save_pmkid(&access_point, CLIENT).expect("save");
+        let uncracked = vault.ap_state("aa:bb:cc:dd:ee:ff").uncracked.clone();
+        assert_eq!(uncracked.len(), 1);
+        assert!(vault.ap_state("aa:bb:cc:dd:ee:ff").exhausted_wordlists.is_empty());
+        record_exhausted(
+            &dir,
+            Some("HomeNet"),
+            "aa:bb:cc:dd:ee:ff",
+            "9:100",
+            "a.txt",
+            &[uncracked[0].id.clone()],
+        )
+        .expect("record");
+        vault.notify_changed(Some("aa:bb:cc:dd:ee:ff"));
+        let wordlists = vault.ap_state("aa:bb:cc:dd:ee:ff").exhausted_wordlists;
+        let expected: BTreeSet<ExhaustedWordlist> = BTreeSet::from([ExhaustedWordlist {
+            identity: "9:100".to_string(),
+            names: vec!["a.txt".to_string()],
+        }]);
+        assert_eq!(wordlists.get(&uncracked[0].id), Some(&expected));
+        cleanup(&dir);
+    }
+
+    // ----- delete -----
+
+    #[test]
+    fn delete_ap_removes_every_ssids_files_and_cache_entries() {
+        let dir = temp_dir("delete_ap");
+        let mut vault = vault_for(&dir);
+        let a = vault
+            .save_wep_key(&ap("00:11:22:33:44:01", Some("A")), b"abcde", false)
+            .expect("save")
+            .expect("result");
+        let b = vault
+            .save_wep_key(&ap("00:11:22:33:44:01", Some("B")), b"fghij", false)
+            .expect("save")
+            .expect("result");
+        let other = vault
+            .save_wep_key(&ap("00:11:22:33:44:02", Some("A")), b"klmno", false)
+            .expect("save")
+            .expect("result");
+        fs::write(dir.join("wps_00-11-22-33-44-01.run"), "{}").expect("run file");
+        let potfile = Path::new(&a.path).with_extension("potfile");
+        fs::write(&potfile, "").expect("potfile");
+
+        vault.delete_ap("00:11:22:33:44:01").expect("delete");
+
+        assert!(vault.persisted("00:11:22:33:44:01").is_empty());
+        for path in [
+            Path::new(&a.path),
+            Path::new(&b.path),
+            dir.join("wps_00-11-22-33-44-01.run").as_path(),
+            potfile.as_path(),
+            dir.join("A_00-11-22-33-44-01.meta").as_path(),
+            dir.join("B_00-11-22-33-44-01.meta").as_path(),
+        ] {
+            assert!(!path.exists(), "{} still exists", path.display());
+        }
+        assert!(Path::new(&other.path).exists());
+        assert!(dir.join("A_00-11-22-33-44-02.meta").exists());
+        assert_eq!(vault.persisted("00:11:22:33:44:02").len(), 1);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn delete_key_removes_every_file_holding_it_and_the_keys_held_only_there() {
+        let dir = temp_dir("delete_key");
+        let mut vault = vault_for(&dir);
+        let access_point = ap("00:11:22:33:44:01", Some("A"));
+        let typed = vault
+            .save_wpa_psk(Some("A"), "00:11:22:33:44:01", "hunter22", false, None)
+            .expect("save")
+            .expect("result");
+        let wps = vault
+            .save_wps_pin(&access_point, "12345670", Some("hunter22"), false)
+            .expect("save")
+            .expect("result");
+        let kept =
+            vault.save_wep_key(&access_point, b"abcde", false).expect("save").expect("result");
+
+        vault
+            .delete_key("00:11:22:33:44:01", (CaptureType::WpaPsk, "hunter22".to_string()))
+            .expect("delete");
+
+        assert!(!Path::new(&typed.path).exists());
+        assert!(!Path::new(&wps.path).exists());
+        assert!(Path::new(&kept.path).exists());
+        let keys: Vec<CaptureType> =
+            vault.ap_state("00:11:22:33:44:01").keys.iter().map(|key| key.key_type).collect();
+        assert_eq!(keys, vec![CaptureType::Wep]);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn delete_key_keeps_the_captures_and_meta_and_forgets_its_live_checks_and_add_key_mark() {
+        let dir = temp_dir("delete_key_meta");
+        let bssid = "02:00:00:00:00:01";
+        write_pmkid_line(&dir, "HomeNet", bssid, &derive_pmk("correct horse", b"HomeNet"));
+        fs::write(dir.join("HomeNet_02-00-00-00-00-01_1000_handshake.pcap"), b"").expect("pcap");
+        let mut vault = vault_for(&dir);
+        let access_point = ap(bssid, Some("HomeNet"));
+        vault.save_wpa_psk(Some("HomeNet"), bssid, "correct horse", false, None).expect("save");
+        vault.save_wep_key(&access_point, b"abcde", true).expect("save");
+        let psk = vault
+            .ap_state(bssid)
+            .keys
+            .iter()
+            .find(|key| key.key_type == CaptureType::WpaPsk)
+            .cloned()
+            .expect("psk key");
+        vault.record_live_verification(&psk, true).expect("verify");
+        let hashlines = vault.ap_state(bssid).hashlines.clone();
+        let meta = dir.join("HomeNet_02-00-00-00-00-01.meta");
+
+        vault.delete_key(bssid, psk.id()).expect("delete psk");
+        vault.delete_key(bssid, (CaptureType::Wep, "6162636465".to_string())).expect("delete wep");
+
+        assert!(dir.join("HomeNet_02-00-00-00-00-01.hc22000").exists());
+        assert!(dir.join("HomeNet_02-00-00-00-00-01_1000_handshake.pcap").exists());
+        assert!(meta.exists());
+        assert_eq!(vault.ap_state(bssid).hashlines, hashlines);
+        assert!(vault.ap_state(bssid).keys.is_empty());
+        let stored = read_meta_unlocked(&meta);
+        assert!(stored.get("live_verifications").is_none());
+        assert!(stored.get("manual_captures").is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn delete_ap_drops_the_hs_and_pmkid_entries_of_one_aggregate() {
+        let dir = temp_dir("delete_aggregate");
+        let lines = format!(
+            "WPA*01*{}*001122334403*aabbccddeeff*4e6574***\nWPA*02*{}*001122334403*aabbccddeeff*4e6574*{}*{}*02\n",
+            "00".repeat(16),
+            "00".repeat(16),
+            "a".repeat(64),
+            "00".repeat(99)
+        );
+        fs::write(dir.join("Net_00-11-22-33-44-03.hc22000"), lines).expect("write");
+        let mut vault = vault_for(&dir);
+        let types: BTreeSet<CaptureType> = vault
+            .persisted("00:11:22:33:44:03")
+            .iter()
+            .map(|capture| capture.capture_type)
+            .collect();
+        assert_eq!(types, BTreeSet::from([CaptureType::Hs, CaptureType::Pmkid]));
+        vault.delete_ap("00:11:22:33:44:03").expect("delete");
+        assert!(vault.persisted("00:11:22:33:44:03").is_empty());
+        assert!(!dir.join("Net_00-11-22-33-44-03.hc22000").exists());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn delete_ap_removes_the_meta_of_a_loaded_capture_with_a_real_ssid() {
+        let dir = temp_dir("delete_meta_ssid");
+        fs::write(
+            dir.join("Caf__02-00-00-00-00-40_1700000001_wpa_psk.txt"),
+            "SSID: Café\nBSSID: x\nPSK: pw\n",
+        )
+        .expect("write");
+        let meta = MetaStore::new(&dir)
+            .update_meta(
+                Some("Café"),
+                "02:00:00:00:00:40",
+                None,
+                MetaFields::new().set("nickname", "kitchen"),
+            )
+            .expect("meta");
+        let mut vault = vault_for(&dir);
+        assert_eq!(meta, dir.join("Caf__02-00-00-00-00-40.meta"));
+        vault.delete_ap("02:00:00:00:00:40").expect("delete");
+        assert!(!meta.exists());
+        cleanup(&dir);
+    }
+
+    // ----- SSID resolution -----
+
+    #[test]
+    fn ssid_prefers_a_capture_holding_the_real_ssid_over_a_newer_pcap() {
+        let dir = temp_dir("ssid_prefers");
+        fs::write(
+            dir.join("Caf__02-00-00-00-00-50_1700000001_wpa_psk.txt"),
+            "SSID: Café\nBSSID: x\nPSK: pw\n",
+        )
+        .expect("write");
+        fs::write(dir.join("Caf__02-00-00-00-00-50_1700000009_handshake.pcap"), b"").expect("pcap");
+        let vault = vault_for(&dir);
+        assert!(vault.persisted("02:00:00:00:00:50")[0].path.ends_with(".pcap"));
+        assert_eq!(vault.ssid("02:00:00:00:00:50").as_deref(), Some("Café"));
+        assert!(vault.ssid("02:00:00:00:00:99").is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn ssid_ignores_a_psk_cracked_later_under_an_older_ssid() {
+        let dir = temp_dir("ssid_ignores");
+        for (ssid, captured) in [("Old", 1_700_000_001i64), ("New", 1_700_000_005)] {
+            write_pmkid_line(&dir, ssid, "02:00:00:00:00:50", &derive_pmk("pw", ssid.as_bytes()));
+            let path = dir.join(format!("{ssid}_02-00-00-00-00-50.hc22000"));
+            std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .expect("open")
+                .set_modified(
+                    std::time::UNIX_EPOCH
+                        + std::time::Duration::from_secs(
+                            u64::try_from(captured).expect("positive"),
+                        ),
+                )
+                .expect("set mtime");
+        }
+        write_wpa_psk(&dir, "02-00-00-00-00-50", "Old", 1_700_000_009, "pw");
+        let vault = vault_for(&dir);
+        assert_eq!(vault.persisted("02:00:00:00:00:50")[0].capture_type, CaptureType::WpaPsk);
+        assert_eq!(vault.ssid("02:00:00:00:00:50").as_deref(), Some("New"));
+        cleanup(&dir);
+    }
+
+    // ----- zip export / file manager -----
+
+    #[test]
+    fn zip_captures_bundles_beside_dir() {
+        let dir = temp_dir("zip_bundle");
+        let captures = dir.join("captures");
+        fs::create_dir_all(&captures).expect("captures");
+        let mut vault = vault_for(&captures);
+        vault.save_wep_key(&ap("00:11:22:33:44:01", Some("A")), b"abcde", false).expect("save");
+        let out = vault.zip_captures(&vault.all_captures(), None).expect("zip").expect("path");
+        assert_eq!(out.parent(), Some(dir.as_path()));
+        let archive = ZipArchive::parse(fs::read(&out).expect("read")).expect("parse");
+        let names: Vec<String> = archive.entries().iter().map(|entry| entry.name.clone()).collect();
+        assert_eq!(names.len(), 2);
+        assert!(names.iter().any(|name| name == "A_00-11-22-33-44-01.meta"));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn zip_captures_none_when_empty() {
+        let dir = temp_dir("zip_empty");
+        let vault = vault_for(&dir);
+        assert!(vault.zip_captures(&[], None).expect("zip").is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn zip_captures_dedupes_shared_path() {
+        let dir = temp_dir("zip_dedupe");
+        let lines = format!("WPA*01*{}*001122334403*aabbccddeeff*4e6574***\n", "00".repeat(16));
+        fs::write(dir.join("Net_00-11-22-33-44-03.hc22000"), lines).expect("write");
+        let vault = vault_for(&dir);
+        let out = vault
+            .zip_captures(vault.persisted("00:11:22:33:44:03"), None)
+            .expect("zip")
+            .expect("path");
+        let archive = ZipArchive::parse(fs::read(&out).expect("read")).expect("parse");
+        let names: Vec<String> = archive.entries().iter().map(|entry| entry.name.clone()).collect();
+        assert_eq!(names, vec!["Net_00-11-22-33-44-03.hc22000".to_string()]);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn open_directory_raises_when_the_captures_dir_is_missing() {
+        let dir = temp_dir("open_dir");
+        let mut config = config_for(&dir);
+        config.captures_dir = dir.join("missing").to_string_lossy().into_owned();
+        let vault = Vault::new(&config);
+        assert!(vault.open_directory().is_err());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn file_manager_command_targets_the_platform_launcher() {
+        let command = file_manager_command(Path::new("/tmp/captures"));
+        if cfg!(windows) {
+            assert_eq!(command, vec!["explorer".to_string(), "/tmp/captures".to_string()]);
+        } else if cfg!(target_os = "macos") {
+            assert_eq!(command, vec!["open".to_string(), "/tmp/captures".to_string()]);
+        } else {
+            assert_eq!(command, vec!["xdg-open".to_string(), "/tmp/captures".to_string()]);
+        }
+    }
+
+    // ----- propagation -----
+
+    #[test]
+    fn propagate_saves_only_related_aps_whose_lines_it_cracks() {
+        let dir = temp_dir("propagate");
+        let psk = "correct horse";
+        write_pmkid_line(&dir, "HomeNet", "aa:bb:cc:dd:ee:01", &derive_pmk(psk, b"HomeNet"));
+        write_pmkid_line(&dir, "HomeNet_5G", "02:00:00:00:00:10", &derive_pmk(psk, b"HomeNet_5G"));
+        write_pmkid_line(&dir, "Guest", "aa:bb:cc:dd:ee:03", &derive_pmk(psk, b"Guest"));
+        write_pmkid_line(
+            &dir,
+            "HomeNet-Ext",
+            "02:00:00:00:00:20",
+            &derive_pmk("other pass", b"HomeNet-Ext"),
+        );
+        write_pmkid_line(&dir, "Office", "02:00:00:00:00:30", &derive_pmk(psk, b"Office"));
+        write_wpa_psk(&dir, "02-00-00-00-00-40", "HomeNet", 1700000001, "kept");
+        let mut vault = vault_for(&dir);
+
+        let mut matched = vault
+            .propagate_verified_psk("aa:bb:cc:dd:ee:01", Some("HomeNet"), psk)
+            .expect("propagate");
+        matched.sort();
+        assert_eq!(matched, vec!["02:00:00:00:00:10".to_string(), "aa:bb:cc:dd:ee:03".to_string()]);
+        assert_eq!(vault.known_psk(&ap("02:00:00:00:00:10", None)).as_deref(), Some(psk));
+        assert!(vault.known_psk(&ap("02:00:00:00:00:20", None)).is_none());
+        assert!(vault.known_psk(&ap("02:00:00:00:00:30", None)).is_none());
+        assert_eq!(vault.known_psk(&ap("02:00:00:00:00:40", None)).as_deref(), Some("kept"));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn propagate_saves_on_a_related_ap_whose_key_is_not_current_when_it_cracks_a_line() {
+        for stale in [false, true] {
+            let dir = temp_dir("propagate_not_current");
+            let psk = "correct horse";
+            let bssid = "02:00:00:00:00:10";
+            write_pmkid_line(&dir, "HomeNet", "aa:bb:cc:dd:ee:01", &derive_pmk(psk, b"HomeNet"));
+            if stale {
+                write_pmkid_line(&dir, "HomeNet_5G", bssid, &derive_pmk(psk, b"HomeNet_5G"));
+            } else {
+                write_m1m2_line(&dir, "HomeNet_5G", bssid, psk);
+            }
+            write_wpa_psk(&dir, "02-00-00-00-00-10", "HomeNet_5G", 1700000001, "oldpsk");
+            let mut vault = vault_for(&dir);
+            let expected = if stale { PasswordStatus::Stale } else { PasswordStatus::NotVerified };
+            assert_eq!(vault.ap_state(bssid).status, expected);
+            let matched = vault
+                .propagate_verified_psk("aa:bb:cc:dd:ee:01", Some("HomeNet"), psk)
+                .expect("propagate");
+            assert_eq!(matched, vec![bssid.to_string()]);
+            let keys: BTreeSet<String> =
+                vault.ap_state(bssid).keys.iter().map(|key| key.value.clone()).collect();
+            assert!(keys.contains(psk));
+            cleanup(&dir);
+        }
+    }
+
+    fn hunting_and_pecking_commit(bssid: &str, ssid: &str, psk: &str) -> SaeCapture {
+        let client = "02:00:00:00:00:11";
+        let pwe = wifit3_crypto::sae::derive_pwe_hunting_and_pecking(
+            psk.as_bytes(),
+            &str_to_mac(bssid).expect("mac"),
+            &str_to_mac(client).expect("mac"),
+        )
+        .expect("pwe");
+        SaeCapture {
+            bssid: bssid.to_string(),
+            ssid: Some(ssid.to_string()),
+            ssid_bytes: Some(ssid.as_bytes().to_vec()),
+            client_mac: client.to_string(),
+            method: SaeCommitStatus::HuntAndPeck,
+            group: 19,
+            captured_at: 1_765_900_000,
+            scalar: vec![1],
+            element_x: vec![2],
+            element_y: vec![3],
+            lfsr_state: Some(vec![10]),
+            mask: Some(vec![7]),
+            pwe_x: Some(pwe.x),
+            pwe_y: Some(pwe.y),
+        }
+    }
+
+    #[test]
+    fn propagate_saves_on_a_related_ap_whose_sae_commit_it_cracks() {
+        let dir = temp_dir("propagate_sae");
+        let psk = "correct horse";
+        let bssid = "02:00:00:00:00:10";
+        write_pmkid_line(&dir, "HomeNet", "aa:bb:cc:dd:ee:01", &derive_pmk(psk, b"HomeNet"));
+        let mut vault = vault_for(&dir);
+        vault.save_sae_commit(&hunting_and_pecking_commit(bssid, "HomeNet_5G", psk)).expect("save");
+        let matched = vault
+            .propagate_verified_psk("aa:bb:cc:dd:ee:01", Some("HomeNet"), psk)
+            .expect("propagate");
+        assert_eq!(matched, vec![bssid.to_string()]);
+        assert_eq!(vault.known_psk(&ap(bssid, None)).as_deref(), Some(psk));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_new_sae_commit_takes_a_related_aps_psk() {
+        // The baseline also asserts no auto-crack job was submitted; that lands
+        // with wifit3-vault's JobManager.
+        let dir = temp_dir("sae_takes_psk");
+        let psk = "correct horse";
+        let bssid = "02:00:00:00:00:10";
+        write_wpa_psk(&dir, "aa-bb-cc-dd-ee-01", "HomeNet", 1700000001, psk);
+        let mut vault = vault_for(&dir);
+        vault.save_sae_commit(&hunting_and_pecking_commit(bssid, "HomeNet_5G", psk)).expect("save");
+        assert_eq!(vault.known_psk(&ap(bssid, None)).as_deref(), Some(psk));
+        cleanup(&dir);
+    }
+
+    // ----- legacy nicknames -----
+
+    const NICKNAME_BSSID: &str = "02:00:00:00:00:60";
+
+    fn nickname_fixture(dir: &Path) -> PathBuf {
+        fs::write(
+            dir.join("Den_02-00-00-00-00-60_1700000001_wpa_psk.txt"),
+            "SSID: Den\nBSSID: x\nPSK: pw\n",
+        )
+        .expect("write");
+        MetaStore::new(dir)
+            .update_meta(
+                Some("Den"),
+                NICKNAME_BSSID,
+                None,
+                MetaFields::new().set("nickname", "kitchen"),
+            )
+            .expect("meta")
+    }
+
+    #[test]
+    fn move_nicknames_to_config_saves_the_nickname_and_drops_the_meta_key() {
+        let dir = temp_dir("nick_move");
+        let meta = nickname_fixture(&dir);
+        let config_path = dir.join("config.toml");
+        let mut config = Config::default();
+        let mut vault = vault_for(&dir);
+        vault.move_nicknames_to_config(&mut config, &config_path).expect("move");
+        assert_eq!(config.nickname(NICKNAME_BSSID), Some("kitchen"));
+        let rendered = fs::read_to_string(&config_path).expect("config");
+        assert!(rendered.contains("[nicknames]"));
+        assert!(rendered.contains("kitchen"));
+        assert!(read_meta_unlocked(&meta).get("nickname").is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn move_nicknames_to_config_saves_an_empty_table_when_there_are_none() {
+        let dir = temp_dir("nick_empty");
+        let meta = nickname_fixture(&dir);
+        MetaStore::new(&dir)
+            .update_meta(Some("Den"), NICKNAME_BSSID, None, MetaFields::new().remove("nickname"))
+            .expect("meta");
+        let config_path = dir.join("config.toml");
+        let mut config = Config::default();
+        let mut vault = vault_for(&dir);
+        vault.move_nicknames_to_config(&mut config, &config_path).expect("move");
+        assert_eq!(config.nicknames, Some(BTreeMap::new()));
+        assert!(fs::read_to_string(&config_path).expect("config").contains("[nicknames]"));
+        assert!(read_meta_unlocked(&meta).get("nickname").is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn move_nicknames_to_config_keeps_the_meta_key_when_config_fails_to_save() {
+        let dir = temp_dir("nick_save_fails");
+        let meta = nickname_fixture(&dir);
+        let blocker = dir.join("blocker");
+        fs::write(&blocker, "x").expect("blocker");
+        let mut config = Config::default();
+        let mut vault = vault_for(&dir);
+        assert!(vault.move_nicknames_to_config(&mut config, &blocker.join("config.toml")).is_err());
+        assert_eq!(
+            read_meta_unlocked(&meta).get("nickname").and_then(Value::as_str),
+            Some("kitchen")
+        );
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn move_nicknames_to_config_does_nothing_once_config_has_the_table() {
+        let dir = temp_dir("nick_exists");
+        let meta = nickname_fixture(&dir);
+        let config_path = dir.join("config.toml");
+        let mut config = Config::default();
+        config.nicknames = Some(BTreeMap::new());
+        let mut vault = vault_for(&dir);
+        vault.move_nicknames_to_config(&mut config, &config_path).expect("move");
+        assert_eq!(config.nicknames, Some(BTreeMap::new()));
+        assert!(!config_path.exists());
+        assert_eq!(
+            read_meta_unlocked(&meta).get("nickname").and_then(Value::as_str),
+            Some("kitchen")
+        );
+        cleanup(&dir);
+    }
+
+    // ----- WPS vault (tests/persist/test_vault_wps.py) -----
+
+    fn ap_with_pmkid_ssid(psk: &str, client_mac: &str, ssid: &str) -> AccessPoint {
+        let pmk = derive_pmk(psk, ssid.as_bytes());
+        let pmkid = pmkid_fn(&pmk, &mac_hex("aabbccddeeff"), &mac_hex(client_mac));
+        ap_with_hs("aa:bb:cc:dd:ee:ff", ssid, client_mac, Some(pmkid))
+    }
+
+    #[test]
+    fn a_pbc_psk_is_the_current_password() {
+        let dir = temp_dir("pbc_current");
+        let mut vault = vault_for(&dir);
+        let mut access_point = ap("aa:bb:cc:dd:ee:ff", Some("HomeNet"));
+        access_point.wps_pbc_psk = Some("hunter22".to_string());
+        assert!(
+            vault.save_wps_pbc(&access_point, "hunter22").expect("save").expect("result").was_new
+        );
+
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        assert_eq!(state.keys.len(), 1);
+        let key = &state.keys[0];
+        assert_eq!(key.key_type, CaptureType::WpaPsk);
+        assert_eq!(key.value, "hunter22");
+        assert!(key.ap_recovered_at().is_some());
+        assert_eq!(state.status, PasswordStatus::Current);
+        assert_eq!(
+            state.status_key.map(|key| (key.key_type, key.value)),
+            Some((CaptureType::WpaPsk, "hunter22".to_string()))
+        );
+        let later = ap("aa:bb:cc:dd:ee:ff", Some("HomeNet"));
+        assert_eq!(vault.known_psk(&later).as_deref(), Some("hunter22"));
+        assert!(vault.has_psk(&later));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_capture_the_pbc_psk_cracks_keeps_it_current() {
+        // The baseline also asserts no job was submitted; that lands with
+        // wifit3-vault's JobManager.
+        let dir = temp_dir("pbc_cracks");
+        let mut vault = vault_for(&dir);
+        vault.save_wps_pbc(&ap("aa:bb:cc:dd:ee:ff", Some("HomeNet")), "hunter22").expect("save");
+        let result = vault
+            .save_pmkid(
+                &ap_with_pmkid_ssid("hunter22", "11:22:33:44:55:01", "HomeNet"),
+                "11:22:33:44:55:01",
+            )
+            .expect("save")
+            .expect("result");
+        assert_eq!(result.matches_saved_psk, Some(true));
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        assert_eq!(state.status, PasswordStatus::Current);
+        assert!(state.uncracked.is_empty());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_capture_refuting_a_current_pbc_psk_makes_it_stale() {
+        // The baseline also asserts one auto-crack job was submitted; that lands
+        // with wifit3-vault's JobManager.
+        let dir = temp_dir("pbc_stale");
+        write_wps_pbc(&dir, "aa-bb-cc-dd-ee-ff", "HomeNet", 1_700_000_000, "hunter22");
+        let mut vault = vault_for(&dir);
+        vault
+            .save_pmkid(
+                &ap_with_pmkid_ssid("hunter22", "11:22:33:44:55:01", "HomeNet"),
+                "11:22:33:44:55:01",
+            )
+            .expect("save");
+        let raw = vault.ap_state("aa:bb:cc:dd:ee:ff").hashlines[0].raw.clone();
+        write_hashline_dates(&dir, "HomeNet", "aa:bb:cc:dd:ee:ff", &[(raw, 1_700_000_100)]);
+        vault.notify_changed(Some("aa:bb:cc:dd:ee:ff"));
+        assert_eq!(vault.ap_state("aa:bb:cc:dd:ee:ff").status, PasswordStatus::Current);
+
+        let result = vault
+            .save_pmkid(
+                &ap_with_pmkid_ssid("changedpw", "11:22:33:44:55:02", "HomeNet"),
+                "11:22:33:44:55:02",
+            )
+            .expect("save")
+            .expect("result");
+        assert_eq!(result.matches_saved_psk, Some(false));
+
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        assert_eq!(state.status, PasswordStatus::Stale);
+        assert_eq!(state.status_key.map(|key| key.value).as_deref(), Some("hunter22"));
+        assert!(vault.known_psk(&ap("aa:bb:cc:dd:ee:ff", Some("HomeNet"))).is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_wps_pin_recovery_shows_its_psk_and_a_rejected_pin_check_changes_nothing() {
+        let dir = temp_dir("wps_pin_status");
+        let mut vault = vault_for(&dir);
+        vault
+            .save_wps_pin(
+                &ap("aa:bb:cc:dd:ee:ff", Some("HomeNet")),
+                "12345670",
+                Some("hunter22"),
+                false,
+            )
+            .expect("save");
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        let keys: BTreeSet<(CaptureType, String)> =
+            state.keys.iter().map(|key| (key.key_type, key.value.clone())).collect();
+        assert!(keys.contains(&(CaptureType::WpaPsk, "hunter22".to_string())));
+        assert!(keys.contains(&(CaptureType::WpsPin, "12345670".to_string())));
+        assert_eq!(keys.len(), 2);
+        assert_eq!(state.status, PasswordStatus::Current);
+
+        let pin_key = state
+            .keys
+            .iter()
+            .find(|key| key.key_type == CaptureType::WpsPin)
+            .cloned()
+            .expect("pin key");
+        vault.record_live_verification(&pin_key, false).expect("verify");
+
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        assert_eq!(state.status, PasswordStatus::Current);
+        let verifications: Vec<bool> = state
+            .keys
+            .iter()
+            .filter(|key| key.key_type == CaptureType::WpsPin)
+            .flat_map(|key| key.live_verifications.iter().map(|item| item.correct))
+            .collect();
+        assert_eq!(verifications, vec![false]);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_pbc_psk_stays_current_after_the_ap_is_renamed() {
+        let dir = temp_dir("pbc_rename");
+        let mut vault = vault_for(&dir);
+        vault.save_wps_pbc(&ap("aa:bb:cc:dd:ee:ff", Some("HomeNet")), "hunter22").expect("save");
+        let result = vault
+            .save_pmkid(
+                &ap_with_pmkid_ssid("hunter22", "11:22:33:44:55:01", "HomeNet_Renamed"),
+                "11:22:33:44:55:01",
+            )
+            .expect("save")
+            .expect("result");
+        assert_eq!(result.matches_saved_psk, Some(true));
+        let state = vault.ap_state("aa:bb:cc:dd:ee:ff");
+        assert_eq!(state.status, PasswordStatus::Current);
+        let ssids: BTreeSet<String> = state.ssids.iter().map(|ssid| ssid.ssid.clone()).collect();
+        assert_eq!(ssids, BTreeSet::from(["HomeNet".to_string(), "HomeNet_Renamed".to_string()]));
+        cleanup(&dir);
     }
 }

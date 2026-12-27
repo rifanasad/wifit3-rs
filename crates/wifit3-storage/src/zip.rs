@@ -13,6 +13,9 @@
 //! `..` components, absolute paths or the symlink mode bit.
 
 use std::fmt;
+use std::fs;
+use std::io;
+use std::path::Path;
 
 use wifit3_crypto::crc32;
 
@@ -566,6 +569,106 @@ fn inflate_block(
     }
 }
 
+/// Write `files` as `(name, content)` pairs to a classic ZIP at `path`, every
+/// entry STORED (method 0) with a UTF-8 name flag and a CRC-32. The baseline
+/// deflates its export; a hand-written compressor is out of scope, and stored
+/// entries are valid ZIPs every reader (including `zipfile`) accepts.
+pub fn write_stored_zip(path: &Path, files: &[(String, Vec<u8>)]) -> io::Result<()> {
+    let (dos_time, dos_date) = epoch_to_dos(epoch_now());
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for (name, data) in files {
+        let offset = out.len() as u32;
+        let name_bytes = name.as_bytes();
+        let crc = crc32(data);
+        out.extend_from_slice(&LOCAL_SIGNATURE);
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&UTF8_NAME_FLAG.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&dos_time.to_le_bytes());
+        out.extend_from_slice(&dos_date.to_le_bytes());
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(data);
+
+        central.extend_from_slice(&CENTRAL_SIGNATURE);
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&UTF8_NAME_FLAG.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&dos_time.to_le_bytes());
+        central.extend_from_slice(&dos_date.to_le_bytes());
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name_bytes);
+    }
+    let central_offset = out.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&END_SIGNATURE);
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    out.extend_from_slice(&central_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, out)
+}
+
+const UTF8_NAME_FLAG: u16 = 0x0800;
+
+fn epoch_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Epoch seconds to the ZIP DOS date/time pair (UTC; see [`ZipEntry::epoch_seconds`]).
+pub fn epoch_to_dos(epoch: i64) -> (u16, u16) {
+    let days = epoch.div_euclid(86_400);
+    let secs = epoch.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let date = u16::try_from(year - 1980).unwrap_or(0) << 9
+        | u16::try_from(month).unwrap_or(0) << 5
+        | u16::try_from(day).unwrap_or(0);
+    let time = u16::try_from(secs / 3_600).unwrap_or(0) << 11
+        | u16::try_from(secs % 3_600 / 60).unwrap_or(0) << 5
+        | u16::try_from(secs % 60 / 2).unwrap_or(0);
+    (time, date)
+}
+
+/// Days since 1970-01-01 back to a civil date (the inverse of
+/// [`days_from_civil`], Howard Hinnant's algorithm).
+fn civil_from_days(days: i64) -> (i64, u64, u64) {
+    let shifted = days + 719_468;
+    let era = div_euclid(shifted, 146_097);
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_position = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_position + 2) / 5 + 1) as u64;
+    let month = (if month_position < 10 { month_position + 3 } else { month_position - 9 }) as u64;
+    (year + i64::from(month <= 2), month, day)
+}
+
 #[cfg(test)]
 pub(crate) struct TestZipEntry {
     pub name: String,
@@ -827,5 +930,33 @@ mod tests {
         let archive = ZipArchive::parse(build_zip(&[entry])).expect("parse");
         // build_zip records DOS date 0x5843 / time 0x20a3 for every entry.
         assert_eq!(archive.entries()[0].epoch_seconds(), 1_706_933_106);
+    }
+
+    #[test]
+    fn epoch_to_dos_inverts_the_known_vector() {
+        assert_eq!(epoch_to_dos(1_706_933_106), (0x20a3, 0x5843));
+    }
+
+    #[test]
+    fn stored_zip_writer_round_trips() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("wifit3_zipwrite_{nanos}"));
+        fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("out.zip");
+        write_stored_zip(
+            &path,
+            &[("a.txt".to_string(), b"hello".to_vec()), ("sub/b.bin".to_string(), vec![1, 2, 3])],
+        )
+        .expect("write");
+        let archive = ZipArchive::parse(fs::read(&path).expect("read")).expect("parse");
+        assert_eq!(archive.entries().len(), 2);
+        assert_eq!(archive.entries()[0].name, "a.txt");
+        assert_eq!(archive.entries()[1].name, "sub/b.bin");
+        assert_eq!(archive.read(0).expect("read a"), b"hello");
+        assert_eq!(archive.read(1).expect("read b"), vec![1, 2, 3]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
