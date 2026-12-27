@@ -11,10 +11,12 @@ use std::path::{Path, PathBuf};
 
 use wifit3_types::{bssid_to_dashed, safe_ssid};
 
+pub mod ap_state;
 pub mod capture_history;
 pub mod common;
 pub mod config;
 pub mod exhaustion;
+pub mod hc22000;
 pub mod meta;
 pub mod pcap;
 pub mod probed_ssids;
@@ -22,12 +24,19 @@ pub mod sae_capture;
 pub mod sae_recovery;
 pub mod save;
 
+pub use ap_state::{
+    ApState, DatedHashline, Key, LiveVerification, PasswordStatus, SaeCommitFile, SsidHistory,
+    confirmed_at, forget_key, is_confirmed, key_statuses, load_ap_state, password_status,
+    read_hashlines, record_hashline_dates, record_hashlines_captured, record_live_verification,
+    record_manual_capture,
+};
 pub use capture_history::{load_capture_index, summarize};
 pub use common::{
     LegacyCaptureName, parse_aggregated_hc22000_filename, parse_legacy_capture_filename,
 };
 pub use config::{Config, ConfigError, CpuCrackSettings, HashcatSettings, HashtopolisSettings};
 pub use exhaustion::{ExhaustedWordlist, Exhaustion};
+pub use hc22000::Hc22000Import;
 pub use pcap::{PcapFrame, pcap_frames, read_pcap, write_pcap};
 pub use probed_ssids::ProbedSsidFile;
 pub use sae_capture::SaeCapture;
