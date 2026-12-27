@@ -15,6 +15,7 @@ pub mod common;
 pub mod config;
 pub mod exhaustion;
 pub mod meta;
+pub mod pcap;
 pub mod probed_ssids;
 pub mod sae_capture;
 pub mod save;
@@ -24,6 +25,7 @@ pub use common::{
 };
 pub use config::{Config, ConfigError, CpuCrackSettings, HashcatSettings, HashtopolisSettings};
 pub use exhaustion::{ExhaustedWordlist, Exhaustion};
+pub use pcap::{PcapFrame, pcap_frames, read_pcap, write_pcap};
 pub use probed_ssids::ProbedSsidFile;
 pub use sae_capture::SaeCapture;
 pub use save::{HcFiles, SaveResult};
