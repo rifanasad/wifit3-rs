@@ -17,6 +17,10 @@ use wifit3_types::text::ssid_text;
 /// Hashcat reads a PMKID's HMAC algorithm from bit 0x02 of its MESSAGEPAIR field.
 const PMKID_SHA256_MESSAGE_PAIR: &str = "03";
 
+/// The MESSAGEPAIR bit that marks an HMAC-SHA256 PMKID (baseline
+/// `PMKID_SHA256_MESSAGE_PAIR_BIT`).
+pub const PMKID_SHA256_MESSAGE_PAIR_BIT: u32 = 0x02;
+
 /// A parsed Hashcat mode 22000 record (PMKID or EAPOL handshake).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hc22000Line {
