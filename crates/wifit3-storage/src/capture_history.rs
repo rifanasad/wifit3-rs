@@ -297,9 +297,10 @@ mod tests {
         dir
     }
 
+    #[allow(clippy::field_reassign_with_default)]
     fn index_for(dir: &Path) -> BTreeMap<String, Vec<PersistedCapture>> {
-        let config =
-            Config { captures_dir: dir.to_string_lossy().into_owned(), ..Default::default() };
+        let mut config = Config::default();
+        config.captures_dir = dir.to_string_lossy().into_owned();
         load_capture_index(&config)
     }
 
@@ -484,12 +485,11 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn missing_dir_is_empty() {
         let dir = temp_dir("missing");
-        let config = Config {
-            captures_dir: dir.join("nope").to_string_lossy().into_owned(),
-            ..Default::default()
-        };
+        let mut config = Config::default();
+        config.captures_dir = dir.join("nope").to_string_lossy().into_owned();
         assert!(load_capture_index(&config).is_empty());
         let _ = fs::remove_dir_all(&dir);
     }

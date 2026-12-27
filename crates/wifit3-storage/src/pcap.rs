@@ -617,7 +617,7 @@ mod tests {
             let body = beacon_body();
             let tsresol_micro = pcapng_option(little, PCAPNG_IF_TSRESOL, &[9]);
             let tsresol_pow2 = pcapng_option(little, PCAPNG_IF_TSRESOL, &[0x81]);
-            let unknown_block = pcapng_block(little, 4, &vec![0u8; 8]);
+            let unknown_block = pcapng_block(little, 4, &[0u8; 8]);
             let mut data = Vec::new();
             data.extend_from_slice(&pcapng_section(little));
             data.extend_from_slice(&pcapng_interface_block(
