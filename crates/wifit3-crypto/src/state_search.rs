@@ -151,8 +151,8 @@ fn add_equation(
 
 fn solve(equations: &Equations) -> u32 {
     let mut state = 0u32;
-    for pivot in 0..STATE_BITS {
-        let Some((coefficients, value)) = equations[pivot] else {
+    for (pivot, equation) in equations.iter().enumerate() {
+        let Some((coefficients, value)) = *equation else {
             continue;
         };
         let known_bits = coefficients & state & !(1u32 << pivot);

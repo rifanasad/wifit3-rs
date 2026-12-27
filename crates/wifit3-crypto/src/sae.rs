@@ -471,7 +471,7 @@ fn hkdf_expand(prk: &[u8], info: &[u8], length: usize) -> Vec<u8> {
 /// password identifier: hostap `sae_derive_pt_ecc()` + `sae_pwd_seed()`.
 pub fn derive_pt(password: &[u8], ssid: &[u8]) -> Option<SaePoint> {
     let pwd_seed = hkdf_extract(ssid, password);
-    let value_length = P256_PRIME_LENGTH + (P256_PRIME_LENGTH + 1) / 2;
+    let value_length = P256_PRIME_LENGTH + P256_PRIME_LENGTH.div_ceil(2);
     let u1 =
         from_be_bytes_mod(&hkdf_expand(&pwd_seed, b"SAE Hash to Element u1 P1", value_length), P);
     let u2 =

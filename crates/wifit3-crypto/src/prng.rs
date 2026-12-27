@@ -185,11 +185,11 @@ fn ralink_read_block_forward(mut sreg: u32) -> ([u8; NONCE_LEN], u32) {
     (block, sreg)
 }
 
+type NoncePair = ([u8; NONCE_LEN], [u8; NONCE_LEN]);
+
 /// Recover secret pairs produced before or after `e_nonce` in one continuous
 /// LFSR stream: `(before, after)` where each pair is `(E-S1, E-S2)`.
-pub fn ralink_recover_pairs(
-    e_nonce: &[u8],
-) -> Option<(([u8; NONCE_LEN], [u8; NONCE_LEN]), ([u8; NONCE_LEN], [u8; NONCE_LEN]))> {
+pub fn ralink_recover_pairs(e_nonce: &[u8]) -> Option<(NoncePair, NoncePair)> {
     if e_nonce.len() != NONCE_LEN {
         return None;
     }
