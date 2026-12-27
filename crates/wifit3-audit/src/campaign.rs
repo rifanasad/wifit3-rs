@@ -50,7 +50,9 @@ pub struct CampaignContext {
 }
 
 impl CampaignContext {
-    fn new(stop: Arc<AtomicBool>, log: LogSink) -> Self {
+    /// Build the context the driver hands `loop_body`; tests mirroring the
+    /// baseline's direct `_loop()` calls construct their own.
+    pub fn new(stop: Arc<AtomicBool>, log: LogSink) -> Self {
         Self { stop, log }
     }
 

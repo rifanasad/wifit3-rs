@@ -1,0 +1,87 @@
+//! The radio boundary campaigns run against (`wlan/array.py` +
+//! `wlan/interface.py`, the campaign-facing slice).
+//!
+//! Plan §16 Phase 9 ports the campaign state machines "at the workflow
+//! boundary": the state machines are engine-pure and drive this interface,
+//! while the real multi-card implementation (leases, channel plans, the packet
+//! pipeline, AP/client registries) lands with Phase 6 behind hardware sign-off.
+//! The baseline's async surface (`async with lease as iface`, awaited TX) becomes
+//! blocking calls on the campaign's own worker thread — a campaign owns its
+//! lease exactly as the baseline's context manager did, and release is the
+//! lease's `Drop` (typed difference: context manager → Drop).
+//!
+//! Every [`RadioArray`] method takes `&self`: the baseline's WlanArray mutates
+//! through single-threaded event-loop callbacks while campaigns alias it
+//! freely; the real implementation keeps that aliasing with interior
+//! mutability instead of borrow-checker friction.
+
+use std::io;
+use std::time::Duration;
+
+use wifit3_types::models::{AccessPoint, Client};
+use wifit3_types::newtypes::{Bssid, Channel};
+
+/// What a campaign asks the array for before it owns a card (the baseline's
+/// `array.lease(...)` keyword surface).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeaseSpec {
+    /// The channel the card must be tuned to.
+    pub channel: Channel,
+    /// The BSS to associate/monitor, when the campaign needs one.
+    pub bssid: Option<Bssid>,
+    /// Arm TX-ACK detection for the lease's duration.
+    pub enable_rx_acks: bool,
+    /// Fake-MAC monitor mode (the baseline's `active_monitor`); a channel-only
+    /// lease for pure TX is `false`.
+    pub active_monitor: bool,
+}
+
+/// One card leased to a campaign: the frame-TX surface campaigns use.
+pub trait RadioInterface {
+    /// The channel the card is currently tuned to.
+    fn current_channel(&self) -> Channel;
+    /// Fire-and-forget injection (never waits for an ACK).
+    fn send_no_wait(&mut self, frame: &[u8]) -> io::Result<()>;
+    /// Inject with slow retry until the frame is ACKed; true when it landed.
+    fn send_until_ack(&mut self, frame: &[u8]) -> io::Result<bool>;
+    /// Arm TX-ACK detection.
+    fn enable_rx_acks(&mut self) -> io::Result<()>;
+    /// Disarm TX-ACK detection.
+    fn disable_rx_acks(&mut self) -> io::Result<()>;
+}
+
+/// A leased card + its monitor identity. Dropped ⇒ released (the baseline's
+/// `async with` exit).
+pub trait RadioLease {
+    /// The leased interface.
+    fn interface(&mut self) -> &mut dyn RadioInterface;
+    /// The fake MAC the card monitors with, when the lease is an active-monitor
+    /// lease.
+    fn active_monitor_mac(&self) -> Option<[u8; 6]>;
+}
+
+/// The live radio array: the session's AP/client registries, forged MACs and
+/// lease broker (the baseline's `WlanArray`, campaign-facing slice).
+pub trait RadioArray {
+    /// Block until `condition` holds or `timeout` elapses (the baseline's
+    /// `await array.wait_until(...)`); true when the condition held.
+    fn wait_until(
+        &self,
+        condition: &mut dyn FnMut() -> bool,
+        timeout: Duration,
+        poll: Duration,
+    ) -> bool;
+
+    /// Lease a card for `spec`.
+    fn lease(&self, spec: LeaseSpec) -> io::Result<Box<dyn RadioLease>>;
+
+    /// The live view of one AP (captures and handshakes as the sink has
+    /// recorded them), keyed by the BSSID string.
+    fn access_point(&self, bssid: &str) -> Option<AccessPoint>;
+
+    /// The client table in observation order: MAC string → client.
+    fn clients(&self) -> Vec<(String, Client)>;
+
+    /// The MACs this session has forged; a campaign never deauths its own.
+    fn forged_macs(&self) -> Vec<String>;
+}

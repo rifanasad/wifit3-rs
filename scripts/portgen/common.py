@@ -869,6 +869,27 @@ PHASE8_PORTED = {
     ),
 }
 
+PHASE9_PORTED = {
+    "campaigns/campaign.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/campaign.rs",
+        "ported",
+        "Ported the Campaign base lifecycle: the CampaignSlot radio mutex (baseline class-level active slot as an owned object), worker-thread driver with cooperative stop, exit-driven teardown on completion/stop/crash, lazy reaping, and the injectable IfaceSelector channel gate; typed differences recorded (std threads per ADR-0002, in-loop check_auto_stop, Result+panic containment, status rendering left to the TUI); tests/campaigns/test_campaign_base.py mirrored 8/8 + 4 additions.",
+    ),
+    "campaigns/treelog.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/treelog.rs",
+        "ported",
+        "Ported the tree-connector log markup (header/branch/leaf family + on_* badges + rich.markup.escape) with the baseline's exact strings.",
+    ),
+    "campaigns/deauth.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/deauth.rs",
+        "ported",
+        "Ported the Deauth campaign (round-robin client bursts, broadcast deauth, CSA-only PMF path, new-capture stop condition) plus the DeauthClientOnce/DeauthBroadcastOnce menu actions, over the wifit3-wireless radio boundary traits (RadioArray/RadioLease/RadioInterface, the campaign-facing slice of wlan/array.py + wlan/interface.py whose real implementation is Phase 6); csa_target_channel (eviltwin/campaign.py) landed in audit/src/csa.rs; tests/campaigns/test_deauth.py mirrored 14/14 via the recording fake radio.",
+    ),
+}
+
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
@@ -888,6 +909,9 @@ def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
         return crate, crate, rust_path, status, note
     if rel in PHASE8_PORTED:
         crate, rust_path, status, note = PHASE8_PORTED[rel]
+        return crate, crate, rust_path, status, note
+    if rel in PHASE9_PORTED:
+        crate, rust_path, status, note = PHASE9_PORTED[rel]
         return crate, crate, rust_path, status, note
 
     top = parts[0]

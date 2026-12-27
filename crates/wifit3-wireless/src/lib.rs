@@ -4,6 +4,8 @@
 //! The async packet pipeline and AP/client registries arrive in Phase 6; the pure
 //! functions here are frozen with unit tests now.
 
+pub mod radio;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

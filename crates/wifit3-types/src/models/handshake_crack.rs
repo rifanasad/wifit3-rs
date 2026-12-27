@@ -27,7 +27,8 @@ pub const NONCE_CORRECTION_BIT: u8 = 0x80;
 const FT_KEY_HOLDER_ID_MAX_LEN: usize = 48;
 const FT_PSK_AKMS: [u8; 2] = [AKM_FT_PSK, AKM_FT_PSK_SHA384];
 const WPA2_PSK_AKMS: [u8; 2] = [AKM_PSK, AKM_PSK_SHA256];
-const PSK_CAPTURE_AKMS: [u8; 3] = [AKM_PSK, AKM_FT_PSK, AKM_PSK_SHA256];
+/// The AKMs a plain-PSK capture counts under (the baseline's `PSK_CAPTURE_AKMS`).
+pub const PSK_CAPTURE_AKMS: [u8; 3] = [AKM_PSK, AKM_FT_PSK, AKM_PSK_SHA256];
 const EAP_LABEL: &str = "EAP/Enterprise";
 const OWE_LABEL: &str = "OWE";
 const PSK_SHA384_LABEL: &str = "PSK-SHA384";

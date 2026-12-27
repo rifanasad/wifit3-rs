@@ -2412,6 +2412,43 @@ lands in `wifit3-audit`, engine-pure and UI-independent (plan §16 Phase 9, §9)
   green on all 7 jobs. PR #4 stays open until the Phase 9 batches complete,
   following the Phase 8 pattern (one PR per phase, merged at completion).
 
+Batch 2 — the radio boundary and the first campaign family (deauth):
+
+- `wifit3-wireless::radio` (the campaign-facing slice of `wlan/array.py` +
+  `wlan/interface.py`): the `RadioArray` / `RadioLease` / `RadioInterface`
+  traits + `LeaseSpec`. This is plan §16 Phase 9's "workflow boundary": the
+  campaign state machines are engine-pure and drive the traits, while the real
+  multi-card implementation (leases, channel plans, packet pipeline, registries)
+  lands with Phase 6 behind hardware sign-off. Typed differences: the baseline's
+  `async with lease` becomes lease-`Drop`-release; `wait_until`/TX are blocking
+  calls on the campaign's worker thread; every `RadioArray` method is `&self`
+  (the real implementation keeps the baseline's event-loop aliasing with
+  interior mutability).
+- `wifit3-audit::deauth` (from `campaigns/deauth.py`): `DeauthCampaign`
+  (round-robin client bursts → broadcast deauth → CSA burst per round, stopping
+  only on a NEW crackable handshake; PMF-required/invalid targets go CSA-only;
+  the `visible`/`ineligible_reason` gates read `PSK_CAPTURE_AKMS` — now public —
+  and the beacon presence rule), the `deauth_client`/`deauth_broadcast` TX
+  helpers with the per-direction ACK tally, and the `DeauthClientOnce`/
+  `DeauthBroadcastOnce` menu actions. `csa_target_channel` (which the baseline
+  keeps in `eviltwin/campaign.py`) landed in `audit::csa`; the eviltwin row
+  stays pending.
+- `wifit3-audit::treelog` (from `campaigns/treelog.py`): the tree-connector
+  markup family with the baseline's exact strings + `rich.markup.escape`.
+- Tests: `test_deauth.py` mirrored 14/14 through a recording fake radio
+  (`FakeArray`/`FakeIface` behind `Arc<Mutex<>>`, hooks firing exactly where
+  the baseline's driver-mock `side_effect`s fire): round-robin order, the
+  pre-existing-handshake rule, no-clients broadcast, replaced-capture
+  identity, mixed-offer PMKID exclusion, the visibility/ineligibility gates,
+  CSA-burst ordering + IE presence, both PMF CSA-only paths, unicast-ACK NAV,
+  per-direction tally, group-frame NAV-zero broadcast — plus the two menu
+  actions' log lines. `wifit3-audit`: 34 tests green.
+- Audit registers: `PHASE9_PORTED` added (`campaigns/campaign.py` — missed in
+  batch 1, fixed here — `campaigns/treelog.py`, `campaigns/deauth.py` →
+  `ported`; `--check` passes, 67 files).
+- Local: fmt + clippy (`-D warnings`) clean across audit/wireless/types;
+  `cargo check --workspace` clean.
+
 
 ---
 

@@ -580,7 +580,9 @@ version = "0.9.0+termux.1"
 dependencies = [
  "tracing",
  "tracing-subscriber",
+ "wifit3-protocol",
  "wifit3-types",
+ "wifit3-wireless",
 ]
 
 [[package]]
