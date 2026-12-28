@@ -2625,6 +2625,7 @@ Batch 6 — the WEP "Generate IVs" campaign orchestrator:
   `wifit3-termux` at the pinned `64be4a3e` (`~/wifit3-baseline`). The WEP
   suite is complete; the remaining families (eviltwin, pmkid, wps/pbc, pin,
   sae-commit, probe, saenguine, verify) and the campaign registry follow.
+- CI run 52195236013 on commit `44997e7` (PR #4) green on all 7 jobs.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
