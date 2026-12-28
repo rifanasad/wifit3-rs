@@ -2665,6 +2665,41 @@ Batch 7 — the PMKID harvest attack:
 - Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
   --workspace` green (43 suites). CI run 52202900767 on commit `3418ba6`
   (PR #4) green on all 7 jobs.
+
+Batch 8 — the SAEnguine SAE-Commit elicitation campaign:
+
+- `wifit3-audit::saenguine` (from `campaigns/saenguine.py`, 176 lines):
+  elicit one group-19 SAE Commit from a MediaTek AP — the input the offline
+  weak-PRNG PWE recovery needs. The hunt loop sends a fresh random Commit
+  (hunting-and-pecking, or hash-to-element from the registry's `sae_pwe`
+  posture) and keeps the AP's first Commit-sequence reply through an RX-watcher
+  slot; the anti-clogging-token (status 76) resend, refusal statuses, silent-AP
+  retries, and the 3× leaving-deauth teardown all mirror the baseline.
+  `recover_pwe` composes the registry commit + `state_search::recover_state` +
+  `store_recovered_state` into the `SaeCapture`.
+- Boundary/primitive additions: `crypto::sae::random_commit_point` (the public
+  commit generator — uniform scalar in `[2, P256_ORDER-1]` by rejection
+  sampling, QR y² x-coordinate; the baseline's `_generate_commit` point
+  generation); `storage::sink::sae_scalar_key` made public (the registry key
+  format the campaign must match).
+- Typed differences: the PWE method reads the registry's `ap.sae_pwe` (the
+  sink keeps it current off every beacon) instead of re-parsing
+  `ap.last_beacon_frame` each loop; the reply wait polls the shared slot and
+  also honours the campaign stop (the baseline blocks on the future until it
+  times out); `recover_pwe` reads the commit through `RadioArray::access_point`
+  instead of aliasing the live AP object.
+- Tests: `test_saenguine.py` mirrored 12/12 (the four visibility cases, the
+  hidden-SSID salt reason, the two refuse-without-TX gates, H&P kept + session
+  torn down, silence resends, H2E-only vs default method, the anti-clogging
+  token carried before the scalar with the +4 length, group-19 and generic
+  refusals, the silent-until-stop exhaustion) + 2 `recover_pwe` additions (a
+  weak-PRNG scalar recovers to a PWE; a non-P256 commit reports no crackable
+  hash). The simulated AP answers each Commit from a scripted reply list and
+  stands in for the capture sink's registry recording. `wifit3-audit`: 117
+  tests green (4× repeat).
+- Ledger: `campaigns/saenguine.py` → `ported` (`PHASE9_PORTED`); `--check`
+  passes, 67 files. Remaining Phase 9 families: eviltwin, wps/pbc, pin,
+  probe, verify + the campaign registry.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id

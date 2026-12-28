@@ -930,6 +930,12 @@ PHASE9_PORTED = {
         "ported",
         "Ported the PMKID harvest attack (hcxdumptool-style): the auth+assoc attempt loop over the injectable Association boundary (forced single-PSK RSN IE via protocol force_psk_akm), the M1 registry poll, the deauth-on-M1 burst (M1 is terminal: NO_KDE never retries), MAC rotation only on silence (RadioLease::set_random_mac), the pmkid_akm=PSK registry label (RadioArray::set_handshake_pmkid_akm), and the PSK-AKM/hidden/PMF gates; tests/campaigns/test_pmkid_harvest.py mirrored 10/10 + 2 additions (the 4 force_psk_akm unit cases went to the protocol ie tests).",
     ),
+    "campaigns/saenguine.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/saenguine.rs",
+        "ported",
+        "Ported the SAEnguine SAE-Commit elicitation campaign (MediaTek weak-PRNG PWE recovery): the hunt loop sends a fresh random group-19 Commit (hunting-and-pecking, or hash-to-element from the registry's sae_pwe posture) and keeps the AP's first Commit-sequence reply through the RX watcher slot; anti-clogging-token resend, refusal statuses, MAC rotation-free silence retries, and the 3x leaving-deauth teardown; recover_pwe composes the registry commit + the state_search recovery + store_recovered_state into the SaeCapture; crypto::sae grew the public random_commit_point generator (uniform scalar in [2, N-1], QR y-square x). tests/campaigns/test_saenguine.py mirrored 12/12 + 2 recover_pwe additions.",
+    ),
 }
 
 

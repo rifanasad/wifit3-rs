@@ -126,7 +126,9 @@ fn apply_wps_fields(ap: &mut AccessPoint, wps: &WpsElement) {
     );
 }
 
-fn sae_scalar_key(bytes: &[u8]) -> String {
+/// The `ap.sae_commits` registry key for a commit scalar (the baseline's
+/// `f"{scalar:064x}"`): 64-digit zero-padded lowercase hex.
+pub fn sae_scalar_key(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut hex = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
