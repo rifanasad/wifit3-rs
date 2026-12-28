@@ -2662,6 +2662,9 @@ Batch 7 — the PMKID harvest attack:
 - Ledger: `campaigns/pmkid.py` → `ported` (`PHASE9_PORTED`); `--check`
   passes, 67 files. Remaining Phase 9 families: eviltwin, wps/pbc, pin,
   sae-commit, probe, saenguine, verify + the campaign registry.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
+  --workspace` green (43 suites). CI run 52202900767 on commit `3418ba6`
+  (PR #4) green on all 7 jobs.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
