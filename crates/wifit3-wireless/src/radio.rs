@@ -89,7 +89,7 @@ pub trait RadioArray {
     ) -> bool;
 
     /// Lease a card for `spec`.
-    fn lease(&self, spec: LeaseSpec) -> io::Result<Box<dyn RadioLease>>;
+    fn lease(&self, spec: LeaseSpec) -> io::Result<Box<dyn RadioLease + Send>>;
 
     /// The live view of one AP (captures and handshakes as the sink has
     /// recorded them), keyed by the BSSID string.

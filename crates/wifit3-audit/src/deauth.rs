@@ -617,7 +617,7 @@ mod tests {
             // The baseline's _WlanArrayNoSettle: settle waits are wall-clock.
             condition()
         }
-        fn lease(&self, _spec: LeaseSpec) -> io::Result<Box<dyn RadioLease>> {
+        fn lease(&self, _spec: LeaseSpec) -> io::Result<Box<dyn RadioLease + Send>> {
             Ok(Box::new(FakeLease(self.iface.clone())))
         }
         fn access_point(&self, bssid: &str) -> Option<AccessPoint> {

@@ -72,7 +72,7 @@ use wifit3_protocol::wep::{CRC32_RESIDUE, arp_request_plaintext, chop_last_byte_
 use wifit3_types::models::AccessPoint;
 use wifit3_wireless::radio::RadioInterface;
 
-use crate::campaign::LogSink;
+use super::EngineLog;
 use crate::treelog;
 use crate::wep::WepStore;
 use crate::wep::fake_auth::WepFakeAuth;
@@ -160,7 +160,7 @@ pub struct WepChopChop {
     source_mac: [u8; 6],
     sender_ip: [u8; 4],
     target_ip: [u8; 4],
-    log: Option<LogSink>,
+    log: Option<EngineLog>,
     probe: Option<ChopProbe>,
     on_forged_arp: ForgedArpHandler,
 
@@ -190,7 +190,7 @@ impl WepChopChop {
         source_mac: [u8; 6],
         on_forged_arp: ForgedArpHandler,
         probe: Option<ChopProbe>,
-        log: Option<LogSink>,
+        log: Option<EngineLog>,
     ) -> Self {
         let bssid = target.bssid.to_string();
         let bssid_bytes = str_to_mac(&bssid).expect("target bssid");
@@ -490,9 +490,9 @@ impl WepChopChop {
         iface: &mut dyn RadioInterface,
         fake_auth: &mut WepFakeAuth,
         store: &dyn WepStore,
-        stop: &std::sync::atomic::AtomicBool,
+        stop: &dyn Fn() -> bool,
     ) {
-        while self.is_active() && !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        while self.is_active() && !stop() {
             // Find a seed FIRST: only then is it worth authenticating (lazy
             // fake-auth; no presence with nothing to chop).
             let Some(cipher) = self.pick_target(store) else {
@@ -714,7 +714,7 @@ impl WepChopChop {
     }
 
     fn log_line(&mut self, message: String) {
-        if let Some(log) = &mut self.log {
+        if let Some(log) = &self.log {
             log(message);
         }
     }
@@ -766,7 +766,7 @@ fn rx_relay(state: &Mutex<ChopRx>, source_mac: [u8; 6], pkt: Packet) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use wifit3_crypto::wep::rc4_keystream;
     use wifit3_protocol::packet::{PacketBase, PacketBody};
@@ -880,14 +880,14 @@ mod tests {
         ap
     }
 
-    fn collector() -> (Arc<Mutex<Vec<String>>>, LogSink) {
+    fn collector() -> (Arc<Mutex<Vec<String>>>, EngineLog) {
         let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink_lines = lines.clone();
-        (lines, Box::new(move |message| sink_lines.lock().unwrap().push(message)))
+        (lines, Arc::new(move |message: String| sink_lines.lock().unwrap().push(message)))
     }
 
     /// A bare daemon wired to a simulated AP probe (the baseline's `_daemon`).
-    fn daemon(probe: Option<ChopProbe>, log: Option<LogSink>) -> (WepChopChop, ForgedHolder) {
+    fn daemon(probe: Option<ChopProbe>, log: Option<EngineLog>) -> (WepChopChop, ForgedHolder) {
         let holder = ForgedHolder::default();
         let chop = WepChopChop::new(
             target(),
@@ -1158,8 +1158,8 @@ mod tests {
         let store = FrameStore { frames: vec![frame] };
         // The deterministic sim probe succeeds on the first seed: run() picks
         // → associates → chops → hands off → returns on its own.
-        let stop = AtomicBool::new(false);
-        daemon.run(&mut iface, &mut auth, &store, &stop);
+        let no_stop = || false;
+        daemon.run(&mut iface, &mut auth, &store, &no_stop);
 
         let forged = holder.lock().unwrap().clone().expect("handed off");
         assert_valid_forged_arp(&forged);
@@ -1240,11 +1240,12 @@ mod tests {
         let stop_watch = Arc::clone(&inner);
         std::thread::scope(|scope| {
             scope.spawn(move || {
+                let no_stop = || false;
                 daemon.run(
                     &mut RelayingIface::new(0),
                     &mut associated_auth(),
                     &FrameStore { frames: vec![captured] },
-                    &AtomicBool::new(false),
+                    &no_stop,
                 );
             });
             for _ in 0..100 {

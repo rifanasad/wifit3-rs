@@ -2581,6 +2581,50 @@ Batch 5 — the WEP IV engines (ARP replay + ChopChop):
 - Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
   --workspace` green (43 suites). CI run 52190019718 on commit `0991d23`
   (PR #4) green on all 7 jobs.
+
+Batch 6 — the WEP "Generate IVs" campaign orchestrator:
+
+- `wifit3-audit::wep::campaign` (from `campaigns/wep/campaign.py`, 244
+  lines): the single thing the Generate IVs button drives. Campaign-lifetime
+  lease (STA MAC + channel shared by fake-auth/replay/chopchop), the
+  fake-auth + ARP-replay lifecycle, the ~3s PTW crack cadence feeding
+  `PtwCracker` from the capture store, the win path (green key badge +
+  `ap.wep_key` + stop transmitting), and the ChopChop sub-mode as a
+  foreground slice (replay paused; a forged ARP is filed as a replay seed).
+  The UI reaches the running campaign through `WepControls` (command sender +
+  ChopChop stop flag + shared `WepState` snapshot) because the slot driver
+  thread-owns the campaign; the baseline reads live attributes.
+- Typed differences: the baseline's three concurrent asyncio tasks
+  (replay loop, crack loop, ChopChop task) interleave on the campaign's
+  worker thread — one replay burst window per ~3s crack cadence, ChopChop as
+  a foreground slice; stop responsiveness ≤ one window (campaign stop) / ≤
+  one guess (ChopChop stop, shared flag read between guesses). The PTW
+  search runs inline on the worker thread instead of a `ProcessPoolExecutor`
+  (ADR-0002; the thread is already off the UI). The ChopChop slice is
+  synchronous, so teardown needs no chop halt. `status_under_card` /
+  `status_headlines` stay with the TUI layer (Phase 11).
+- Boundary adjustments the orchestrator needed: `RadioArray::lease` now
+  returns `Box<dyn RadioLease + Send>` (the campaign holds the lease as a
+  `Send` field); `WepChopChop::run` takes `stop: &dyn Fn() -> bool` so the
+  campaign ORs its own stop flag in; the three engines share one cloneable
+  `EngineLog` (`Arc<dyn Fn(String) + Send + Sync>`) — the baseline passes
+  `log_callback=self.log` to all three, which a `Box<dyn FnMut>` sink cannot
+  be; `WepArpReplay::run_once` is now public (the campaign drives it).
+- Tests: `test_wep_campaign.py` mirrored 4/4 (starts/stops both subattacks;
+  subattacks run on the leased device as the lease's STA + lease release on
+  stop; random-STA registration on non-active-monitor cards; key recovery
+  from 40k synthetic samples under key `abcde` — deterministic here, no
+  radio) + 2 additions (the WEP-only/hidden-SSID gates and the key-badge
+  markup). `wifit3-audit`: 91 tests green; workspace doctests green — the
+  run caught an indented numbered list in the module docs that rustdoc
+  treated as a code block (a doctest parse failure `--lib` never sees);
+  fixed with a fenced `text` block.
+- Ledger: `campaigns/wep/campaign.py` → `ported` (`PHASE9_PORTED`);
+  `--check` passes, 67 files. Note: the pinned-baseline tmp snapshot was
+  cleaned up; the register now regenerates from a persistent git worktree of
+  `wifit3-termux` at the pinned `64be4a3e` (`~/wifit3-baseline`). The WEP
+  suite is complete; the remaining families (eviltwin, pmkid, wps/pbc, pin,
+  sae-commit, probe, saenguine, verify) and the campaign registry follow.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id

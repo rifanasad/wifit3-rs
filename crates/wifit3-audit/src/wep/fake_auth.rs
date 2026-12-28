@@ -30,7 +30,7 @@ use wifit3_protocol::packet::{Packet, PacketBody};
 use wifit3_types::models::AccessPoint;
 use wifit3_wireless::radio::RadioInterface;
 
-use crate::campaign::LogSink;
+use super::EngineLog;
 use crate::treelog;
 
 /// Silent auth rounds per [`WepFakeAuth::ensure_associated`] episode.
@@ -87,7 +87,7 @@ pub struct WepFakeAuth {
     bssid_bytes: [u8; 6],
     source_mac: [u8; 6],
     assoc_timeout: Duration,
-    log: Option<LogSink>,
+    log: Option<EngineLog>,
     inner: Arc<Mutex<Inner>>,
     subscription: Option<u64>,
 }
@@ -97,7 +97,7 @@ impl WepFakeAuth {
         target: AccessPoint,
         source_mac: Option<[u8; 6]>,
         assoc_timeout: Duration,
-        log: Option<LogSink>,
+        log: Option<EngineLog>,
     ) -> Self {
         let bssid_bytes = str_to_mac(&target.bssid.to_string()).expect("target bssid");
         Self {
@@ -327,7 +327,7 @@ impl WepFakeAuth {
     }
 
     fn log_line(&mut self, message: String) {
-        if let Some(log) = &mut self.log {
+        if let Some(log) = &self.log {
             log(message);
         }
     }
@@ -490,13 +490,13 @@ mod tests {
         ap
     }
 
-    fn collector() -> (Arc<Mutex<Vec<String>>>, LogSink) {
+    fn collector() -> (Arc<Mutex<Vec<String>>>, EngineLog) {
         let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink_lines = lines.clone();
-        (lines, Box::new(move |message| sink_lines.lock().unwrap().push(message)))
+        (lines, Arc::new(move |message: String| sink_lines.lock().unwrap().push(message)))
     }
 
-    fn fake_auth(assoc_timeout: Duration, log: Option<LogSink>) -> WepFakeAuth {
+    fn fake_auth(assoc_timeout: Duration, log: Option<EngineLog>) -> WepFakeAuth {
         WepFakeAuth::new(target(), Some(SELF_MAC), assoc_timeout, log)
     }
 

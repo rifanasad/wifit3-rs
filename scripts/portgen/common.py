@@ -918,6 +918,12 @@ PHASE9_PORTED = {
         "ported",
         "Ported the WEP ChopChop daemon (aireplay-ng -4): the identity-by-construction byte-walk (guess stamped into the DA tag, read back from the AP's relay Addr1[5], sentinel = bad-ICV probe), the drop-short wall handling, the offline head reconstruction (ARP known-16 + AP brute boundary byte; IP version/IHL+TOS+total-length brute, CRC-confirmed), and the forged broadcast ARP handoff; the live-AP probe is the injectable ChopProbe (the baseline's probe kwarg — its tests inject a simulated AP the same way); tests/campaigns/test_wep_chopchop.py mirrored 13/13 (the baseline's stale @slow log-shape assertions replaced with the source's actual strings, noted in-test).",
     ),
+    "campaigns/wep/campaign.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wep/campaign.rs",
+        "ported",
+        "Ported the WEP Generate IVs campaign orchestrator: the campaign-lifetime lease (STA MAC + channel shared by fake-auth/replay/chopchop), the fake-auth + ARP-replay lifecycle, the ~3s PTW crack cadence feeding PtwCracker from the capture store (inline on the worker thread instead of the baseline's ProcessPoolExecutor, ADR-0002), the win path (key badge + ap.wep_key + stop transmitting), the ChopChop sub-mode as a foreground slice (replay paused; StopChop via a shared flag read between guesses so it stays prompt mid-walk), and the WepControls UI handle (command sender + stop flag + shared state snapshot); tests/campaigns/test_wep_campaign.py mirrored 4/4 + 2 gate/markup additions.",
+    ),
 }
 
 

@@ -2,12 +2,22 @@
 //! the IV-generating sub-attacks (ARP replay, ChopChop) and the
 //! "Generate IVs" campaign orchestrator that owns them.
 //!
-//! Batched port (plan §41.9): fake_auth, arp_replay and chopchop land here;
-//! the `WepCampaign` orchestrator follows in a later batch.
+//! Batched port (plan §41.9): fake_auth, arp_replay, chopchop and the
+//! `WepCampaign` orchestrator land here.
 
 pub mod arp_replay;
+pub mod campaign;
 pub mod chopchop;
 pub mod fake_auth;
+
+use std::sync::Arc;
+
+/// The engines' log sink: shared (Clone) across fake-auth/replay/chopchop —
+/// the baseline passes `log_callback=self.log` to all three. Engine logging
+/// happens on the campaign's own thread; `Arc` makes the sink Clone (a
+/// `Box<dyn FnMut>` sink is not) and `Send + Sync` keeps the campaign `Send`
+/// for the slot driver.
+pub type EngineLog = Arc<dyn Fn(String) + Send + Sync>;
 
 /// The seed/counter surface both WEP sub-attacks read from the capture store
 /// (the baseline's `WlanArray.wep_store`). Implemented for

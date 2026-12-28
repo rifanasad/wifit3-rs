@@ -51,7 +51,7 @@ use wifit3_protocol::packet::Packet;
 use wifit3_types::models::AccessPoint;
 use wifit3_wireless::radio::RadioInterface;
 
-use crate::campaign::LogSink;
+use super::EngineLog;
 use crate::treelog;
 use crate::wep::WepStore;
 use crate::wep::fake_auth::WepFakeAuth;
@@ -114,7 +114,7 @@ pub struct WepArpReplay {
     bssid: String,
     bssid_bytes: [u8; 6],
     source_mac: [u8; 6],
-    log: Option<LogSink>,
+    log: Option<EngineLog>,
 
     // Tuning knobs (tests shrink these, mirroring the baseline's attribute
     // overrides).
@@ -152,7 +152,7 @@ pub struct WepArpReplay {
 }
 
 impl WepArpReplay {
-    pub fn new(target: AccessPoint, source_mac: Option<[u8; 6]>, log: Option<LogSink>) -> Self {
+    pub fn new(target: AccessPoint, source_mac: Option<[u8; 6]>, log: Option<EngineLog>) -> Self {
         let bssid = target.bssid.to_string();
         let mut engine = Self {
             bssid,
@@ -325,9 +325,9 @@ impl WepArpReplay {
 
     /// One cooperative cycle of the loop (the baseline's one
     /// `await asyncio.sleep(0)` yield): false once the engine should stop
-    /// looping. The tests drive this directly, like the baseline's
-    /// yield-polling loops.
-    fn run_once(
+    /// looping. The campaign's crack cadence and the tests drive this
+    /// directly, like the baseline's yield-polling loops.
+    pub fn run_once(
         &mut self,
         iface: &mut dyn RadioInterface,
         fake_auth: &mut WepFakeAuth,
@@ -576,7 +576,7 @@ impl WepArpReplay {
     }
 
     fn log_line(&mut self, message: String) {
-        if let Some(log) = &mut self.log {
+        if let Some(log) = &self.log {
             log(message);
         }
     }
@@ -791,15 +791,15 @@ mod tests {
         ap
     }
 
-    fn collector() -> (Arc<Mutex<Vec<String>>>, LogSink) {
+    fn collector() -> (Arc<Mutex<Vec<String>>>, EngineLog) {
         let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink_lines = lines.clone();
-        (lines, Box::new(move |message| sink_lines.lock().unwrap().push(message)))
+        (lines, Arc::new(move |message: String| sink_lines.lock().unwrap().push(message)))
     }
 
     /// An engine with the test's instant-cycle tuning (tiny per-window inject
     /// count + zero-length window), mirroring the baseline's `_replay` helper.
-    fn replay(collector: FakeCollector, log: Option<LogSink>) -> (WepArpReplay, ReplayIface) {
+    fn replay(collector: FakeCollector, log: Option<EngineLog>) -> (WepArpReplay, ReplayIface) {
         let iface = ReplayIface::new(collector);
         let mut engine = WepArpReplay::new(target(), Some(SELF_MAC), log);
         engine.window_s = 0.0;

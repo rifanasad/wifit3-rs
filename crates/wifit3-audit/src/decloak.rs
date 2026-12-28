@@ -620,7 +620,7 @@ mod tests {
         ) -> bool {
             condition()
         }
-        fn lease(&self, _spec: LeaseSpec) -> io::Result<Box<dyn RadioLease>> {
+        fn lease(&self, _spec: LeaseSpec) -> io::Result<Box<dyn RadioLease + Send>> {
             Err(io::Error::other("the claim_each tests inject the association directly"))
         }
         fn access_point(&self, bssid: &str) -> Option<AccessPoint> {
