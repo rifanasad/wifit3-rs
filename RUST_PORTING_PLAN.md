@@ -2700,6 +2700,9 @@ Batch 8 — the SAEnguine SAE-Commit elicitation campaign:
 - Ledger: `campaigns/saenguine.py` → `ported` (`PHASE9_PORTED`); `--check`
   passes, 67 files. Remaining Phase 9 families: eviltwin, wps/pbc, pin,
   probe, verify + the campaign registry.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
+  --workspace` green (43 suites). CI run 52207151057 on commit `cc979a1`
+  (PR #4) green on all 7 jobs.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
