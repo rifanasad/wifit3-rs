@@ -505,6 +505,9 @@ mod tests {
         fn active_monitor_mac(&self) -> Option<[u8; 6]> {
             self.iface.am_mac
         }
+        fn set_random_mac(&mut self) -> std::io::Result<[u8; 6]> {
+            Err(std::io::Error::other("no active monitor"))
+        }
     }
 
     impl Drop for FakeLease {
@@ -570,6 +573,7 @@ mod tests {
             _reveal_frame: Option<Vec<u8>>,
         ) {
         }
+        fn set_handshake_pmkid_akm(&self, _bssid: &str, _client_mac: &str, _akm: u8) {}
     }
 
     // ----- fixtures --------------------------------------------------------------

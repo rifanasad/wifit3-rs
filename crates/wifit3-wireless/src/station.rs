@@ -23,6 +23,16 @@ pub enum AssocState {
     Associated,
 }
 
+/// Builds the auth/assoc exchange for one leased interface (the baseline's
+/// `Association(iface, ...)` constructor call, injected so the exchange stays
+/// a boundary until Phase 6; the baseline's tests inject a fake the same way).
+/// The builder closes over the AP-specific parameters (trailer IEs, beacon
+/// frame, stop predicate); the caller supplies the interface + our MAC.
+pub type AssociationBuilder =
+    Box<dyn FnMut(&mut dyn RadioInterface, [u8; 6]) -> Box<dyn Association> + Send>;
+
+use crate::radio::RadioInterface;
+
 /// One open-system auth + association session against a single AP.
 pub trait Association: Send {
     /// Begin listening for this session's replies.
@@ -38,9 +48,11 @@ pub trait Association: Send {
     /// The last Authentication status code, when a reply arrived at all.
     fn auth_status(&self) -> Option<u16>;
 
-    /// Associate under `ssid`; `Some(0)` when the AP accepted, `Some(code)`
-    /// on a refusal, `None` when no reply arrived.
-    fn associate_as(&mut self, ssid: &str) -> Option<u16>;
+    /// Associate under `ssid_bytes` (the raw SSID element payload — the
+    /// baseline's Association carries bytes, so a non-UTF-8 SSID survives to
+    /// the air); `Some(0)` when the AP accepted, `Some(code)` on a refusal,
+    /// `None` when no reply arrived.
+    fn associate_as(&mut self, ssid_bytes: &[u8]) -> Option<u16>;
 
     /// The current state of this session.
     fn state(&self) -> AssocState;

@@ -74,6 +74,11 @@ pub trait RadioLease {
     /// The fake MAC the card monitors with, when the lease is an active-monitor
     /// lease.
     fn active_monitor_mac(&self) -> Option<[u8; 6]>;
+    /// On a spoofable card, re-enter active monitor as a random MAC (the
+    /// baseline's `lease.set_random_mac()`); returns the active-monitor MAC.
+    /// A card without spoofing keeps its current MAC (the baseline returns the
+    /// unchanged monitor MAC); `Err` means the lease never armed one.
+    fn set_random_mac(&mut self) -> io::Result<[u8; 6]>;
 }
 
 /// The live radio array: the session's AP/client registries, forged MACs and
@@ -109,4 +114,10 @@ pub trait RadioArray {
     /// which persists it through the sink); `method` is `"probe"` or `"assoc"`,
     /// `reveal_frame` the frame that proved it.
     fn decloak(&self, ap: &AccessPoint, ssid: &str, method: &str, reveal_frame: Option<Vec<u8>>);
+
+    /// Label a recorded handshake's PMKID with its AKM (the baseline's
+    /// `hs.pmkid_akm = AKM_PSK`): the save path writes the WPA*01 hashline
+    /// from it. The PMKID harvester negotiates a single PSK AKM in its Assoc,
+    /// so an unlabeled PMKID is PSK.
+    fn set_handshake_pmkid_akm(&self, bssid: &str, client_mac: &str, akm: u8);
 }

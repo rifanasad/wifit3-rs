@@ -924,6 +924,12 @@ PHASE9_PORTED = {
         "ported",
         "Ported the WEP Generate IVs campaign orchestrator: the campaign-lifetime lease (STA MAC + channel shared by fake-auth/replay/chopchop), the fake-auth + ARP-replay lifecycle, the ~3s PTW crack cadence feeding PtwCracker from the capture store (inline on the worker thread instead of the baseline's ProcessPoolExecutor, ADR-0002), the win path (key badge + ap.wep_key + stop transmitting), the ChopChop sub-mode as a foreground slice (replay paused; StopChop via a shared flag read between guesses so it stays prompt mid-walk), and the WepControls UI handle (command sender + stop flag + shared state snapshot); tests/campaigns/test_wep_campaign.py mirrored 4/4 + 2 gate/markup additions.",
     ),
+    "campaigns/pmkid.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/pmkid.rs",
+        "ported",
+        "Ported the PMKID harvest attack (hcxdumptool-style): the auth+assoc attempt loop over the injectable Association boundary (forced single-PSK RSN IE via protocol force_psk_akm), the M1 registry poll, the deauth-on-M1 burst (M1 is terminal: NO_KDE never retries), MAC rotation only on silence (RadioLease::set_random_mac), the pmkid_akm=PSK registry label (RadioArray::set_handshake_pmkid_akm), and the PSK-AKM/hidden/PMF gates; tests/campaigns/test_pmkid_harvest.py mirrored 10/10 + 2 additions (the 4 force_psk_akm unit cases went to the protocol ie tests).",
+    ),
 }
 
 

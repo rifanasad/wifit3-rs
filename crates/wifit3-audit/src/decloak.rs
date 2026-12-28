@@ -186,8 +186,7 @@ pub fn candidates_from_sibling(sibling_ssid: &str) -> Vec<String> {
 /// Builds the auth/assoc exchange for one leased interface (the baseline's
 /// `Association(iface, ...)` constructor call, injected so the exchange stays
 /// a boundary until Phase 6; the baseline's tests inject a fake the same way).
-pub type AssociationBuilder =
-    Box<dyn FnMut(&mut dyn RadioInterface, [u8; 6]) -> Box<dyn Association> + Send>;
+pub use wifit3_wireless::station::AssociationBuilder;
 
 /// Names every candidate SSID at one hidden AP until the AP names itself back.
 pub struct DecloakCampaign {
@@ -347,7 +346,7 @@ impl DecloakCampaign {
             return Ok(None);
         }
         let invented = random_hex_token(8).map_err(|error| io::Error::other(error.to_string()))?;
-        if association.associate_as(&invented) == Some(0) {
+        if association.associate_as(invented.as_bytes()) == Some(0) {
             tracing::info!(
                 "[DECLOAK] {} accepts any SSID; association proves nothing",
                 self.ap.bssid
@@ -386,7 +385,7 @@ impl DecloakCampaign {
             }
             self.sent += 1;
             tracing::debug!("[DECLOAK] {}: association request for {ssid:?}", self.ap.bssid);
-            if association.associate_as(&ssid) == Some(0) {
+            if association.associate_as(ssid.as_bytes()) == Some(0) {
                 let frame = association.assoc_req_frame(ssid.as_bytes());
                 self.array.decloak(&self.ap, &ssid, "assoc", Some(frame));
                 tracing::info!("[DECLOAK] {} accepted {ssid:?}", self.ap.bssid);
@@ -650,6 +649,7 @@ mod tests {
                 reveal_frame,
             ));
         }
+        fn set_handshake_pmkid_akm(&self, _bssid: &str, _client_mac: &str, _akm: u8) {}
     }
 
     /// Records the auth/assoc calls a sweep makes, and replays scripted
@@ -687,9 +687,10 @@ mod tests {
         fn auth_status(&self) -> Option<u16> {
             Some(0)
         }
-        fn associate_as(&mut self, ssid: &str) -> Option<u16> {
+        fn associate_as(&mut self, ssid_bytes: &[u8]) -> Option<u16> {
+            let ssid = String::from_utf8_lossy(ssid_bytes).into_owned();
             self.calls.push(format!("assoc:{ssid}"));
-            let status = self.verdicts.get(ssid).copied();
+            let status = self.verdicts.get(ssid.as_str()).copied();
             if status == Some(0) {
                 self.state = AssocState::Associated;
             } else if ssid == self.deauth_after {

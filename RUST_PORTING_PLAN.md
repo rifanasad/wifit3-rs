@@ -2626,6 +2626,42 @@ Batch 6 — the WEP "Generate IVs" campaign orchestrator:
   suite is complete; the remaining families (eviltwin, pmkid, wps/pbc, pin,
   sae-commit, probe, saenguine, verify) and the campaign registry follow.
 - CI run 52195236013 on commit `44997e7` (PR #4) green on all 7 jobs.
+
+Batch 7 — the PMKID harvest attack:
+
+- `wifit3-audit::pmkid` (from `campaigns/pmkid.py`, 236 lines): the
+  hcxdumptool-style harvester. Per attempt: Auth Req + Assoc Req (forced
+  single-PSK RSN IE via `protocol::ie::force_psk_akm`, the generic fallback
+  being `rsn_ie(CIPHER_CCMP)` — the baseline's `GENERIC_RSN_IE`) from a forged
+  STA MAC, then an M1 poll of the registry; on M1 a 3× leaving-deauth burst
+  and a stop (M1 is terminal: a PMKID-less M1 sets `NoKde` and never retries);
+  on silence the MAC rotates (`RadioLease::set_random_mac`) and the attempt
+  retries; exhaustion sets `NoResponse`. The PSK label the baseline writes on
+  the live handshake (`hs.pmkid_akm = AKM_PSK`) becomes the narrow
+  `RadioArray::set_handshake_pmkid_akm` registry label. Gates: visible =
+  harvestable PSK AKM with a valid RSN, or unconfirmed encryption; ineligible
+  = hidden SSID / no confirmed PSK AKM. PMF Required/Invalid short-circuit
+  before any TX.
+- Boundary changes: `AssociationBuilder` moved to `wifit3_wireless::station`
+  (shared by decloak + pmkid; decloak re-exports it); `Association::associate_as`
+  now takes the raw SSID element **bytes** (the baseline's Association carries
+  bytes, so a non-UTF-8 SSID survives to the air — the mirrored utf-8/latin-1
+  test needs it); `RadioLease::set_random_mac` + `RadioArray::set_handshake_pmkid_akm`
+  added (fakes updated across deauth/decloak/wep-campaign/pmkid).
+- Protocol: the remaining baseline `force_psk_akm` cases (SAE-first list,
+  MFP-tail/group-mgmt drop, MFPC/BIP tail bits, 0xDD malformed) joined the
+  `ie.rs` tests — the existing port test covered only the clean/pmf/too-short
+  shapes.
+- Tests: `test_pmkid_harvest.py` mirrored 10/10 (success + 3× deauth + single
+  attempt; empty-M1 no-retry; silent-AP retry-then-give-up; PMF Required /
+  Invalid / no-PSK-AKM short-circuits with zero TX; active-monitor armed vs
+  skipped; the deauth frame shape; the raw-SSID-element assoc req for utf-8
+  and latin-1) + 2 additions (the visibility/ineligibility gates and the
+  PMKID-is-labeled-PSK registry check). The 4 `force_psk_akm` unit tests went
+  to the protocol side. `wifit3-audit`: 103 tests green (4× repeat).
+- Ledger: `campaigns/pmkid.py` → `ported` (`PHASE9_PORTED`); `--check`
+  passes, 67 files. Remaining Phase 9 families: eviltwin, wps/pbc, pin,
+  sae-commit, probe, saenguine, verify + the campaign registry.
 - Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
   `explicit campaigns` feature row moves not-started → partial-phase-9
   (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id

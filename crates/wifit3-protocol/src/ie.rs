@@ -257,6 +257,49 @@ mod tests {
     }
 
     #[test]
+    fn force_psk_akm_matches_the_baseline_cases() {
+        // SAE + PSK (SAE listed first) → rewritten to a single PSK AKM.
+        let sae_first = bytes_from_hex("30180100000fac040100000fac040200000fac08000fac020000");
+        assert_eq!(
+            force_psk_akm(&sae_first, 2, false).as_deref(),
+            Some(bytes_from_hex("30140100000fac040100000fac040100000fac020000").as_slice())
+        );
+
+        // Non-PMF target: force single PSK, author clean 0x0000 caps, and
+        // never echo the AP's MFP tail (its raw caps / PMKID list /
+        // group-mgmt cipher).
+        let mfp_tail = bytes_from_hex("30180100000fac040100000fac040100000fac028c00000fac06");
+        let out = force_psk_akm(&mfp_tail, 2, false).expect("clean");
+        assert_eq!(
+            out.as_slice(),
+            bytes_from_hex("30140100000fac040100000fac040100000fac020000").as_slice()
+        );
+        assert!(out.ends_with(&[0x00, 0x00])); // explicit clean RSN caps (no MFP)
+        assert!(!out.windows(3).any(|window| window == [0x0f, 0xac, 0x06])); // BIP dropped
+
+        // PMF-capable target (WPA3→WPA2 transition): MFPC=1 (MFPR clear),
+        // PMKID-count 0, BIP-CMAC-128 group mgmt.
+        let plain = bytes_from_hex("30140100000fac040100000fac040100000fac020000");
+        let pmf = force_psk_akm(&plain, 2, true).expect("pmf");
+        assert_eq!(pmf[0], 0x30);
+        assert_eq!(pmf[1] as usize, pmf.len() - 2); // well-formed RSN IE
+        assert!(pmf.windows(6).any(|window| window == [0x01, 0x00, 0x00, 0x0f, 0xac, 0x02]));
+        assert!(pmf.ends_with(&[0x00, 0x00, 0x00, 0x0f, 0xac, 0x06])); // caps + PMKID 0 + BIP
+        let caps = u16::from_le_bytes([pmf[pmf.len() - 8], pmf[pmf.len() - 7]]);
+        assert!(caps & 0x0080 != 0 && caps & 0x0040 == 0); // MFPC set, MFPR clear
+
+        // Not an RSN IE (tag 0xDD).
+        assert!(force_psk_akm(b"\xdd\x10rubbish!!", 2, false).is_none());
+    }
+
+    fn bytes_from_hex(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&text[index..index + 2], 16).expect("hex"))
+            .collect()
+    }
+
+    #[test]
     fn rsn_selection_handles_presence_and_truncation() {
         let ie = [0x30, 0x02, 0x01, 0x00];
         assert_eq!(rsn_akm_selection(&ie, 0), (None, true));
