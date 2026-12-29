@@ -2481,6 +2481,12 @@ Batch 3 — the decloak family and the association boundary:
   45 tests green (3× repeat, no timing flakes — the sweep tests inject the
   association and never run the wall-clock probe loops). CI run 52171451989
   on commit `e31fa3a` (PR #4) green on all 7 jobs.
+- Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
+  `explicit campaigns` feature row moves not-started → partial-phase-9
+  (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
+  gates; the Focus button registry lands with the remaining families).
+  `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green.
 
 Batch 4 — the WEP suite foundation (store + fake-auth gate):
 
@@ -2703,12 +2709,59 @@ Batch 8 — the SAEnguine SAE-Commit elicitation campaign:
 - Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
   --workspace` green (43 suites). CI run 52207151057 on commit `cc979a1`
   (PR #4) green on all 7 jobs.
-- Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
-  `explicit campaigns` feature row moves not-started → partial-phase-9
-  (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
-  gates; the Focus button registry lands with the remaining families).
-  `--check` passes, 67 files.
-- Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green.
+
+Batch 9 — the verify family (PSK + WEP live credential check):
+
+- `wifit3-audit::verify` (from `campaigns/verify/{campaign,psk,wep}.py`):
+  the shared `VerifyCore` lifecycle — wait for a fresh beacon via
+  `RadioArray::wait_until` over `AccessPoint::last_seen` (2s age, 1.5s wait),
+  lease the target's channel/BSSID with RX acks + active monitor, run one
+  exchange under `catch_unwind` so a panic becomes `VerifyOutcome::Error`
+  carrying the panic message (the baseline's `except Exception`), then always
+  send the client-leaving deauth and settle (`_LEAVING_ECHO_S`). PSK:
+  forced-PSK RSN trailer IEs (`force_psk_akm`) delivered through
+  `Association::set_assoc_trailer_ies`, `associate(2)`, the M1/M2/M3
+  replay with M2 MIC from `derive_pmk` over `ssid_bytes` + `derive_ptk`, the
+  key descriptor version copied from M1, big-endian replay recount, 3
+  attempts / 3 M2 resends, and the reason-15 timeout-after-resend rejection.
+  WEP: whitespace-tolerant hex key parse (fallback raw bytes), LLC/SNAP
+  decrypt check on passive `WepData`, then association plus 3 encrypted
+  broadcast ARP requests (fresh IV, `rc4_keystream` + `wep_encrypt`) and the
+  2.5s relay listen. Gates: hidden SSID ineligible, `channel()` = AP channel,
+  stoppable false, `verified/rejected/error` outcome with optional error.
+  `VerifyPinCampaign` (`verify/pin.py`) stays deferred to the WPS family
+  (`WpsRegistrar`).
+- Boundary changes: `RadioArray::next_frame(predicate, timeout)` (blocking
+  RX wait; the Phase 6 array feeds it from a sink frame queue and must buffer
+  relayed WEP replies), `RadioInterface::send_until_ack(&mut self, frame,
+  max_retries) -> io::Result<bool>` (baseline `max_resends` / returns whether
+  the frame was ACKed; fakes updated across the audit crate), and
+  `Association::set_assoc_trailer_ies(&mut self, ies)` default no-op
+  (baseline `assoc_trailer_ies` kwarg).
+- Typed differences: the baseline's `asyncio.gather` of the WEP ARP sends and
+  relay listen becomes sequential sends then `next_frame` wait (scripted
+  fakes behave identically; Phase 6 buffers the reply); the test-patched sleep
+  knobs (`_LEAVING_ECHO_S`, the ARP send gap) become `with_leaving_echo` /
+  `with_arp_gap` builders; stop is not threaded into the association
+  exchange (matches the baseline's unstoppable verify); the beacon check
+  reads `access_point(bssid)` with the construction snapshot fallback.
+- Tests: `test_verify.py` mirrored 18/18 non-PIN cases (lease spec; M3
+  verified + exact step log strings; key-descriptor version 0x0109 parsed
+  from the sent M2; M3 after a resent M1; M1-resent-3× rejected with 3 ACK
+  calls; deauth after resent M1 reason 15 rejected vs reason 2 error;
+  deauth before any resent M1 error; the 3 error paths M1-timeout /
+  unacked-M2 / no-reply; association failure; not-heard with no lease;
+  crashed exchange still leaving-deauth with bytes 0xC0 + BSSID + our MAC;
+  WEP passive verified; wrong key rejected; hidden-SSID ineligible for both
+  classes; M2 MIC keyed by `ssid_bytes` for UTF-8 and Latin-1 SSIDs). The 5
+  `VerifyPinCampaign` cases stay with the WPS batch. `wifit3-audit`: 135
+  tests green.
+- Ledger: `campaigns/verify/{campaign,psk,wep}.py` → `ported`
+  (`PHASE9_PORTED`); `explicit campaigns` row updated (verify family added).
+  `--check` passes, 67 files. Remaining Phase 9 families: verify/pin,
+  probe, eviltwin, wps (pbc/wps/pin) + the campaign registry.
+- Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green
+  (43 suites).
 
 
 ---

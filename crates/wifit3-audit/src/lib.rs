@@ -14,6 +14,7 @@ pub mod decloak;
 pub mod pmkid;
 pub mod saenguine;
 pub mod treelog;
+pub mod verify;
 pub mod wep;
 
 pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSink};
@@ -21,6 +22,7 @@ pub use deauth::{DeauthBroadcastOnce, DeauthCampaign, DeauthClientOnce, DeauthRe
 pub use decloak::{DecloakCampaign, DecloakInput, KnownDecloakCampaign, candidates_from_sibling};
 pub use pmkid::{PmkidFail, PmkidHarvestAttack};
 pub use saenguine::SaeCommitCampaign;
+pub use verify::{VerifyOutcome, VerifyPskCampaign, VerifyWepCampaign};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 

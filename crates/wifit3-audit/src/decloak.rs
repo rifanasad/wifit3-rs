@@ -698,6 +698,19 @@ mod tests {
             }
             status
         }
+        fn associate(&mut self, attempts: usize) -> bool {
+            // The decloak fake drives authenticate/associate_as directly; the
+            // full exchange is never exercised here.
+            for _ in 0..attempts {
+                if self.authenticate() && self.associate_as(b"").is_some() {
+                    return true;
+                }
+            }
+            false
+        }
+        fn fail_reason(&self) -> Option<String> {
+            None
+        }
         fn state(&self) -> AssocState {
             self.state
         }

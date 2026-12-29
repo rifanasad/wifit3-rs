@@ -51,8 +51,10 @@ pub trait RadioInterface {
     fn set_channel(&mut self, channel: Channel) -> io::Result<()>;
     /// Fire-and-forget injection (never waits for an ACK).
     fn send_no_wait(&mut self, frame: &[u8]) -> io::Result<()>;
-    /// Inject with slow retry until the frame is ACKed; true when it landed.
-    fn send_until_ack(&mut self, frame: &[u8]) -> io::Result<bool>;
+    /// Inject with slow retry until the frame is ACKed, resending up to
+    /// `max_retries` times on silence (the baseline's `max_resends`); true
+    /// when it landed. Needs [`RadioInterface::enable_rx_acks`] armed first.
+    fn send_until_ack(&mut self, frame: &[u8], max_retries: usize) -> io::Result<bool>;
     /// Arm TX-ACK detection.
     fn enable_rx_acks(&mut self) -> io::Result<()>;
     /// Disarm TX-ACK detection.
@@ -114,6 +116,19 @@ pub trait RadioArray {
     /// which persists it through the sink); `method` is `"probe"` or `"assoc"`,
     /// `reveal_frame` the frame that proved it.
     fn decloak(&self, ap: &AccessPoint, ssid: &str, method: &str, reveal_frame: Option<Vec<u8>>);
+
+    /// The next received frame matching `predicate` within `timeout` (the
+    /// baseline's `array.next_frame` → `sink.next_frame`): the RX-stream wait
+    /// the verify campaigns drive. The default answers `None` — campaigns and
+    /// test fakes that never wait on the RX stream inherit it; the real
+    /// Phase 6 array overrides it with the sink's frame queue.
+    fn next_frame(
+        &self,
+        _predicate: &dyn Fn(&Packet) -> bool,
+        _timeout: Duration,
+    ) -> Option<Packet> {
+        None
+    }
 
     /// Label a recorded handshake's PMKID with its AKM (the baseline's
     /// `hs.pmkid_akm = AKM_PSK`): the save path writes the WPA*01 hashline

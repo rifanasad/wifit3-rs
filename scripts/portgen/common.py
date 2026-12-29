@@ -930,6 +930,24 @@ PHASE9_PORTED = {
         "ported",
         "Ported the PMKID harvest attack (hcxdumptool-style): the auth+assoc attempt loop over the injectable Association boundary (forced single-PSK RSN IE via protocol force_psk_akm), the M1 registry poll, the deauth-on-M1 burst (M1 is terminal: NO_KDE never retries), MAC rotation only on silence (RadioLease::set_random_mac), the pmkid_akm=PSK registry label (RadioArray::set_handshake_pmkid_akm), and the PSK-AKM/hidden/PMF gates; tests/campaigns/test_pmkid_harvest.py mirrored 10/10 + 2 additions (the 4 force_psk_akm unit cases went to the protocol ie tests).",
     ),
+    "campaigns/verify/campaign.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/verify.rs",
+        "ported",
+        "Ported the shared live credential-verification lifecycle: beacon freshness wait (AccessPoint::last_seen within 2s, polled via RadioArray::wait_until), channel/BSSID lease with RX acks + active monitor, the exchange under catch_unwind so a panic becomes VerifyOutcome::Error with its message, and the always-sent client-leaving deauth plus settle wait; the PSK trailer IEs reach the injectable Association via set_assoc_trailer_ies (baseline assoc_trailer_ies kwarg), the leaving-echo knob is with_leaving_echo; tests/campaigns/test_verify.py mirrored 18 cases (the 5 VerifyPinCampaign cases deferred with the WPS family).",
+    ),
+    "campaigns/verify/psk.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/verify.rs",
+        "ported",
+        "Ported the PSK verify exchange: forced-PSK RSN trailer, associate(2), M1/M2/M3 four-way replay (M2 MIC from derive_pmk over ssid_bytes + derive_ptk, key descriptor version copied from M1, replay counter big-endian recount), resend handling and the reason-15 timeout-after-resend rejection; exchange waits use RadioArray::next_frame and send_until_ack(3); scripts mirror the baseline's exact step log strings.",
+    ),
+    "campaigns/verify/wep.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/verify.rs",
+        "ported",
+        "Ported the WEP verify exchange: key parse as hex (whitespace-tolerant, falls back to raw bytes), LLC/SNAP decrypt check on passively heard WepData, then association plus encrypted broadcast ARP requests (rc4_keystream + wep_encrypt, fresh IV) to provoke a relayed reply; typed difference: the 2.5s relay listen runs after the sends rather than as a concurrent task (the Phase 6 array buffers relayed replies until next_frame waits), arp gap is with_arp_gap.",
+    ),
     "campaigns/saenguine.py": (
         "wifit3-audit",
         "crates/wifit3-audit/src/saenguine.rs",

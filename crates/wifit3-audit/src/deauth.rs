@@ -118,12 +118,12 @@ pub fn deauth_client(
     iface.enable_rx_acks()?;
     let outcome = (|| -> io::Result<()> {
         for _ in 0..rounds {
-            let landed_c = iface.send_until_ack(&client_deauth)?;
+            let landed_c = iface.send_until_ack(&client_deauth, 0)?;
             res.client_sent += 1;
             if landed_c {
                 res.client_acks += 1;
             }
-            let landed_a = iface.send_until_ack(&ap_deauth)?;
+            let landed_a = iface.send_until_ack(&ap_deauth, 0)?;
             res.ap_sent += 1;
             if landed_a {
                 res.ap_acks += 1;
@@ -543,7 +543,7 @@ mod tests {
             }
             Ok(())
         }
-        fn send_until_ack(&mut self, frame: &[u8]) -> io::Result<bool> {
+        fn send_until_ack(&mut self, frame: &[u8], _max_retries: usize) -> io::Result<bool> {
             let mut state = self.0.lock().unwrap();
             state.burst_frames.push(frame.to_vec());
             Ok(match &state.ack_rule {

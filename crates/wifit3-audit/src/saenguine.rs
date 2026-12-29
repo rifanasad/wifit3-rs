@@ -568,7 +568,7 @@ mod tests {
             self.core.on_frame(frame);
             Ok(())
         }
-        fn send_until_ack(&mut self, _frame: &[u8]) -> io::Result<bool> {
+        fn send_until_ack(&mut self, _frame: &[u8], _max_retries: usize) -> io::Result<bool> {
             Ok(true)
         }
         fn enable_rx_acks(&mut self) -> io::Result<()> {

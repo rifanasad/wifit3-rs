@@ -521,15 +521,19 @@ def split_top_level(text: str) -> list[str]:
 PHASE9_FEATURES = {
     "Audit workflow": {
         "explicit campaigns": (
-            "crates/wifit3-audit/src/deauth.rs + decloak.rs + wep/campaign.rs",
+            "crates/wifit3-audit/src/deauth.rs + decloak.rs + pmkid.rs + saenguine.rs + "
+            "verify.rs + wep/campaign.rs",
             "wifit3-audit campaign tests: deauth::tests (14 mirrored from test_deauth.py), "
-            "decloak::tests (11 mirrored from test_decloak.py), wep::campaign::tests "
+            "decloak::tests (11 mirrored from test_decloak.py), pmkid::tests "
+            "(10 mirrored + 2 additions), saenguine::tests (12 mirrored + 2 additions), "
+            "verify::tests (18 mirrored from test_verify.py), wep::campaign::tests "
             "(4 mirrored from test_wep_campaign.py + 2 additions)",
             "partial-phase-9",
             "Campaigns are explicit typed objects with button_id/label/visibility gates "
-            "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, WepCampaign so far); "
+            "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, PmkidHarvestAttack, "
+            "SaeCommitCampaign, VerifyPskCampaign, VerifyWepCampaign, WepCampaign so far); "
             "the Focus button registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with the "
-            "remaining families (eviltwin/pmkid/wps/sae).",
+            "remaining families (verify/pin, probe, eviltwin, wps).",
         ),
         "exclusive radio resource": (
             "crates/wifit3-audit/src/campaign.rs",

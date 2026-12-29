@@ -41,12 +41,27 @@ pub trait Association: Send {
     /// Stop listening (the baseline's `association.stop()` in `finally`).
     fn stop(&mut self);
 
+    /// Set the trailing IEs the Association Request carries (the baseline's
+    /// `assoc_trailer_ies` constructor kwarg): a forced RSN IE for the verify
+    /// exchange, a WPS vendor IE for registrar/PIN exchanges. Default no-op
+    /// — the injected boundary's builder owns its per-campaign parameters.
+    fn set_assoc_trailer_ies(&mut self, _ies: &[u8]) {}
+
     /// Run the open-system Authentication exchange; true when the AP replied
     /// status 0.
     fn authenticate(&mut self) -> bool;
 
     /// The last Authentication status code, when a reply arrived at all.
     fn auth_status(&self) -> Option<u16>;
+
+    /// Open-auth + assoc as one exchange. Returns true once the AP accepts us
+    /// (status 0); an explicit Auth or Assoc reject ends it, silence and
+    /// deauths retry up to `attempts` (the baseline's `Association.associate`).
+    fn associate(&mut self, attempts: usize) -> bool;
+
+    /// Why the last `associate` failed, or `None` while it succeeded (or has
+    /// not run).
+    fn fail_reason(&self) -> Option<String>;
 
     /// Associate under `ssid_bytes` (the raw SSID element payload — the
     /// baseline's Association carries bytes, so a non-UTF-8 SSID survives to
