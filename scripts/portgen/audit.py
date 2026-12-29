@@ -533,7 +533,24 @@ PHASE9_FEATURES = {
             "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, PmkidHarvestAttack, "
             "SaeCommitCampaign, VerifyPskCampaign, VerifyWepCampaign, WepCampaign so far); "
             "the Focus button registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with the "
-            "remaining families (verify/pin, probe, eviltwin, wps).",
+            "remaining families (verify/pin, eviltwin, wps).",
+        ),
+        "identity probes": (
+            "crates/wifit3-audit/src/probe/{mod,base,ap_probe,wps_m1,broadcom_wps}.rs + "
+            "crates/wifit3-wireless/src/station.rs + crates/wifit3-protocol/src/wsc/eap.rs",
+            "wifit3-audit probe::tests (19: 4 ap_probe, 7 wps_m1, 8 broadcom_wps) + "
+            "wifit3-wireless station::tests WlanTransport cases (3) + protocol eap "
+            "framing via the broadcom fragment tests",
+            "ported-phase-9",
+            "Active AP identity probes: probe_ap runs applicable BaseApProbe instances and "
+            "returns the first ok or joined failures; WpsM1Probe leases channel+BSSID, sets "
+            "the WPS registrar assoc trailer IE, associates (2 attempts), and triggers an "
+            "M1 over WlanTransport (EAPOL-Start resend loop, Identity response, NACK-on-M1 "
+            "with 0.5s EAP-Failure wait) before applying WSC M1 attributes; broadcom_wps "
+            "classifies zero-length first-fragment replies (EAP-Failure/reason-0 deauth -> "
+            "wps_monitor, FRAG_ACK -> hostapd, else inconclusive) while skipping retransmitted "
+            "WSC_START; WlanTransport keeps only AP->us frames in a 64-entry drop-oldest RX "
+            "queue fed by RadioInterface callbacks; both probes always send the leaving deauth.",
         ),
         "exclusive radio resource": (
             "crates/wifit3-audit/src/campaign.rs",

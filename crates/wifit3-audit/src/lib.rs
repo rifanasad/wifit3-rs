@@ -12,6 +12,7 @@ pub mod csa;
 pub mod deauth;
 pub mod decloak;
 pub mod pmkid;
+pub mod probe;
 pub mod saenguine;
 pub mod treelog;
 pub mod verify;
@@ -21,6 +22,7 @@ pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSi
 pub use deauth::{DeauthBroadcastOnce, DeauthCampaign, DeauthClientOnce, DeauthResult};
 pub use decloak::{DecloakCampaign, DecloakInput, KnownDecloakCampaign, candidates_from_sibling};
 pub use pmkid::{PmkidFail, PmkidHarvestAttack};
+pub use probe::{BaseApProbe, ProbeResult, WpsM1Probe, probe_ap};
 pub use saenguine::SaeCommitCampaign;
 pub use verify::{VerifyOutcome, VerifyPskCampaign, VerifyWepCampaign};
 

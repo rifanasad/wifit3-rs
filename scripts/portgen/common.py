@@ -954,6 +954,36 @@ PHASE9_PORTED = {
         "ported",
         "Ported the SAEnguine SAE-Commit elicitation campaign (MediaTek weak-PRNG PWE recovery): the hunt loop sends a fresh random group-19 Commit (hunting-and-pecking, or hash-to-element from the registry's sae_pwe posture) and keeps the AP's first Commit-sequence reply through the RX watcher slot; anti-clogging-token resend, refusal statuses, MAC rotation-free silence retries, and the 3x leaving-deauth teardown; recover_pwe composes the registry commit + the state_search recovery + store_recovered_state into the SaeCapture; crypto::sae grew the public random_commit_point generator (uniform scalar in [2, N-1], QR y-square x). tests/campaigns/test_saenguine.py mirrored 12/12 + 2 recover_pwe additions.",
     ),
+    "campaigns/probe/__init__.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/probe/mod.rs",
+        "ported",
+        "Ported the probe package re-exports (BaseApProbe, ProbeResult, WpsM1Probe, probe_ap, DEFAULT_PROBES, plus the broadcom_wps classification helpers and ProbePeer boundary).",
+    ),
+    "campaigns/probe/base.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/probe/base.rs",
+        "ported",
+        "Ported ProbeResult and BaseApProbe; the baseline async probe becomes a blocking call taking the injectable AssociationBuilder boundary and a mutable AccessPoint (the baseline mutates the live object's identity in place).",
+    ),
+    "campaigns/probe/ap_probe.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/probe/ap_probe.rs",
+        "ported",
+        "Ported probe_ap and DEFAULT_PROBES: filters can_probe, returns the first ok result, joins failures as '{name}: {detail}', and reports 'no suitable probes for network type' when none apply; tests/campaigns/test_router_probe.py orchestration cases mirrored (plus failure-join addition).",
+    ),
+    "campaigns/probe/wps_m1.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/probe/wps_m1.rs",
+        "ported",
+        "Ported WpsM1Probe and _trigger_m1 (trigger_m1/trigger_m1_with): lease channel+BSSID, 0.1s settle, WPS registrar assoc trailer IE (WSC 2.0 version ext when ap.wps_version=='2.0'), associate(2), EAPOL-Start resend loop (0.35s, max 8, 3.5s total), EAP-Identity response, NACK-on-M1 carrying the AP's enrollee nonce and a fresh 16-byte registrar nonce, 0.5s NACK reply wait handling EAP-Failure or repeated M1, WSC M1 identity application and always-sent leaving deauth; tests/campaigns/test_router_probe.py M1 cases mirrored + full probe wiring tests.",
+    ),
+    "campaigns/probe/broadcom_wps.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/probe/broadcom_wps.rs",
+        "ported",
+        "Ported the Broadcom wps_monitor vs hostapd first-fragment differential: zero-length WSC_MSG first fragment (Length+More Fragments, declared total 0), EAP/deauth descriptions, next_event, enter_wps (EAPOL-Start/Identity response loop to WSC_START), send_fragment classification (EAP-Failure or reason-0 deauth -> BROADCOM_WPS_MONITOR, WSC_FRAG_ACK -> HOSTAPD, other -> INCONCLUSIVE; retransmitted Identity/WSC_START skipped), probe_wps_implementation (enrollee association, leased transport, always-sent leaving deauth); protocol grew eap_wsc_response_with_flags and wireless grew the callback-fed WlanTransport/WpsTransport/LiveTransport; tests/campaigns/test_broadcom_wps.py mirrored 7/7 + full probe wiring test.",
+    ),
 }
 
 

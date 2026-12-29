@@ -187,6 +187,35 @@ fn eapol_framing_lengths() {
 }
 
 #[test]
+fn wsc_response_with_flags_frames_a_zero_length_first_fragment() {
+    let body = eap_wsc_response_with_flags(
+        7,
+        WSC_MSG,
+        WSC_FLAG_LENGTH_FIELD | WSC_FLAG_MORE_FRAGMENTS,
+        &[0, 0],
+    );
+    // 802.1X header (4) + EAP header (4) + expanded type (1) + WFA vendor/type
+    // (7) + opcode/flags (2) + declared total length (2).
+    assert_eq!(body.len(), 20);
+    assert_eq!(body[..2], [DOT1X_VERSION, DOT1X_TYPE_EAP_PACKET]);
+    assert_eq!(body[2..4], body[6..8]);
+    assert_eq!(body[4], EAP_RESPONSE);
+    assert_eq!(body[5], 7);
+    assert_eq!(body[8], EAP_TYPE_EXPANDED);
+    assert_eq!(&body[9..12], &WFA_VENDOR_ID);
+    assert_eq!(&body[12..16], &WFA_VENDOR_TYPE_SIMPLECONFIG);
+    assert_eq!(body[16], WSC_MSG);
+    assert_eq!(body[17], WSC_FLAG_LENGTH_FIELD | WSC_FLAG_MORE_FRAGMENTS);
+    assert_eq!(&body[18..], &[0, 0]);
+    // The default helper writes flags 0x00 and no length prefix.
+    let plain = eap_wsc_response(7, WSC_MSG, &[1, 2]);
+    assert_eq!(plain.len(), 20);
+    assert_eq!(plain[16], WSC_MSG);
+    assert_eq!(plain[17], 0x00);
+    assert_eq!(&plain[18..], &[1, 2]);
+}
+
+#[test]
 fn identity_response_frame_parses_as_eap() {
     let ident = eap_identity_response(0x42, REGISTRAR_IDENTITY);
     let bssid = [0x34u8; 6];
