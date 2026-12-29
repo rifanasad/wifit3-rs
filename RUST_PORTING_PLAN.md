@@ -2761,7 +2761,8 @@ Batch 9 — the verify family (PSK + WEP live credential check):
   `--check` passes, 67 files. Remaining Phase 9 families: verify/pin,
   probe, eviltwin, wps (pbc/wps/pin) + the campaign registry.
 - Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green
-  (43 suites).
+  (43 suites). CI run 52423555937 on commit `e12c8a1` (PR #4) green on all
+  7 jobs.
 
 
 ---
