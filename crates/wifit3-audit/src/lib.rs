@@ -17,6 +17,7 @@ pub mod saenguine;
 pub mod treelog;
 pub mod verify;
 pub mod wep;
+pub mod wps;
 
 pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSink};
 pub use deauth::{DeauthBroadcastOnce, DeauthCampaign, DeauthClientOnce, DeauthResult};

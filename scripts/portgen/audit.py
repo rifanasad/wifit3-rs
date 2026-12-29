@@ -552,6 +552,19 @@ PHASE9_FEATURES = {
             "WSC_START; WlanTransport keeps only AP->us frames in a 64-entry drop-oldest RX "
             "queue fed by RadioInterface callbacks; both probes always send the leaving deauth.",
         ),
+        "WPS attack primitives": (
+            "crates/wifit3-audit/src/wps/{mod,pins,known_pins,lock,wps_algos,pixie}.rs",
+            "wifit3-audit wps::tests (40: pins 3, known_pins 1, lock 3, wps_algos 13, "
+            "pixie 20)",
+            "ported-phase-9",
+            "WPS utility layer: PIN keyspace helpers and COMMON_PINS; ranked default-PIN "
+            "engine with nine BSSID generators, six priority tiers (model, OUI pins, OUI "
+            "algorithms, SSID patterns, vendor gate + 14 fallback rules, broad chipset) and "
+            "hand-written regex-equivalent matchers over the embedded wps_pindb; lockout "
+            "strike/backoff tracker; offline PixieDust recovery (null, static/nonce-reuse, "
+            "Ralink LFSR, RTL819x glibc timestamp incl. post-2038 seeds, bounded eCos "
+            "simple/simplest/Knuth). Live WPS state machines and campaigns remain pending.",
+        ),
         "exclusive radio resource": (
             "crates/wifit3-audit/src/campaign.rs",
             "wifit3-audit campaign tests: mutex_refuses_a_second_campaign, "

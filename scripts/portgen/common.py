@@ -984,6 +984,42 @@ PHASE9_PORTED = {
         "ported",
         "Ported the Broadcom wps_monitor vs hostapd first-fragment differential: zero-length WSC_MSG first fragment (Length+More Fragments, declared total 0), EAP/deauth descriptions, next_event, enter_wps (EAPOL-Start/Identity response loop to WSC_START), send_fragment classification (EAP-Failure or reason-0 deauth -> BROADCOM_WPS_MONITOR, WSC_FRAG_ACK -> HOSTAPD, other -> INCONCLUSIVE; retransmitted Identity/WSC_START skipped), probe_wps_implementation (enrollee association, leased transport, always-sent leaving deauth); protocol grew eap_wsc_response_with_flags and wireless grew the callback-fed WlanTransport/WpsTransport/LiveTransport; tests/campaigns/test_broadcom_wps.py mirrored 7/7 + full probe wiring test.",
     ),
+    "campaigns/wps/__init__.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/mod.rs",
+        "ported",
+        "Ported the WPS package re-exports (pins helpers, known-pin wrapper, LockTracker, Pixie modes/bundle/config/recovery, wps_algos generators and pins_for entry points); the embedded factory-PIN database stays a generated asset in wifit3-crypto.",
+    ),
+    "campaigns/wps/pins.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/pins.rs",
+        "ported",
+        "Ported the WPS PIN keyspace helpers: COMMON_PINS (8 entries), full_pin (7 digits + pin_checksum), join_halves (no checksum enforcement) and split_pin; tests/campaigns/test_wps_pins.py mirrored 3/3.",
+    ),
+    "campaigns/wps/known_pins.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/known_pins.rs",
+        "ported",
+        "Ported the backwards-compatibility wrapper known_pins_for over wps_algos::pins_for_str (BSSID-only ranked candidates, deduplicated).",
+    ),
+    "campaigns/wps/lock.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/lock.rs",
+        "ported",
+        "Ported LockTracker: strike threshold (3), progress/reject/setup-locked notes, beacon-locked OR strike heuristic, lock duration observation via Instant and backoff = clamp(max(observed)*1.1 or initial_wait, min_wait, max_wait); tests/campaigns/test_wps_campaign.py lock cases mirrored plus defaults/bounds cases.",
+    ),
+    "campaigns/wps/wps_algos.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/wps_algos.rs",
+        "ported",
+        "Ported the prioritized default-PIN engine: the nine generators (pin24/zhao, computepin_28, computepin_32, dlink, dlink1, asus, airocon, trendnet, invnic), the six ordered tiers (model, OUI exact, OUI algorithm, SSID patterns, vendor gate + 14 fallback rules, broad chipset) with order-preserving dedupe; regex rules become manual boundary/prefix helpers (no regex crate); OUI vendor lookup uses wifit3-fingerprint::lookup_oui and the embedded wifit3-crypto wps_pindb; tests/campaigns/test_wps_algos.py mirrored 13/13 + regex-semantics/empty-vendor additions.",
+    ),
+    "campaigns/wps/pixie.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/pixie.rs",
+        "ported",
+        "Ported native PixieDust offline recovery: PixieMode (null, static/nonce-reuse, Ralink, RTL819x, eCos simple/simplest/Knuth), PixieBundle/PixieResult/PixieConfig (baseline keyword args), lazy HalfOracle PSK cache, first-half sweep with empty-password check, second-half valid-tails then invalid-checksum tails, Ralink before/after pairs, RTL819x glibc seed search with +/-600s E-S1 span and 10s E-S2 span (partial first_half result), and bounded eCos sweeps; tests/campaigns/test_wps_pixie.py mirrored 20/20.",
+    ),
 }
 
 
