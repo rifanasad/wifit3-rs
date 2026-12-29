@@ -2764,6 +2764,55 @@ Batch 9 — the verify family (PSK + WEP live credential check):
   (43 suites). CI run 52423555937 on commit `e12c8a1` (PR #4) green on all
   7 jobs.
 
+Batch 10 — active AP identity probes:
+
+- `wifit3-audit::probe` (from `campaigns/probe/{base,ap_probe,wps_m1,broadcom_wps}.py`):
+  the `BaseApProbe` trait (`name`, `can_probe`, `probe(&array, &mut ap,
+  &mut AssociationBuilder) -> ProbeResult`), `DEFAULT_PROBES` and `probe_ap`
+  (can_probe filter, first ok wins, failures joined `"{name}: {detail}"` with
+  `"; "`, no suitable probe → `"no suitable probes for network type"`).
+  `WpsM1Probe`: channel/BSSID lease, 0.1s settle, registrar association with
+  the WPS assoc trailer IE honouring `wps_version == "2.0"`, `associate(2)`,
+  then `trigger_m1` over `WpsTransport` (EAPOL-Start with 0.35s resend / max 8
+  / 3.5s total, Identity response, NACK on M1 carrying the enrollee nonce and
+  a fresh 16-byte registrar nonce, 0.5s EAP-Failure / repeat-M1 wait,
+  `apply_wsc_identity` → `IdSource::WscM1` `"WSC M1"`), always stopping
+  transport + association and sending the leaving deauth.
+  `broadcom_wps`: `WpsImplementation::{BroadcomWpsMonitor, Hostapd,
+  Inconclusive}` classification, `ApEvent::describe`, zero-length first
+  fragment via the new protocol `eap_wsc_response_with_flags`, EAP parsing
+  and raw frame description, `next_event` on deauth/disassoc reason codes
+  through `parse_rx_frame`, `enter_wps` (EAPOL-Start / Identity /
+  WSC_START loop), `send_fragment` classification (EAP-Failure or reason-0
+  deauth → Broadcom monitor, FRAG_ACK → hostapd, else inconclusive) skipping
+  retransmitted Identity / WSC_START, and `probe_wps_implementation` with
+  enrollee association, `DataPeer` and always leaving-deauth.
+- Boundary additions: `wireless::station::WpsTransport` (`send_until_ack`,
+  `send_no_wait`, `recv`), `WlanTransport` (RX callback queue capped at 64
+  dropping oldest, AP→us filter Addr1 == our MAC and Addr2 == BSSID,
+  idempotent start/stop, `recv`/`drain`/`is_active`, `RX_QUEUE_SIZE = 64`)
+  and `LiveTransport` over `&WlanTransport` + `&mut dyn RadioInterface`.
+  `protocol::wsc::eap_wsc_response_with_flags(eap_id, opcode, flags, attrs)`;
+  plain `eap_wsc_response` delegates with zero flags.
+- Typed differences: the baseline send-callback + recv-only transport pair
+  collapses into the `broadcom_wps::ProbePeer` trait (`send_1x`, `recv`) with
+  `DataPeer` as the production implementation over `WlanTransport`; probe
+  results are a typed struct rather than an untyped dict.
+- Tests: `test_router_probe.py` mirrored 5/5 (incl. silent `trigger_m1`
+  timeout ≥ 2 frames, M1 → NACK eap_id 7 with WSC_NACK enrollee nonce,
+  EAP-Failure consumption) + 2 full probe wiring cases; `test_broadcom_wps.py`
+  mirrored 7/7 (frame layout, `enter_wps` identity + WSC_START, EAP-Failure,
+  reason-0 deauth, FRAG_ACK, reason-7 deauth, retransmitted WSC_START skipped
+  and sent twice) + full wiring; `WlanTransport` 3 unit tests; protocol
+  fragment-framing test in `phase3_wsc`. `wifit3-audit`: 151 tests green;
+  `phase3_wsc`: 19; `wifit3-wireless`: 10.
+- Ledger: `campaigns/probe/{base,ap_probe,wps_m1,broadcom_wps}.py` → `ported`
+  (`PHASE9_PORTED`); audit row `identity probes` added; `--check` passes,
+  67 files.
+- Local: fmt + clippy (`-D warnings`) clean on
+  `wifit3-protocol`/`wifit3-wireless`/`wifit3-audit`. CI run 52425989118 on
+  commit `2e03486` (PR #4) green on all 7 jobs.
+
 
 ---
 
