@@ -2813,6 +2813,38 @@ Batch 10 — active AP identity probes:
   `wifit3-protocol`/`wifit3-wireless`/`wifit3-audit`. CI run 52425989118 on
   commit `2e03486` (PR #4) green on all 7 jobs.
 
+Batch 11 — WPS utility layer:
+
+- `wifit3-audit::wps` (from
+  `campaigns/wps/{__init__,pins,known_pins,lock,wps_algos,pixie}.py`):
+  `pins` (`COMMON_PINS` 8 entries, `full_pin`, `join_halves`, `split_pin`);
+  `known_pins` (`known_pins_for` wrapper over `wps_algos::pins_for_str`);
+  `lock::LockTracker` (strike threshold 3, progress/reject/setup-locked
+  notes, beacon-locked OR strike heuristic, observed lock duration via
+  `Instant`, backoff clamped to `[min_wait, max_wait]`); `wps_algos` (nine
+  BSSID generators, six ordered priority tiers with order-preserving dedupe,
+  hand-written regex-equivalent matchers, OUI vendor lookup via
+  `wifit3-fingerprint::lookup_oui` and the embedded `wifit3-crypto`
+  `wps_pindb`); `pixie` (`PixieMode::{NullSecret, StaticSecret, Ralink,
+  Rtl819x, EcosSimple, EcosSimplest, EcosKnuth}`, `PixieBundle`,
+  `PixieResult`, `PixieConfig`, `DEFAULT_MODES`, `recover_pin` /
+  `recover_pin_with`, lazy `HalfOracle` PSK cache, RTL819x glibc seed search
+  with ±600s E-S1 / 10s E-S2 spans incl. post-2038 seeds, bounded eCos
+  sweeps).
+- Typed differences: regex rules become manual boundary/prefix helpers (no
+  regex crate); lock timing uses `Instant` directly; `pixie` static secrets
+  and candidate modes are owned Rust data; `wps_pindb.py` stays a generated
+  dataset source (`wifit3-crypto` `assets/data/wps-pindb.json`), not ported.
+- Tests: `test_wps_pins.py` 3/3, `test_wps_algos.py` 13/13 (+ regex-semantics
+  / empty-vendor additions), `test_wps_pixie.py` 20/20, lock cases from
+  `test_wps_campaign.py` plus defaults/bounds cases; `wifit3-audit` `wps::`
+  40/40 (audit lib total 191).
+- Ledger: `campaigns/wps/{__init__,pins,known_pins,lock,wps_algos,pixie}.py`
+  → `ported` (`PHASE9_PORTED`); audit row `WPS attack primitives` added;
+  `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on `wifit3-audit`. CI run
+  52427193553 on commit `38dbb7d` (PR #4) green on all 7 jobs.
+
 
 ---
 
