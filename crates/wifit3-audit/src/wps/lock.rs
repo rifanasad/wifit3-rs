@@ -78,6 +78,19 @@ impl LockTracker {
         self.strikes = 0;
     }
 
+    /// True once at least one lock duration has been measured on this AP
+    /// (the baseline's `has_observed`): the first soft-lock backoff is an
+    /// untested guess, so callers cap it to a probe window.
+    pub fn has_observed(&self) -> bool {
+        !self.observed_durations.is_empty()
+    }
+
+    /// The lock durations measured so far (the baseline's `_observed_durations`),
+    /// for tests and the adaptive-backoff inspection.
+    pub fn observed_durations(&self) -> &[f64] {
+        &self.observed_durations
+    }
+
     /// Seconds to wait before re-checking. Biased toward the longest lock
     /// we've actually observed on this AP, clamped to `[min_wait, max_wait]`.
     pub fn backoff(&self) -> f64 {

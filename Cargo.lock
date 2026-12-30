@@ -578,6 +578,7 @@ dependencies = [
 name = "wifit3-audit"
 version = "0.9.0+termux.1"
 dependencies = [
+ "serde_json",
  "tracing",
  "tracing-subscriber",
  "wifit3-crypto",

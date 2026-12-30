@@ -66,6 +66,13 @@ pub trait RadioInterface {
     fn active_monitor_warning(&self) -> Option<String> {
         None
     }
+    /// How many of our frames to this MAC the card has ACKed since the lease
+    /// armed TX-ACK detection (the baseline's `iface.acks_seen(our_mac)`): a
+    /// campaign reads it to tell a silent (out-of-range) AP from one that
+    /// hears us. The default answers `0`; the Phase 6 engine overrides it.
+    fn acks_seen(&self, _mac: &[u8]) -> usize {
+        0
+    }
     /// Subscribe to received frames (the baseline's
     /// `iface.register_rx_callback`); returns the opaque id
     /// [`RadioInterface::unregister_rx_callback`] takes.
@@ -88,6 +95,15 @@ pub trait RadioLease {
     /// A card without spoofing keeps its current MAC (the baseline returns the
     /// unchanged monitor MAC); `Err` means the lease never armed one.
     fn set_random_mac(&mut self) -> io::Result<[u8; 6]>;
+
+    /// Replace any earlier active-monitor MAC with `mac` and register it as
+    /// own (the baseline's `lease.enter_active_monitor(mac)`); returns the
+    /// active-monitor MAC afterwards, if the lease armed one. The default
+    /// answers the current MAC unchanged — cards/leases without active-monitor
+    /// support inherit it.
+    fn enter_active_monitor(&mut self, _mac: [u8; 6]) -> io::Result<Option<[u8; 6]>> {
+        Ok(self.active_monitor_mac())
+    }
 }
 
 /// The live radio array: the session's AP/client registries, forged MACs and

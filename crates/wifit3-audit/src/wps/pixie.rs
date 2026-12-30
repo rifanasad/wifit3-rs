@@ -30,6 +30,22 @@ pub enum PixieMode {
     EcosKnuth,
 }
 
+impl PixieMode {
+    /// The baseline's `PixieMode.name` (the Python enum member name), used in
+    /// the campaign's "PixieDust found/half" log lines.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NullSecret => "NULL_SECRET",
+            Self::StaticSecret => "STATIC_SECRET",
+            Self::Ralink => "RALINK",
+            Self::Rtl819x => "RTL819X",
+            Self::EcosSimple => "ECOS_SIMPLE",
+            Self::EcosSimplest => "ECOS_SIMPLEST",
+            Self::EcosKnuth => "ECOS_KNUTH",
+        }
+    }
+}
+
 /// The captured M3 facts needed for offline recovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PixieBundle {
