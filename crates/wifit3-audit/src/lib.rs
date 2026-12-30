@@ -14,6 +14,7 @@ pub mod decloak;
 pub mod pbc;
 pub mod pin;
 pub mod pmkid;
+pub mod portal;
 pub mod probe;
 pub mod saenguine;
 pub mod treelog;
@@ -29,6 +30,7 @@ pub use pin::{
     CampaignState, WpsCampaign, WpsInput, compact_count, fmt_eta, load_run_state, run_progress_line,
 };
 pub use pmkid::{PmkidFail, PmkidHarvestAttack};
+pub use portal::{PortalSteering, PortalTemplates};
 pub use probe::{BaseApProbe, ProbeResult, WpsM1Probe, probe_ap};
 pub use saenguine::SaeCommitCampaign;
 pub use verify::{VerifyOutcome, VerifyPinCampaign, VerifyPskCampaign, VerifyWepCampaign};
