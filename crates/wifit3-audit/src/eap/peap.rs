@@ -692,6 +692,11 @@ impl PeapHandler {
 }
 
 impl MethodHandler for PeapHandler {
+    /// The tunnel verdict, so the engine's registry can report it without knowing PEAP.
+    fn established(&self) -> bool {
+        PeapHandler::established(self)
+    }
+
     /// EAP-Request/PEAP carrying the one-octet Start field `START | version`.
     fn build_request(&mut self, ctx: &HandlerContext) -> EapMessage {
         EapMessage {

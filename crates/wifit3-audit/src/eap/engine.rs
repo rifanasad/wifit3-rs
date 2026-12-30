@@ -165,6 +165,13 @@ impl EapEngine {
         self.captures.clone()
     }
 
+    /// Tunnel observability for the responder's phase tracking (the baseline's
+    /// `rec.handler.established`): the `established()` verdict of the handler registered
+    /// for `method_type`, or `None` when no handler is registered for it.
+    pub fn handler_established(&self, method_type: u8) -> Option<bool> {
+        self.handlers.get(&method_type).map(|h| h.established())
+    }
+
     /// Begin the exchange: EAP-Request/Identity, wrapped for injection AP->client.
     pub fn start(&mut self) -> Vec<u8> {
         self.state = EngineState::Identity;

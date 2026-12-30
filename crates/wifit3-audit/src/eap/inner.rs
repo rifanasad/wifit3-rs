@@ -220,6 +220,12 @@ pub trait MethodHandler: Send {
         msg: &EapMessage,
         ctx: &HandlerContext,
     ) -> Result<HandlerResult, EapParseError>;
+    /// Tunnel observability for the responder's phase tracking (the baseline's
+    /// `rec.handler.established`): PEAP overrides this with its bridge verdict;
+    /// single-round methods have no tunnel and answer `false`.
+    fn established(&self) -> bool {
+        false
+    }
 }
 
 /// EAP-Request/Identity with empty data (hostapd sends none unless a request-id text is
