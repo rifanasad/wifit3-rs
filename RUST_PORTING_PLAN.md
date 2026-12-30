@@ -2845,6 +2845,50 @@ Batch 11 — WPS utility layer:
 - Local: fmt + clippy (`-D warnings`) clean on `wifit3-audit`. CI run
   52427193553 on commit `38dbb7d` (PR #4) green on all 7 jobs.
 
+Batch 12 — WPS registrar/enrollee state machines + VerifyPinCampaign:
+
+- `wifit3-audit::wps::registrar` (from `campaigns/wps/registrar.py`):
+  `PinResult` (success/first_half_wrong/second_half_wrong/timeout/proto_error/
+  aborted), `AttemptOutcome` (reached_m1/refused/retries/config_error/detail),
+  `config_error_name`, `disassoc_reason`, `describe_frame`,
+  `eapol_start_wait(bool)`, `IDENTITY_STALL`; `WpsRegistrar<T: WpsTransport>`
+  driving one PIN attempt as an external Registrar: EAPOL-Start/Identity open,
+  M1/M3/M5/M7 exchange with M2/M4/M6/M8 builders, `config_error` NACK,
+  active deauth / EAP-Failure refusal, M2D refusal, retransmit handling,
+  message / EAPOL-Start / overall timeouts, `max_resends`, cooperative
+  `should_stop`, injectable logger, `try_pin` → `AttemptOutcome`.
+- `wifit3-audit::wps::enrollee` (from `campaigns/wps/enrollee.py`):
+  process-global `UUID_E` (`OnceLock`) + `uuid_e()`; `WpsEnrollee<T: WpsTransport>`
+  PBC enrollee side: EAPOL-Start/Identity response to WSC_Start, M1/M3/M5/M7
+  from the AP's M2/M4/M6/M8 (DH key derivation, E-hash proofs, M8 credential
+  decryption, binary-safe SSID/PSK), M2D refusal + NACK, M1 retransmission
+  variant, teardown NACK then wait for EAP-Failure, message/overall/max-resend
+  timeouts, cooperative stop; `run()` returns `AttemptOutcome`.
+- `wifit3-audit::verify::VerifyPinCampaign` (from `campaigns/verify/pin.py`):
+  WPS registrar association trailer IE (`wsc_2_0` from `ap.wps_version == "2.0"`),
+  injectable `PinAttempt` seam (`with_try_pin`; default `live_pin_attempt`
+  drives `WlanTransport` + `LiveTransport` + `WpsRegistrar::try_pin`),
+  outcome mapping (M7 → `Verified` with `M7 received`, wrong halves →
+  `Rejected`, timeout/proto/abort/locked → `Error` with detail), `<empty>` PIN
+  label (`EMPTY_PIN_LABEL`) with `trying PIN <label>` log, hidden-SSID
+  ineligible reason, always-sent leaving deauth.
+- Typed differences: `WpsRegistrar`/`WpsEnrollee` are generic over an owned
+  `T: WpsTransport` (no global monkeypatching of `eapol_start_wait`/sleep —
+  `with_eapol_open_wait`, `with_msg_timeout`, `with_eapol_start_timeout`,
+  `with_overall_timeout`, `with_max_resends`); tests use a loopback
+  `QueueTransport` whose optional responder drives the fake peer
+  synchronously on each send (no threads); the upstream-dropped guards
+  M5/M7-before-M1 (registrar) and M6/M8-before-M2 (enrollee) are kept as
+  explicit `ProtoError` paths with their own tests.
+- Tests: `test_wps_registrar.py` 11/11, `test_wps_enrollee.py` 8/8,
+  `test_verify.py` PIN cases (success, wrong halves, empty PIN, session
+  failure) + hidden-SSID eligibility; `wifit3-audit` 214 tests green.
+- Ledger: `campaigns/wps/{registrar,enrollee}.py`, `campaigns/verify/pin.py`
+  → `ported` (`PHASE9_PORTED`); audit rows `explicit campaigns` and
+  `WPS attack primitives` updated; `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on `wifit3-audit`. CI run
+  52723644896 on commit `5f07913` (PR #4) green on all 7 jobs.
+
 
 ---
 
