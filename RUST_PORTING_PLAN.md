@@ -2889,6 +2889,43 @@ Batch 12 — WPS registrar/enrollee state machines + VerifyPinCampaign:
 - Local: fmt + clippy (`-D warnings`) clean on `wifit3-audit`. CI run
   52723644896 on commit `5f07913` (PR #4) green on all 7 jobs.
 
+Batch 13 — WpsPbcCampaign opportunistic PBC capture:
+
+- `wifit3-audit::pbc::WpsPbcCampaign` (from `campaigns/pbc.py`, live HEAD
+  `9f018fe2`): key `pbc`, no button, not stoppable; hidden-SSID ineligible
+  reason. `capture()`: stopped → `Aborted` `stopped before start`; lease
+  error → `Aborted` `no card can reach channel` (stands in for the
+  baseline's elected-card check); `LeaseSpec` channel+BSSID+RX-ACK+active
+  monitor with the `SETTLE_S` wait (`with_settle` knob) and active-monitor
+  MAC adoption; WPS enrollee assoc trailer IE via
+  `set_assoc_trailer_ies`; `RadioInterface::active_monitor_warning()` (new
+  default-None trait method) logged with the `Continuing anyway` line;
+  `associate(5)` with `assoc failed (<reason>); running EAPOL anyway`;
+  non-SUCCESS outcome sends the client-leaving deauth while the lease is
+  still open, then `Association::stop` and lease `Drop` release.
+- `EnrolleeAttempt` seam (the baseline monkeypatches `WpsEnrollee`); the
+  production path drives `WpsEnrollee` over `WlanTransport`/`LiveTransport`
+  with the patient 5 GHz timeouts (msg 8s / eapol-start 6s / overall 40s,
+  tx_ack resends 4), logging through the campaign sink and polling its stop
+  flag. `tx_observer` (UI dashboard hook, no campaign caller outside
+  `pbc.py`'s own tests) deliberately not ported; documented.
+- `CampaignContext` grew `LogWriter`/`writer()`/`stop_signal()`: the sink
+  moved behind `Arc<Mutex<>>` so sub-collaborators the baseline handed
+  `log=self.log` / `should_stop=lambda: self.stopped` share the campaign's
+  UI log and cooperative stop. `AttemptOutcome` derives `PartialEq`.
+- Tests: `test_wps_pbc.py` 2/2 mirrored (lease arm/release + adopted MAC +
+  leaving deauth on non-success; success skips it) + 6 additions (assoc
+  failure runs the enrollee anyway, monitor warning logged, stopped before
+  start takes no lease, stopped during setup still leaves, lease failure
+  reports no-card, gates/metadata); `test_wps_pbc_recovery.py` 3/3 mirrored
+  (client-leaving deauth + disassoc frames in `deauth.rs`, patient 5s
+  `msg_timeout` default in `enrollee.rs`). `wifit3-audit` 223 tests green.
+- Ledger: `campaigns/pbc.py` → `ported` (`PHASE9_PORTED`); audit rows
+  `explicit campaigns` and `WPS attack primitives` updated; `--check`
+  passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on the three touched crates. CI
+  run 52730709321 on commit `0015d20` (PR #4) green on all 7 jobs.
+
 
 ---
 
