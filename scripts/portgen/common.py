@@ -894,6 +894,12 @@ PHASE9_PORTED = {
         "ported",
         "Ported the decloak campaign (sibling-SSID candidate generation, directed/broadcast probe sweeps, association claim sweep) plus KnownDecloakCampaign; the auth/assoc exchange is the injectable wifit3-wireless::station Association boundary (real exchange = Phase 6, the baseline's tests inject a fake the same way); the remembered-SSID gate moves from the baseline's process-global Config read in visible() to construction (new returns None); tests/campaigns/test_decloak.py mirrored 11/11.",
     ),
+    "campaigns/pbc.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/pbc.rs",
+        "ported",
+        "Ported WpsPbcCampaign from the live project HEAD (9f018fe2): opportunistic PBC capture — stopped/no-card guards ('stopped before start'; the lease error stands in for the baseline's elected-card check as 'no card can reach channel'), the channel+BSSID+RX-ACK+active-monitor lease with the SETTLE_S wait and active-monitor MAC adoption, the WPS enrollee assoc trailer IE (WSC 2.0 version ext when ap.wps_version == '2.0'), the active-monitor warning log + 'Continuing anyway' line, associate(5) with 'assoc failed (<reason>); running EAPOL anyway', the enrollee attempt over WlanTransport/LiveTransport (msg 8s / eapol-start 6s / overall 40s, tx_ack resends 4) behind the injectable EnrolleeAttempt seam (the baseline monkeypatches WpsEnrollee), the CampaignContext LogWriter/stop_signal handles for sub-collaborator logging + cooperative stop, and the non-SUCCESS client-leaving deauth while the lease is still open; tx_observer (UI dashboard hook, no campaign caller) not ported; tests/campaigns/test_wps_pbc.py mirrored 2/2 + 6 additions, test_wps_pbc_recovery.py's leaving-frame cases mirrored in protocol deauth.rs and the patient-enrollee default in wps/enrollee.rs.",
+    ),
     "wlan/wep_store.py": (
         "wifit3-storage",
         "crates/wifit3-storage/src/wep_store.rs",

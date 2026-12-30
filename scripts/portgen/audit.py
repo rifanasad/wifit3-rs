@@ -521,19 +521,21 @@ def split_top_level(text: str) -> list[str]:
 PHASE9_FEATURES = {
     "Audit workflow": {
         "explicit campaigns": (
-            "crates/wifit3-audit/src/deauth.rs + decloak.rs + pmkid.rs + saenguine.rs + "
-            "verify.rs + wep/campaign.rs",
+            "crates/wifit3-audit/src/deauth.rs + decloak.rs + pbc.rs + pmkid.rs + "
+            "saenguine.rs + verify.rs + wep/campaign.rs",
             "wifit3-audit campaign tests: deauth::tests (14 mirrored from test_deauth.py), "
-            "decloak::tests (11 mirrored from test_decloak.py), pmkid::tests "
-            "(10 mirrored + 2 additions), saenguine::tests (12 mirrored + 2 additions), "
-            "verify::tests (22: base/PSK/WEP from test_verify.py + VerifyPinCampaign), "
-            "wep::campaign::tests (4 mirrored from test_wep_campaign.py + 2 additions)",
+            "decloak::tests (11 mirrored from test_decloak.py), pbc::tests "
+            "(2 mirrored from test_wps_pbc.py + 6 additions), saenguine::tests "
+            "(12 mirrored + 2 additions), verify::tests (22: base/PSK/WEP from "
+            "test_verify.py + VerifyPinCampaign), wep::campaign::tests "
+            "(4 mirrored from test_wep_campaign.py + 2 additions)",
             "partial-phase-9",
             "Campaigns are explicit typed objects with button_id/label/visibility gates "
-            "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, PmkidHarvestAttack, "
-            "SaeCommitCampaign, VerifyPskCampaign, VerifyWepCampaign, VerifyPinCampaign, "
-            "WepCampaign so far); the Focus button registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) "
-            "lands with the remaining families (eviltwin, wps).",
+            "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, WpsPbcCampaign, "
+            "PmkidHarvestAttack, SaeCommitCampaign, VerifyPskCampaign, VerifyWepCampaign, "
+            "VerifyPinCampaign, WepCampaign so far); the Focus button registry "
+            "(BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with the remaining families "
+            "(eviltwin, enterprise, portal, the PIN sweep).",
         ),
         "identity probes": (
             "crates/wifit3-audit/src/probe/{mod,base,ap_probe,wps_m1,broadcom_wps}.rs + "
@@ -554,8 +556,8 @@ PHASE9_FEATURES = {
         ),
         "WPS attack primitives": (
             "crates/wifit3-audit/src/wps/{mod,pins,known_pins,lock,wps_algos,pixie,registrar,enrollee}.rs",
-            "wifit3-audit wps::tests (59: pins 3, known_pins 1, lock 3, wps_algos 13, "
-            "pixie 20, registrar 11, enrollee 8)",
+            "wifit3-audit wps::tests (60: pins 3, known_pins 1, lock 3, wps_algos 13, "
+            "pixie 20, registrar 11, enrollee 9)",
             "ported-phase-9",
             "WPS utility layer and live state machines: PIN keyspace helpers and COMMON_PINS; "
             "ranked default-PIN engine with nine BSSID generators, six priority tiers (model, "
@@ -566,7 +568,9 @@ PHASE9_FEATURES = {
             "simple/simplest/Knuth); the external-Registrar PIN state machine (WpsRegistrar: "
             "EAPOL open, M1-M8 exchange, outcome taxonomy, config-error NACK, active refusal) "
             "and the PBC enrollee state machine (WpsEnrollee: process-global UUID_E, M1-M8, "
-            "teardown NACK). WPS campaigns (PBC sweep, PIN campaign) remain pending.",
+            "teardown NACK, 5s patient msg_timeout). The opportunistic PBC capture campaign "
+            "(WpsPbcCampaign) and VerifyPinCampaign are ported; the full PIN sweep campaign "
+            "(campaigns/pin.py) remains pending.",
         ),
         "exclusive radio resource": (
             "crates/wifit3-audit/src/campaign.rs",

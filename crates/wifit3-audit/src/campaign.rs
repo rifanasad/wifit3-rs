@@ -27,8 +27,8 @@
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use wifit3_types::models::AccessPoint;
@@ -46,14 +46,14 @@ pub type IfaceSelector = Box<dyn FnMut(Channel) -> bool + Send>;
 /// UI log sink.
 pub struct CampaignContext {
     stop: Arc<AtomicBool>,
-    log: LogSink,
+    log: Arc<Mutex<LogSink>>,
 }
 
 impl CampaignContext {
     /// Build the context the driver hands `loop_body`; tests mirroring the
     /// baseline's direct `_loop()` calls construct their own.
     pub fn new(stop: Arc<AtomicBool>, log: LogSink) -> Self {
-        Self { stop, log }
+        Self { stop, log: Arc::new(Mutex::new(log)) }
     }
 
     /// The cooperative stop flag (the baseline's `self.stopped`).
@@ -63,7 +63,34 @@ impl CampaignContext {
 
     /// Report one line to the UI log callback.
     pub fn log(&mut self, message: impl Into<String>) {
-        (self.log)(message.into());
+        self.writer().call(message);
+    }
+
+    /// A cloneable handle onto this context's log sink: the sub-collaborators
+    /// the baseline handed `log=self.log` (`WpsEnrollee`, `WpsRegistrar`) log
+    /// through it from the campaign's worker thread. The sink lives behind
+    /// `Arc<Mutex<>>` because a `Box<dyn FnMut>` sink is not itself Clone.
+    pub fn writer(&self) -> LogWriter {
+        LogWriter(Arc::clone(&self.log))
+    }
+
+    /// The cooperative stop flag, for the `should_stop` predicates the
+    /// baseline hands sub-collaborators (`lambda: self.stopped`).
+    pub fn stop_signal(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop)
+    }
+}
+
+/// Cloneable handle onto a [`CampaignContext`] log sink; shared with the
+/// campaign's sub-collaborators so their trace lines land in the same UI log.
+#[derive(Clone)]
+pub struct LogWriter(Arc<Mutex<LogSink>>);
+
+impl LogWriter {
+    /// Report one line to the UI log callback.
+    pub fn call(&mut self, message: impl Into<String>) {
+        let mut sink = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        (sink)(message.into());
     }
 }
 

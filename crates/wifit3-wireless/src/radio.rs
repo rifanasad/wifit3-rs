@@ -59,6 +59,13 @@ pub trait RadioInterface {
     fn enable_rx_acks(&mut self) -> io::Result<()>;
     /// Disarm TX-ACK detection.
     fn disable_rx_acks(&mut self) -> io::Result<()>;
+    /// Treelog warning (rich markup) if this card can't HW-ACK a spoofed
+    /// MAC, else `None` (the baseline's `iface.active_monitor_warning()`);
+    /// the default answers `None` — cards without active-monitor support
+    /// inherit it, and the real implementation overrides per chipset.
+    fn active_monitor_warning(&self) -> Option<String> {
+        None
+    }
     /// Subscribe to received frames (the baseline's
     /// `iface.register_rx_callback`); returns the opaque id
     /// [`RadioInterface::unregister_rx_callback`] takes.

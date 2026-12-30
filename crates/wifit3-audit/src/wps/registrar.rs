@@ -85,7 +85,7 @@ impl PinResult {
 }
 
 /// One attempt's full verdict (`AttemptOutcome`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct AttemptOutcome {
     pub result: PinResult,
     pub pin: String,

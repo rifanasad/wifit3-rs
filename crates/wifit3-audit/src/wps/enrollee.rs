@@ -1052,6 +1052,15 @@ mod tests {
     }
 
     #[test]
+    fn enrollee_is_patient_by_default() {
+        // tests/campaigns/test_wps_pbc_recovery.py: the 5s default covers a
+        // slow 5 GHz AP's ~4.6s M6 without abandoning it mid-exchange.
+        let (_tx, _rx, transport) = QueueTransport::new();
+        let enrollee = WpsEnrollee::new(transport, &BSSID, &STA, CHANNEL, false);
+        assert_eq!(enrollee.msg_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
     fn pbc_enrollee_aborts_on_should_stop() {
         // A cooperative stop (Campaign.stopped, polled via should_stop) bails
         // the enrollee with ABORTED before it blocks on recv: this is what lets
