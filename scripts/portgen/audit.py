@@ -522,21 +522,24 @@ PHASE9_FEATURES = {
     "Audit workflow": {
         "explicit campaigns": (
             "crates/wifit3-audit/src/deauth.rs + decloak.rs + pbc.rs + pmkid.rs + "
-            "pin.rs + saenguine.rs + verify.rs + wep/campaign.rs",
+            "pin.rs + saenguine.rs + verify.rs + wep/campaign.rs + eviltwin/campaign.rs + "
+            "enterprise/campaign.rs + portal/campaign.rs",
             "wifit3-audit campaign tests: deauth::tests (14 mirrored from test_deauth.py), "
             "decloak::tests (11 mirrored from test_decloak.py), pbc::tests "
             "(2 mirrored from test_wps_pbc.py + 6 additions), pin::tests "
             "(45 mirrored/adapted from test_wps_campaign.py), saenguine::tests "
             "(12 mirrored + 2 additions), verify::tests (22: base/PSK/WEP from "
             "test_verify.py + VerifyPinCampaign), wep::campaign::tests "
-            "(4 mirrored from test_wep_campaign.py + 2 additions)",
-            "partial-phase-9",
+            "(4 mirrored from test_wep_campaign.py + 2 additions), eviltwin::punter::tests "
+            "(4 mirrored from test_punter.py), enterprise::tests (21 mirrored), "
+            "portal::tests (63 mirrored)",
+            "ported-phase-9",
             "Campaigns are explicit typed objects with button_id/label/visibility gates "
             "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, WpsPbcCampaign, "
             "WpsCampaign, PmkidHarvestAttack, SaeCommitCampaign, VerifyPskCampaign, "
-            "VerifyWepCampaign, VerifyPinCampaign, WepCampaign so far); the Focus button "
-            "registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with the remaining families "
-            "(eviltwin, enterprise, portal).",
+            "VerifyWepCampaign, VerifyPinCampaign, WepCampaign, EvilTwinCampaign, "
+            "EnterpriseCampaign, PortalCampaign); the Focus button registry "
+            "(BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with Phase 11 TUI integration.",
         ),
         "identity probes": (
             "crates/wifit3-audit/src/probe/{mod,base,ap_probe,wps_m1,broadcom_wps}.rs + "
