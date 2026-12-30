@@ -1637,18 +1637,36 @@ A complete plan must list backlog work so it is not forgotten, but must not sile
 | AP count in encryption/channel filters | planned UI improvement | derive counts from scanner snapshot |
 | Drag/drop arbitrary `.pcap/.cap` into capture directory and auto-index by contents | planned | keep distinct from existing explicit `CaptureImport` behavior |
 | Auto-decloak known APs | opt-in planned | preserve user setting and candidate confirmation; no implicit network TX on app load by default |
-| Enterprise EAP-MSCHAPv2 / PEAP | planned/undecided | separate data model and explicit policy gate; not HC22000-only |
+| Enterprise EAP-MSCHAPv2 / PEAP | ported-phase-9 (via LIVE HEAD) | ported in batch 17 from the live tree (absent from the baseline): `wifit3-audit::eap` + `::enterprise`, 108 tests. Real TLS is a typed gap (`TlsBridge` seam + `FakeTlsBridge`; `CertError::NoTlsStack`) — no TLS crate, no openssl CLI; cleartext GTC/MD5 capture is real and tested |
 | Windows timer precision experiment | planned performance investigation | measure CPU/battery before adopting |
 | AutoDeauth settings modal / Focus TX method dropdown | planned UI | expose typed settings only after policy/authorization review |
 | Remappable keybindings | planned UI | config schema + conflict detection |
 | Preferences full-screen mode | planned UI | UX change, not required for feature parity |
 | Per-channel RX compare script | planned tooling | include in maintainer lab suite |
 | Very large wordlist seeking | planned performance | use bounded streaming and byte offsets, not load entire list |
-| Captive Portal | undecided | no parity requirement; separate product/safety review |
+| Captive Portal | ported-phase-9 (via LIVE HEAD) | ported in batch 17 from the live tree (absent from the baseline): `wifit3-audit::portal` (netstack ARP/IP/UDP/TCP/DHCP/DNS/HTTP/captive + responder + campaign), 63 tests; PSK verification reuses the hashcat-identical `crackable_pairs`→`hc22000_line`→`psk_matches` path |
 | Online brute-force campaign | undecided | not porting requirement; exclude unless separately approved and scoped |
 | Multi-threaded CPU Crack | deferred | keep single-thread behavior initially; benchmark before enabling parallelism |
 | Hashcat v3 nonce correction before hashcat 8 | deferred compatibility item | document supported external Hashcat versions; don't silently change hashes |
 | WPS improvement bundle | deferred | keep known tests/capabilities; no scope creep |
+
+**Decision record — Phase 9 is a two-lineage composite (drift review, 2026-12-31).** The
+live tree (`9f018fe2`) and the pinned audit baseline (`64be4a3e`) are **not** linear: they
+diverge from merge-base `a8f5fc82` (`wifit3 0.7.3+termux.1`). The baseline side merged
+upstream `derv82/wifit3@ec59ca7b` (0.9.0: SAE/WPA3, rtl8852au/rt2870, WEP refactor; ~420
+files), while the live side added the EAP/enterprise/portal stack, WPS-relentless and radio
+fixes (~38 files) at version 0.7.3. Phase 9 therefore ports from **both** lines and records
+the source per file: baseline for WEP/SAE/storage/driver registry, LIVE HEAD for
+`pbc`/`pin`/`wps/{enrollee,registrar}`/`eap`/`enterprise`/`portal`. Consequence for Phase 14:
+a single diff against the baseline is **not** valid — Rust will read as "over" (eap/
+enterprise/portal/pin-relentless), "different" (WEP refactor) and "under" (baseline-only SAE
+suite, rt2870/rtl8852au) at once. Phase 14 must either merge the 30 live commits into the
+reference line or re-pin Rust-as-composite as the new reference; 10 files drift on **both**
+sides (`campaigns/pin.py`, `chips/driver.py`, `chips/mt7601u/*`, `ui/app.py`,
+`ui/focus_model.py`, `ui/screens/focus_v2/{campaign_controls,screen}.py`,
+`wlan/{interface,sink}.py`) and will conflict on any future reconcile. Ralink firmware blobs
+also drift by byte (live 4096 B per-chip vs baseline 8192 B shared `rt2870.bin`) — one
+canonical set must be chosen before the Phase 13 manifest is finalised.
 
 ### 34.3 Research notes that must not be interpreted as shipped code
 
