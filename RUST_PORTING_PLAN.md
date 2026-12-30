@@ -2926,6 +2926,34 @@ Batch 13 — WpsPbcCampaign opportunistic PBC capture:
 - Local: fmt + clippy (`-D warnings`) clean on the three touched crates. CI
   run 52730709321 on commit `0015d20` (PR #4) green on all 7 jobs.
 
+Batch 14 — WpsCampaign PIN sweep:
+
+- `wifit3-audit::pin::WpsCampaign` (from `campaigns/pin.py`, live HEAD
+  `9f018fe2`): full takeover of the Python 886-line campaign — campaign state
+  JSON (`.run` state, save-every-16, resume verify/rotation/reset, bssid
+  default on load while `load_run_state` stays strict), `WpsInput`, progress /
+  ETA helpers, known/OUI-seeded common list, common → first-half →
+  second-half sweeps, dead-first-half skipping, single-attempt half testing
+  over the injectable `PinAttemptFn`, PixieDust half/full results with a
+  detached std worker thread polled over `mpsc` (stop abandons the handle
+  without joining), lost-reply retry bounded by `MAX_TIMEOUT_RETRIES` on
+  NACKing APs, refusal bail (`REFUSAL_BAIL`) with relentless mode (MAC
+  rotation/wrap/no-bail/permanent-lock escape), `LockTracker` lock handling
+  with measured backoff and `MAX_LOCKS_NO_PROGRESS` bail, lease/association/
+  transport setup and idempotent teardown + state save. Live process-pool
+  tests adapted to std-thread worker/abandon + teardown idempotence; UI
+  status-markup cases left to the TUI.
+- `wifit3-wireless` `radio.rs`: defaulted `RadioLease::enter_active_monitor`
+  and `RadioInterface::acks_seen`; `wps/lock.rs` grew
+  `has_observed()`/`observed_durations()`; `wps/pixie.rs` grew
+  `PixieMode::name()`; `wifit3-audit` gained `serde_json` for `.run` state.
+- Tests: `pin::tests` 45 green (mirroring the live PIN tests plus additions);
+  `wifit3-audit` 268 green; `wifit3-wireless` 10 green.
+- Ledger: `campaigns/pin.py` → `ported` (`PHASE9_PORTED`); audit rows
+  updated; `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on the three touched crates. CI
+  run 52751629018 on commit `b645c07` (PR #4) green on all 7 jobs.
+
 
 ---
 
