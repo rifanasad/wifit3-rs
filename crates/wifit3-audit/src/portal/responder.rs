@@ -445,6 +445,12 @@ impl PortalAp {
         self.running
     }
 
+    /// Whether stray ToDS data draws a reason-7 kick (off on a same-BSSID
+    /// twin; [`crate::portal::steering::PortalSteering`] owns those kicks).
+    pub fn stray_deauth(&self) -> bool {
+        self.stray_deauth
+    }
+
     // ----- the campaign loop's cadence ---------------------------------------
 
     /// Drain queued RX frames for up to `timeout`, answering each like the
