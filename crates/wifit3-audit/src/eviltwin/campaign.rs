@@ -333,7 +333,7 @@ impl Campaign for EvilTwinCampaign {
 
     fn loop_body(&mut self, cx: &mut CampaignContext) -> Result<(), String> {
         self.captures_before_start = self.crackable_captures();
-        let record_m1: Arc<dyn Fn(&[u8]) + Send + Sync> = {
+        let record_m1: super::fake_ap::RecordM1 = {
             let array = Arc::clone(&self.array);
             Arc::new(move |frame: &[u8]| array.record_injected_eapol(frame))
         };

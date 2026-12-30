@@ -326,12 +326,12 @@ impl FakeAP {
         let subtype = pkt.base.subtype_id;
         if subtype == 0x04 {
             self.on_probe(pkt, &client);
-        } else if raw[4..10] != self.bssid {
-            return;
-        } else if subtype == 0x0b {
-            self.on_auth(raw, &client);
-        } else if subtype == 0x00 || subtype == 0x02 {
-            self.on_assoc(pkt, &client);
+        } else if raw[4..10] == self.bssid {
+            if subtype == 0x0b {
+                self.on_auth(raw, &client);
+            } else if subtype == 0x00 || subtype == 0x02 {
+                self.on_assoc(pkt, &client);
+            }
         }
     }
 
