@@ -30,7 +30,13 @@ pub use pin::{
     CampaignState, WpsCampaign, WpsInput, compact_count, fmt_eta, load_run_state, run_progress_line,
 };
 pub use pmkid::{PmkidFail, PmkidHarvestAttack};
-pub use portal::{PortalSteering, PortalTemplates};
+pub use portal::{
+    ClockFn, DEFAULT_PORTAL_BUTTON_TEXT, DEFAULT_PORTAL_MESSAGE, DEFAULT_PORTAL_TITLE,
+    HandshakeLookup, PortalAp, PortalApOptions, PortalApStats, PortalCampaign, PortalClientPhase,
+    PortalClientProgress, PortalHarvest, PortalInput, PortalNet, PortalSteering, PortalTemplates,
+    PskFn, Reply, SteerCard, default_portal_dir, open_assoc_resp, open_beacon_clone,
+    save_portal_psk, seed_portal_dir, verify_psk,
+};
 pub use probe::{BaseApProbe, ProbeResult, WpsM1Probe, probe_ap};
 pub use saenguine::SaeCommitCampaign;
 pub use verify::{VerifyOutcome, VerifyPinCampaign, VerifyPskCampaign, VerifyWepCampaign};
