@@ -15,8 +15,9 @@
 //! 2. No new crates: RSA needs arbitrary-precision arithmetic; the workspace dependency set
 //!    has no bigint crate, and `wifit3-crypto`'s modular exponentiation is specialised to the
 //!    fixed DH group prime, not general RSA moduli.
-//! 3. CI gate: spawning the `openssl` CLI or `dlopen`ing libcrypto is rejected, which is how
-//!    the baseline avoids `cryptography`/`pyOpenSSL` — the same wall applies here.
+//! 3. CI gate: spawning the `openssl` CLI or dynamically loading libcrypto at runtime is
+//!    rejected, which is how the baseline avoids `cryptography`/`pyOpenSSL` — the same wall
+//!    applies here.
 //!
 //! So [`load_or_create`] is a typed seam: it validates the requested identity exactly like
 //! the baseline, then fails closed with [`CertError::NoTlsStack`]. A future phase with a TLS
