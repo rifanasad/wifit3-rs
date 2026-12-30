@@ -273,6 +273,21 @@ impl EvilTwinCampaign {
     pub fn stats(&self) -> Option<FakeApStats> {
         self.fakeap.as_ref().map(|fakeap| fakeap.stats())
     }
+
+    /// True when the twin BSSID equals the target's (spoofing mode).
+    pub fn same_bssid(&self) -> bool {
+        self.same_bssid
+    }
+
+    /// The twin's BSSID (lowercase colon hex).
+    pub fn twin_bssid(&self) -> &str {
+        &self.twin_bssid
+    }
+
+    /// The cloned twin beacon frame.
+    pub fn twin_beacon(&self) -> &[u8] {
+        &self.twin_beacon
+    }
 }
 
 impl Campaign for EvilTwinCampaign {
