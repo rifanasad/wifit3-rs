@@ -1196,6 +1196,26 @@ mod tests {
     }
 
     #[test]
+    fn dhcp_request_without_offer_or_requested_ip_still_commits() {
+        let (mut ap, mut iface) = portal(1, PortalApOptions::new());
+        associate(&mut ap, &mut iface);
+        let base = iface.sent().len();
+        // A REQUEST with neither a pending offer nor a requested address:
+        // the baseline's _commit falls through to a fresh allocation, so an
+        // ACK (not a NAK) comes back.
+        let request = data_frame(&CLIENT, 0x0800, &dhcp_ip(3, None));
+        ap.handle_packet(&mut iface, &parse(&request));
+        let sent = iface.sent();
+        assert_eq!(sent.len(), base + 1);
+        let (_, payload) = reply_payload(&sent[base]);
+        let ip = netstack::ip::parse_ipv4(&payload).expect("ip");
+        let udp = netstack::udp::parse_udp(&ip.payload).expect("udp");
+        let msg = netstack::dhcp::parse_dhcp(&udp.payload).expect("dhcp");
+        assert_eq!(msg.msg_type, Some(5)); // ACK
+        assert_eq!(ap.stats().clients["02:aa:bb:cc:dd:ee"].ip, Some("10.42.42.2".to_string()));
+    }
+
+    #[test]
     fn stray_tods_data_is_deauthed_while_fromds_and_bad_llc_are_not() {
         let (mut ap, mut iface) = portal(1, PortalApOptions::new());
         // ToDS data from a non-associated client -> deauth reason 7.
