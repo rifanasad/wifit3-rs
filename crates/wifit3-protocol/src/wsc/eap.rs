@@ -47,10 +47,17 @@ pub fn eap_identity_response(eap_id: u8, identity: &[u8]) -> Vec<u8> {
 }
 
 pub fn eap_wsc_response(eap_id: u8, opcode: u8, wsc_attrs: &[u8]) -> Vec<u8> {
+    eap_wsc_response_with_flags(eap_id, opcode, 0x00, wsc_attrs)
+}
+
+/// EAP-Response carrying a WFA SimpleConfig body with an explicit WSC flags
+/// byte: a zero-length fragmented message sets Length + More Fragments and a
+/// declared length of 0 (the Broadcom wps_monitor first-fragment probe).
+pub fn eap_wsc_response_with_flags(eap_id: u8, opcode: u8, flags: u8, wsc_attrs: &[u8]) -> Vec<u8> {
     let mut body = vec![EAP_TYPE_EXPANDED];
     body.extend_from_slice(&WFA_VENDOR_ID);
     body.extend_from_slice(&WFA_VENDOR_TYPE_SIMPLECONFIG);
-    body.extend_from_slice(&[opcode, 0x00]);
+    body.extend_from_slice(&[opcode, flags]);
     body.extend_from_slice(wsc_attrs);
     eapol_eap(EAP_RESPONSE, eap_id, &body)
 }

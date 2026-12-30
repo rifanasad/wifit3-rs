@@ -70,6 +70,16 @@ pub fn random_client_mac() -> Result<[u8; 6]> {
     Ok(out)
 }
 
+/// Random lowercase-hex token (`os.urandom(n).hex()`): `2 * n` hex characters.
+pub fn random_hex_token(bytes: usize) -> Result<String> {
+    let random = os_random(bytes).map_err(|_| ProtocolError::RandomUnavailable)?;
+    let mut out = String::with_capacity(bytes * 2);
+    for byte in &random {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

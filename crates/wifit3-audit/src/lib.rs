@@ -1,11 +1,48 @@
-//! Workflow audit trail and default log redaction.
+//! Workflow audit trail, campaign lifecycle and default log redaction.
 //!
 //! Plan sections 9 and 27 require task start/stop/result records that never leak
 //! credentials, keys or identifying network data in logs or debug bundles. The
-//! bounded in-memory trail here is the pure foundation; persistent rotation and
-//! the workflow state machines arrive with Phases 9 and 13.
+//! bounded in-memory trail here is the pure foundation; the campaign state
+//! machines (`campaign`) arrive with Phase 9, persistent rotation with Phase 13.
 
 use std::collections::VecDeque;
+
+pub mod campaign;
+pub mod csa;
+pub mod deauth;
+pub mod decloak;
+pub mod eap;
+pub mod enterprise;
+pub mod eviltwin;
+pub mod pbc;
+pub mod pin;
+pub mod pmkid;
+pub mod portal;
+pub mod probe;
+pub mod saenguine;
+pub mod treelog;
+pub mod verify;
+pub mod wep;
+pub mod wps;
+
+pub use campaign::{Campaign, CampaignContext, CampaignSlot, IfaceSelector, LogSink, LogWriter};
+pub use deauth::{DeauthBroadcastOnce, DeauthCampaign, DeauthClientOnce, DeauthResult};
+pub use decloak::{DecloakCampaign, DecloakInput, KnownDecloakCampaign, candidates_from_sibling};
+pub use pbc::{EnrolleeAttempt, WpsPbcCampaign};
+pub use pin::{
+    CampaignState, WpsCampaign, WpsInput, compact_count, fmt_eta, load_run_state, run_progress_line,
+};
+pub use pmkid::{PmkidFail, PmkidHarvestAttack};
+pub use portal::{
+    ClockFn, DEFAULT_PORTAL_BUTTON_TEXT, DEFAULT_PORTAL_MESSAGE, DEFAULT_PORTAL_TITLE,
+    HandshakeLookup, PortalAp, PortalApOptions, PortalApStats, PortalCampaign, PortalClientPhase,
+    PortalClientProgress, PortalHarvest, PortalInput, PortalNet, PortalSteering, PortalTemplates,
+    PskFn, Reply, SteerCard, default_portal_dir, open_assoc_resp, open_beacon_clone,
+    save_portal_psk, seed_portal_dir, verify_psk,
+};
+pub use probe::{BaseApProbe, ProbeResult, WpsM1Probe, probe_ap};
+pub use saenguine::SaeCommitCampaign;
+pub use verify::{VerifyOutcome, VerifyPinCampaign, VerifyPskCampaign, VerifyWepCampaign};
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 

@@ -9,4 +9,14 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde_json.workspace = true
+tracing.workspace = true
+wifit3-crypto.workspace = true
+wifit3-fingerprint.workspace = true
+wifit3-protocol.workspace = true
+wifit3-storage.workspace = true
 wifit3-types.workspace = true
+wifit3-wireless.workspace = true
+
+[dev-dependencies]
+tracing-subscriber.workspace = true

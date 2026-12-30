@@ -30,7 +30,7 @@ FEATURE_DOMAINS = [
     ("Vault", "capture index, CURRENT/STALE/NOT VERIFIED PSK status, nickname, manually-added credentials, imported keys, job persistence, auto-crack, multiple candidate keys, wordlist history/exhaustion", "vault/storage"),
     ("Cracking adapters", "internal CPU WPA PSK, SAE CPU, Hashcat, Hashcat console/process, Hashcat keypress control, Hashtopolis API; optional external tool discovery", "vault/process"),
     ("Job lifecycle", "queued/running/success/failure/error/stopped, pause/resume/skip/stop/clear, singleton jobs, killable/adoptable jobs, resume/reconcile after app restart, progress and logs", "jobs"),
-    ("Audit workflow", "explicit campaigns, eligibility reason, exclusive radio resource, active campaign ownership, start/progress/stop/final result, event correlation", "workflow"),
+    ("Audit workflow", "explicit campaigns, identity probes, WPS attack primitives, eligibility reason, exclusive radio resource, active campaign ownership, start/progress/stop/final result, event correlation", "workflow"),
     ("UI", "Splash, Scanner, Focus, packet dashboard, campaign controls, client list, AP/router/card endpoint, Decloak/EvilTwin dialogs, Verify menu, Vault drawer/tables/rows/job pane, handshake/hashline/SAE views, preferences, themes, path picker, clipboard, toasts, focus and key bindings", "TUI"),
     ("OS integration", "Termux FD handoff, Termux permission prompt, Linux udev + modprobe, Windows WinUSB / WDI and PnP, macOS device access, terminal and clipboard adapters", "platform"),
     ("Maintainer UX", "USB capture recording, driver replay, PCAP slicer, register/table extraction, baseline comparison, RX/TX/ACK labs, firmware checks, release versioning", "developer tools"),
@@ -518,6 +518,105 @@ def split_top_level(text: str) -> list[str]:
     return out
 
 
+PHASE9_FEATURES = {
+    "Audit workflow": {
+        "explicit campaigns": (
+            "crates/wifit3-audit/src/deauth.rs + decloak.rs + pbc.rs + pmkid.rs + "
+            "pin.rs + saenguine.rs + verify.rs + wep/campaign.rs + eviltwin/campaign.rs + "
+            "enterprise/campaign.rs + portal/campaign.rs",
+            "wifit3-audit campaign tests: deauth::tests (14 mirrored from test_deauth.py), "
+            "decloak::tests (11 mirrored from test_decloak.py), pbc::tests "
+            "(2 mirrored from test_wps_pbc.py + 6 additions), pin::tests "
+            "(45 mirrored/adapted from test_wps_campaign.py), saenguine::tests "
+            "(12 mirrored + 2 additions), verify::tests (22: base/PSK/WEP from "
+            "test_verify.py + VerifyPinCampaign), wep::campaign::tests "
+            "(4 mirrored from test_wep_campaign.py + 2 additions), eviltwin::punter::tests "
+            "(4 mirrored from test_punter.py), enterprise::tests (21 mirrored), "
+            "portal::tests (63 mirrored)",
+            "ported-phase-9",
+            "Campaigns are explicit typed objects with button_id/label/visibility gates "
+            "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, WpsPbcCampaign, "
+            "WpsCampaign, PmkidHarvestAttack, SaeCommitCampaign, VerifyPskCampaign, "
+            "VerifyWepCampaign, VerifyPinCampaign, WepCampaign, EvilTwinCampaign, "
+            "EnterpriseCampaign, PortalCampaign); the Focus button registry "
+            "(BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with Phase 11 TUI integration.",
+        ),
+        "identity probes": (
+            "crates/wifit3-audit/src/probe/{mod,base,ap_probe,wps_m1,broadcom_wps}.rs + "
+            "crates/wifit3-wireless/src/station.rs + crates/wifit3-protocol/src/wsc/eap.rs",
+            "wifit3-audit probe::tests (19: 4 ap_probe, 7 wps_m1, 8 broadcom_wps) + "
+            "wifit3-wireless station::tests WlanTransport cases (3) + protocol eap "
+            "framing via the broadcom fragment tests",
+            "ported-phase-9",
+            "Active AP identity probes: probe_ap runs applicable BaseApProbe instances and "
+            "returns the first ok or joined failures; WpsM1Probe leases channel+BSSID, sets "
+            "the WPS registrar assoc trailer IE, associates (2 attempts), and triggers an "
+            "M1 over WlanTransport (EAPOL-Start resend loop, Identity response, NACK-on-M1 "
+            "with 0.5s EAP-Failure wait) before applying WSC M1 attributes; broadcom_wps "
+            "classifies zero-length first-fragment replies (EAP-Failure/reason-0 deauth -> "
+            "wps_monitor, FRAG_ACK -> hostapd, else inconclusive) while skipping retransmitted "
+            "WSC_START; WlanTransport keeps only AP->us frames in a 64-entry drop-oldest RX "
+            "queue fed by RadioInterface callbacks; both probes always send the leaving deauth.",
+        ),
+        "WPS attack primitives": (
+            "crates/wifit3-audit/src/wps/{mod,pins,known_pins,lock,wps_algos,pixie,registrar,enrollee}.rs",
+            "wifit3-audit wps::tests (60: pins 3, known_pins 1, lock 3, wps_algos 13, "
+            "pixie 20, registrar 11, enrollee 9)",
+            "ported-phase-9",
+            "WPS utility layer and live state machines: PIN keyspace helpers and COMMON_PINS; "
+            "ranked default-PIN engine with nine BSSID generators, six priority tiers (model, "
+            "OUI pins, OUI algorithms, SSID patterns, vendor gate + 14 fallback rules, broad "
+            "chipset) and hand-written regex-equivalent matchers over the embedded wps_pindb; "
+            "lockout strike/backoff tracker; offline PixieDust recovery (null, static/nonce-reuse, "
+            "Ralink LFSR, RTL819x glibc timestamp incl. post-2038 seeds, bounded eCos "
+            "simple/simplest/Knuth); the external-Registrar PIN state machine (WpsRegistrar: "
+            "EAPOL open, M1-M8 exchange, outcome taxonomy, config-error NACK, active refusal) "
+            "and the PBC enrollee state machine (WpsEnrollee: process-global UUID_E, M1-M8, "
+            "teardown NACK, 5s patient msg_timeout). The opportunistic PBC capture campaign "
+            "(WpsPbcCampaign), VerifyPinCampaign, and the full PIN sweep campaign "
+            "(WpsCampaign, pin::tests 45) are ported.",
+        ),
+        "exclusive radio resource": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: mutex_refuses_a_second_campaign, "
+            "second_campaign_refused_while_first_drains, stop_is_idempotent_after_completion",
+            "ported-phase-9",
+            "CampaignSlot is the radio mutex (the baseline's class-level `active` slot as an "
+            "explicit owned object): at most one campaign owns the radio; a finished campaign "
+            "is reaped lazily so the next run() may claim it.",
+        ),
+        "active campaign ownership": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: start_claims_radio_then_stop_releases_it, "
+            "request_stop_holds_slot_until_teardown_ends, "
+            "teardown_runs_on_natural_completion_without_stop",
+            "ported-phase-9",
+            "The active campaign owns the slot until its loop + teardown finish; teardown runs "
+            "on natural completion, user stop, and contained crash alike (worker thread with "
+            "Arc<AtomicBool> stop/done, ADR-0002 std threads only).",
+        ),
+        "eligibility reason": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: gating_defaults_hide_campaigns",
+            "ported-phase-9",
+            "visible/ineligible_reason are type-level gates (baseline classmethods, `where "
+            "Self: Sized`) the Focus button row derives from; the base hides every campaign "
+            "and reports no reason until per-campaign ports override them.",
+        ),
+        "start/progress/stop/final result": (
+            "crates/wifit3-audit/src/campaign.rs",
+            "wifit3-audit campaign tests: crash_in_run_is_contained_and_releases_radio, "
+            "crash_in_teardown_still_releases_radio, a_channel_gate_aborts_before_the_loop, "
+            "a_panic_in_the_loop_is_contained, the_log_sink_receives_campaign_messages",
+            "partial-phase-9",
+            "run/stop/request_stop/done lifecycle with the UI log sink, the injectable channel "
+            "gate (array.select_iface stand-in until the Phase 6 wireless engine) and "
+            "crash-contained teardown; per-campaign progress rendering lands with each "
+            "campaign port (status rendering itself stays with the TUI layer, Phase 11).",
+        ),
+    },
+}
+
 def build_feature_parity() -> bytes:
     header = ["domain", "feature", "rust_subsystem", "rust_path", "rust_test", "status", "evidence"]
     rows = []
@@ -530,6 +629,8 @@ def build_feature_parity() -> bytes:
                 path, test, status, evidence = PHASE3_FEATURES[domain][feat]
             elif domain in PHASE7_FEATURES and feat in PHASE7_FEATURES[domain]:
                 path, test, status, evidence = PHASE7_FEATURES[domain][feat]
+            elif domain in PHASE9_FEATURES and feat in PHASE9_FEATURES[domain]:
+                path, test, status, evidence = PHASE9_FEATURES[domain][feat]
             elif domain == "UI":
                 path = SUBSYSTEM_RUST[subsystem]
                 status = "headless-registry-stub-phase-1"

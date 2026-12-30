@@ -1637,18 +1637,36 @@ A complete plan must list backlog work so it is not forgotten, but must not sile
 | AP count in encryption/channel filters | planned UI improvement | derive counts from scanner snapshot |
 | Drag/drop arbitrary `.pcap/.cap` into capture directory and auto-index by contents | planned | keep distinct from existing explicit `CaptureImport` behavior |
 | Auto-decloak known APs | opt-in planned | preserve user setting and candidate confirmation; no implicit network TX on app load by default |
-| Enterprise EAP-MSCHAPv2 / PEAP | planned/undecided | separate data model and explicit policy gate; not HC22000-only |
+| Enterprise EAP-MSCHAPv2 / PEAP | ported-phase-9 (via LIVE HEAD) | ported in batch 17 from the live tree (absent from the baseline): `wifit3-audit::eap` + `::enterprise`, 108 tests. Real TLS is a typed gap (`TlsBridge` seam + `FakeTlsBridge`; `CertError::NoTlsStack`) — no TLS crate, no openssl CLI; cleartext GTC/MD5 capture is real and tested |
 | Windows timer precision experiment | planned performance investigation | measure CPU/battery before adopting |
 | AutoDeauth settings modal / Focus TX method dropdown | planned UI | expose typed settings only after policy/authorization review |
 | Remappable keybindings | planned UI | config schema + conflict detection |
 | Preferences full-screen mode | planned UI | UX change, not required for feature parity |
 | Per-channel RX compare script | planned tooling | include in maintainer lab suite |
 | Very large wordlist seeking | planned performance | use bounded streaming and byte offsets, not load entire list |
-| Captive Portal | undecided | no parity requirement; separate product/safety review |
+| Captive Portal | ported-phase-9 (via LIVE HEAD) | ported in batch 17 from the live tree (absent from the baseline): `wifit3-audit::portal` (netstack ARP/IP/UDP/TCP/DHCP/DNS/HTTP/captive + responder + campaign), 63 tests; PSK verification reuses the hashcat-identical `crackable_pairs`→`hc22000_line`→`psk_matches` path |
 | Online brute-force campaign | undecided | not porting requirement; exclude unless separately approved and scoped |
 | Multi-threaded CPU Crack | deferred | keep single-thread behavior initially; benchmark before enabling parallelism |
 | Hashcat v3 nonce correction before hashcat 8 | deferred compatibility item | document supported external Hashcat versions; don't silently change hashes |
 | WPS improvement bundle | deferred | keep known tests/capabilities; no scope creep |
+
+**Decision record — Phase 9 is a two-lineage composite (drift review, 2026-12-31).** The
+live tree (`9f018fe2`) and the pinned audit baseline (`64be4a3e`) are **not** linear: they
+diverge from merge-base `a8f5fc82` (`wifit3 0.7.3+termux.1`). The baseline side merged
+upstream `derv82/wifit3@ec59ca7b` (0.9.0: SAE/WPA3, rtl8852au/rt2870, WEP refactor; ~420
+files), while the live side added the EAP/enterprise/portal stack, WPS-relentless and radio
+fixes (~38 files) at version 0.7.3. Phase 9 therefore ports from **both** lines and records
+the source per file: baseline for WEP/SAE/storage/driver registry, LIVE HEAD for
+`pbc`/`pin`/`wps/{enrollee,registrar}`/`eap`/`enterprise`/`portal`. Consequence for Phase 14:
+a single diff against the baseline is **not** valid — Rust will read as "over" (eap/
+enterprise/portal/pin-relentless), "different" (WEP refactor) and "under" (baseline-only SAE
+suite, rt2870/rtl8852au) at once. Phase 14 must either merge the 30 live commits into the
+reference line or re-pin Rust-as-composite as the new reference; 10 files drift on **both**
+sides (`campaigns/pin.py`, `chips/driver.py`, `chips/mt7601u/*`, `ui/app.py`,
+`ui/focus_model.py`, `ui/screens/focus_v2/{campaign_controls,screen}.py`,
+`wlan/{interface,sink}.py`) and will conflict on any future reconcile. Ralink firmware blobs
+also drift by byte (live 4096 B per-chip vs baseline 8192 B shared `rt2870.bin`) — one
+canonical set must be chosen before the Phase 13 manifest is finalised.
 
 ### 34.3 Research notes that must not be interpreted as shipped code
 
@@ -2366,6 +2384,660 @@ Batch 4 — auto-crack wiring completes the offline job layer: the baseline's
   (`persist/vault.py` `skeleton-partial` → `ported` with the channel note;
   `--check` passes). CI run 52147758445 on commit `498c1cc` (PR #3) green on
   all 7 jobs.
+
+Phase 8 merged to `main` via PR #3 as merge commit `f8716aa`; the `main` CI run
+52148924231 is green on all 7 jobs.
+
+### 41.9 Phase 9 progress (branch `phase9-campaigns`)
+
+Batch 1 — the campaign workflow boundary: the radio-owning attack base class
+lands in `wifit3-audit`, engine-pure and UI-independent (plan §16 Phase 9, §9).
+
+- `wifit3-audit::campaign` (from `campaigns/campaign.py`): the `Campaign` trait
+  (identity + button metadata, the type-level `visible`/`ineligible_reason`
+  gates, `loop_body`/`teardown`/`check_auto_stop`) and the `CampaignSlot` radio
+  mutex with its driver: worker thread, cooperative stop, exit-driven teardown
+  on natural completion / user stop / crash alike, and lazy reaping so the next
+  `run()` claims a freed radio. The baseline's class-level `active` slot becomes
+  an explicit owned object; its `array.select_iface(ap.channel)` gate becomes an
+  injectable `IfaceSelector` (the Phase 6 wireless engine supplies the real one;
+  a plain `run()` is ungated, mirroring `array=None`).
+- Typed differences recorded: asyncio tasks become std threads with
+  `Arc<AtomicBool>` stop/done signals (ADR-0002); `check_auto_stop` is consulted
+  inside the campaign's own loop at the baseline's await-equivalent points
+  instead of from a UI tick (the UI cannot call instance methods on a
+  thread-owned campaign) — the observable stop end is identical; Python
+  exceptions become `Result`s and panics, both contained by the driver and
+  logged like the baseline's `logger.exception`; status/headline rendering
+  (`status_headlines`/`status_under_card`/`status_under_dash`) stays with the
+  TUI layer — the baseline itself marks those properties an unfinished pass
+  whose rendering "deliberately stays in `ui.focus_model`".
+- Tests: `tests/campaigns/test_campaign_base.py` mirrored 1:1 (8 tests: mutex
+  refusal, drain refusal, natural-completion teardown, contained `_loop` and
+  teardown crashes with the baseline's log substrings via a capturing tracing
+  subscriber, request-stop slot retention, idempotent stop) plus four additions
+  (channel-gate abort, panic containment, gating defaults, log-sink delivery).
+  `wifit3-audit`: 15 tests green, run repeatedly for timing flakiness.
+- Feature ledger: the four coverable "Audit workflow" rows are now
+  `ported/partial-phase-9` (`exclusive radio resource`, `active campaign
+  ownership`, `eligibility reason`, `start/progress/stop/final result`);
+  `explicit campaigns` (the button registry) and `event correlation` stay
+  `not-started` for later Phase 9 batches, as does per-campaign behaviour
+  (deauth/decloak/eviltwin/pin/pmkid/pbc/wps/wep/verify/saenguine), which lands
+  batch by batch on the same boundary.
+- Local: fmt + clippy (`-D warnings`) clean; audit registers regenerated
+  (`--check` passes, 67 files). CI run 52163771738 on commit `3933f5c` (PR #4)
+  green on all 7 jobs. PR #4 stays open until the Phase 9 batches complete,
+  following the Phase 8 pattern (one PR per phase, merged at completion).
+
+Batch 2 — the radio boundary and the first campaign family (deauth):
+
+- `wifit3-wireless::radio` (the campaign-facing slice of `wlan/array.py` +
+  `wlan/interface.py`): the `RadioArray` / `RadioLease` / `RadioInterface`
+  traits + `LeaseSpec`. This is plan §16 Phase 9's "workflow boundary": the
+  campaign state machines are engine-pure and drive the traits, while the real
+  multi-card implementation (leases, channel plans, packet pipeline, registries)
+  lands with Phase 6 behind hardware sign-off. Typed differences: the baseline's
+  `async with lease` becomes lease-`Drop`-release; `wait_until`/TX are blocking
+  calls on the campaign's worker thread; every `RadioArray` method is `&self`
+  (the real implementation keeps the baseline's event-loop aliasing with
+  interior mutability).
+- `wifit3-audit::deauth` (from `campaigns/deauth.py`): `DeauthCampaign`
+  (round-robin client bursts → broadcast deauth → CSA burst per round, stopping
+  only on a NEW crackable handshake; PMF-required/invalid targets go CSA-only;
+  the `visible`/`ineligible_reason` gates read `PSK_CAPTURE_AKMS` — now public —
+  and the beacon presence rule), the `deauth_client`/`deauth_broadcast` TX
+  helpers with the per-direction ACK tally, and the `DeauthClientOnce`/
+  `DeauthBroadcastOnce` menu actions. `csa_target_channel` (which the baseline
+  keeps in `eviltwin/campaign.py`) landed in `audit::csa`; the eviltwin row
+  stays pending.
+- `wifit3-audit::treelog` (from `campaigns/treelog.py`): the tree-connector
+  markup family with the baseline's exact strings + `rich.markup.escape`.
+- Tests: `test_deauth.py` mirrored 14/14 through a recording fake radio
+  (`FakeArray`/`FakeIface` behind `Arc<Mutex<>>`, hooks firing exactly where
+  the baseline's driver-mock `side_effect`s fire): round-robin order, the
+  pre-existing-handshake rule, no-clients broadcast, replaced-capture
+  identity, mixed-offer PMKID exclusion, the visibility/ineligibility gates,
+  CSA-burst ordering + IE presence, both PMF CSA-only paths, unicast-ACK NAV,
+  per-direction tally, group-frame NAV-zero broadcast — plus the two menu
+  actions' log lines. `wifit3-audit`: 34 tests green.
+- Audit registers: `PHASE9_PORTED` added (`campaigns/campaign.py` — missed in
+  batch 1, fixed here — `campaigns/treelog.py`, `campaigns/deauth.py` →
+  `ported`; `--check` passes, 67 files).
+- Local: fmt + clippy (`-D warnings`) clean across audit/wireless/types;
+  `cargo check --workspace` clean. CI run 52168112736 on commit `69a4a48`
+  (PR #4) green on all 7 jobs.
+
+Batch 3 — the decloak family and the association boundary:
+
+- `wifit3-wireless::station` (new; the campaign-facing slice of
+  `wlan/station.py`): `AssocState` + the `Association` trait (open-system
+  auth + association against one AP). Same Phase 9 split as `radio`: the
+  campaign state machines are engine-pure and drive the trait, while the
+  real exchange (frame builders, RX matching, timeouts) lands with Phase 6.
+  The baseline's own decloak tests inject a fake `Association`, so the
+  campaign logic ports verbatim against the boundary. Supporting primitives:
+  `protocol::deauth::build_client_leaving`, `protocol::mac::random_hex_token`
+  (`os.urandom(n).hex()`), `protocol::ie::SSID_MAX_OCTETS` now public, and
+  `RadioArray::{guessid, decloak}` (the sink-backed reveal record).
+- `wifit3-audit::decloak` (from `campaigns/decloak.py`): `SIBLING_SUFFIXES`
+  + `candidates_from_sibling` (sibling SSID minus its band/type suffix, plus
+  every in-house suffix, deduped, ≤32 octets), `DecloakInput`,
+  `DecloakCampaign` (directed → broadcast probe sweeps, then the association
+  claim sweep — invented-SSID check, re-auth only after a deauth, client-
+  leaving announcement in the `finally`), and `KnownDecloakCampaign`
+  (remembered SSID, every method on). Typed differences: the reveal poll
+  watches `array.access_point(...)` instead of a live `ap.ssid` alias; the
+  association is the injectable `AssociationBuilder`; and the remembered-SSID
+  gate moves from the baseline's process-global `Config` read inside
+  `visible()` to construction — `KnownDecloakCampaign::new` returns `None`
+  when nothing is remembered, so the trait `visible` stays the hidden-AP
+  check the button grid renders.
+- Tests: `test_decloak.py` mirrored 11/11 (candidate generation ×4, probe
+  frame round-trips through the real parser ×2, association-sweep state
+  machine ×3 via a scripted fake, known-decloak gating ×2). `wifit3-audit`:
+  45 tests green (3× repeat, no timing flakes — the sweep tests inject the
+  association and never run the wall-clock probe loops). CI run 52171451989
+  on commit `e31fa3a` (PR #4) green on all 7 jobs.
+- Ledger: `campaigns/decloak.py` → `ported` (`PHASE9_PORTED`); the
+  `explicit campaigns` feature row moves not-started → partial-phase-9
+  (Deauth/Decloak/KnownDecloak are explicit typed campaigns with button_id
+  gates; the Focus button registry lands with the remaining families).
+  `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green.
+
+Batch 4 — the WEP suite foundation (store + fake-auth gate):
+
+- `wifit3-storage::wep_store` (from `wlan/wep_store.py`): the passive WEP
+  capture store — `RateTracker` (sliding-window events/second with decay),
+  unique-IV dedup per BSSID, the ARP-replay ring (`ARP_REQUEST_LENGTHS`
+  size heuristic, both DS directions, `ARP_RING_MAXLEN` cap), the broader
+  ChopChop chop-seed ring (`CHOP_MIN_LEN` runt gate), and the PTW
+  crack-sample buckets with the separate sample-rate ETA (samples gate
+  cracking, not unique IVs — the baseline's regression test is mirrored).
+  Typed differences: the injectable `now: Optional[float]` becomes
+  `Option<f64>` epoch seconds; `record` returns the `WepStats` by value
+  (the baseline hands back the same mutable object); BSSID keys are
+  lower-cased. The PTW cracker itself (`PtwCracker`, `rc4_keystream`,
+  `keystream_from_arp_cipher`) already landed with the Phase 1 offline
+  crypto (`wifit3-crypto::wep`).
+- `wifit3-wireless::radio` RX boundary (new surface the WEP suite needs):
+  `RxCallback` (`Arc<dyn Fn(Packet) + Send + Sync>` — the Phase 6 RX thread
+  calls it), `register_rx_callback`/`unregister_rx_callback` (opaque id;
+  the baseline unregisters by function identity) and `set_channel`. The
+  baseline's WEP mocks drive exactly this surface.
+- `wifit3-audit::wep::fake_auth` (from `campaigns/wep/fake_auth.py`): the
+  `aireplay-ng -1` gate — lazy `start` (RX watcher only, no auth),
+  `ensure_associated` with 3 silent auth rounds + 5s post-failure backoff +
+  log-once-per-episode + recovery log, and the RX reaction to
+  auth/assoc-resp/deauth replies addressed to our STA MAC (deauth/disassoc
+  drops the association belief → reactive re-auth). Typed differences: the
+  leased interface is passed per call (the campaign thread owns the lease),
+  the exchange is blocking, and the shared state lives behind
+  `Arc<Mutex<Inner>>` because the Phase 6 RX thread delivers into it; the
+  baseline's `asyncio.Lock` serialization degenerates to the single campaign
+  thread. The string phase (`idle|ready|...`) becomes the typed
+  `FakeAuthPhase`.
+- Tests: `test_wep_store.py` mirrored 19/19; `test_wep_fake_auth.py`
+  mirrored 11/11 (the 3 frame-builder tests are already covered by the
+  protocol `auth_assoc` port). The recovery test exercises the real RX path
+  from a second thread (the baseline patches `_auth_round`). `wifit3-audit`:
+  56 tests green (3× repeat); `cargo test --workspace` green (43 suites).
+- Ledger: `wlan/wep_store.py` and `campaigns/wep/fake_auth.py` → `ported`
+  (`PHASE9_PORTED`); `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide. CI run
+  52175457434 on commit `a482fe0` (PR #4) green on all 7 jobs.
+
+Batch 5 — the WEP IV engines (ARP replay + ChopChop):
+
+- `wifit3-audit::wep::arp_replay` (from `campaigns/wep/arp_replay.py`,
+  393 lines): the IV workhorse. Patient candidate trials (a multi-second
+  window before a candidate is blacklisted), the AP-echo correlation verdict
+  (FromDS + broadcast DA + SA==our STA — never the global IV count, the
+  regression the baseline documents), the ToDS re-addressing of captured
+  seeds, winner-stall handling (re-auth at 2s, demote at 6s), and the
+  climb-with-peak-memory rate controller (2s windows > the AP's relay lag,
+  EWMA-smoothed echo rate, settle-at-peak + periodic re-probe). Typed
+  differences: the asyncio task becomes the blocking `run()`/`run_once()` on
+  the campaign thread (`run_once` is one cooperative cycle — the tests drive
+  it directly, mirroring the baseline's `await asyncio.sleep(0)`
+  yield-polling); the echo counter + active/paused flags live behind an
+  `Arc<Mutex<..>>` for the Phase 6 RX thread; the tuning knobs the tests
+  shrink (`_WINDOW_S`, `_CTRL_START`, `_TRIAL_WINDOW`) are plain fields; the
+  stop log omits the unique-IV count (the engine doesn't hold the store).
+- `wifit3-audit::wep::chopchop` (from `campaigns/wep/chopchop.py`, 506
+  lines): the identity-by-construction byte-walk — the guess is stamped into
+  the candidate's destination MAC (`FF:rr:rr:rr:rr:GUESS`, sentinel bit in
+  byte 1) and read straight back out of the AP's relayed Addr1[5]; the
+  sentinel (guess 256, deliberately bad ICV) reports a non-vulnerable AP
+  instead of failing silently. Drop-short wall handling, the offline head
+  reconstruction (ARP: known-16 + AP-brute boundary byte; IP: version/IHL +
+  TOS brute with computed total-length, all CRC-confirmed against the
+  captured frame's own ICV), and the forged broadcast ARP handoff. The
+  live-AP probe is the injectable `ChopProbe` (the baseline's `probe` kwarg —
+  its tests inject a simulated AP the same way, so the byte-walk, the
+  tag-and-read-back mechanism, the wall/brute paths and the IP reconstruction
+  all run offline). Typed differences: the relay-read state (tag, accepted
+  guess, sentinel flag) lives behind an `Arc<Mutex<..>>` for the Phase 6 RX
+  thread; a `chop_last_byte_and_fixup` error (unreachable above the chop
+  floor) degrades to an unfixed-truncated candidate instead of raising; the
+  on_forged_arp callback's panics are contained by the campaign driver like
+  any campaign panic.
+- `wep/mod.rs`: the `WepStore` trait (arp_candidates/unique_count/
+  chop_candidates — the baseline's `WlanArray.wep_store` surface), implemented
+  for `wifit3_storage::wep_store::WepCaptureStore`.
+- Tests: `test_wep_arp_replay.py` mirrored 12/12 (log shapes, ToDS
+  re-addressing, lock-on, patience, IV-churn-without-echo, pause gate,
+  unassociated TX block, pause/resume, and the 5 controller cases);
+  `test_wep_chopchop.py` mirrored 13/13 (byte-walk recovery, silent-AP and
+  sentinel bails, tag-and-read-back end-to-end through a simulated relaying
+  AP, the wall + AP-brute boundary byte, IP-seed header reconstruction, the
+  store-driven loop, the succeed handoff, the in-flight stop regression, and
+  the 4 RX-matcher cases). The baseline's `@slow` loop test carries stale
+  log-shape assertions ("forging packet"/"ChopChop packet forged") the
+  current source no longer emits — the mirror asserts the source's actual
+  strings and notes the discrepancy in-test. `wifit3-audit`: 85 tests green
+  (3× repeat); `cargo test --workspace` green; fmt + clippy (`-D warnings`)
+  clean workspace-wide.
+- Ledger: `campaigns/wep/arp_replay.py` and `campaigns/wep/chopchop.py` →
+  `ported` (`PHASE9_PORTED`); `--check` passes, 67 files. The `WepCampaign`
+  orchestrator (`campaigns/wep/campaign.py`) stays pending for batch 6.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
+  --workspace` green (43 suites). CI run 52190019718 on commit `0991d23`
+  (PR #4) green on all 7 jobs.
+
+Batch 6 — the WEP "Generate IVs" campaign orchestrator:
+
+- `wifit3-audit::wep::campaign` (from `campaigns/wep/campaign.py`, 244
+  lines): the single thing the Generate IVs button drives. Campaign-lifetime
+  lease (STA MAC + channel shared by fake-auth/replay/chopchop), the
+  fake-auth + ARP-replay lifecycle, the ~3s PTW crack cadence feeding
+  `PtwCracker` from the capture store, the win path (green key badge +
+  `ap.wep_key` + stop transmitting), and the ChopChop sub-mode as a
+  foreground slice (replay paused; a forged ARP is filed as a replay seed).
+  The UI reaches the running campaign through `WepControls` (command sender +
+  ChopChop stop flag + shared `WepState` snapshot) because the slot driver
+  thread-owns the campaign; the baseline reads live attributes.
+- Typed differences: the baseline's three concurrent asyncio tasks
+  (replay loop, crack loop, ChopChop task) interleave on the campaign's
+  worker thread — one replay burst window per ~3s crack cadence, ChopChop as
+  a foreground slice; stop responsiveness ≤ one window (campaign stop) / ≤
+  one guess (ChopChop stop, shared flag read between guesses). The PTW
+  search runs inline on the worker thread instead of a `ProcessPoolExecutor`
+  (ADR-0002; the thread is already off the UI). The ChopChop slice is
+  synchronous, so teardown needs no chop halt. `status_under_card` /
+  `status_headlines` stay with the TUI layer (Phase 11).
+- Boundary adjustments the orchestrator needed: `RadioArray::lease` now
+  returns `Box<dyn RadioLease + Send>` (the campaign holds the lease as a
+  `Send` field); `WepChopChop::run` takes `stop: &dyn Fn() -> bool` so the
+  campaign ORs its own stop flag in; the three engines share one cloneable
+  `EngineLog` (`Arc<dyn Fn(String) + Send + Sync>`) — the baseline passes
+  `log_callback=self.log` to all three, which a `Box<dyn FnMut>` sink cannot
+  be; `WepArpReplay::run_once` is now public (the campaign drives it).
+- Tests: `test_wep_campaign.py` mirrored 4/4 (starts/stops both subattacks;
+  subattacks run on the leased device as the lease's STA + lease release on
+  stop; random-STA registration on non-active-monitor cards; key recovery
+  from 40k synthetic samples under key `abcde` — deterministic here, no
+  radio) + 2 additions (the WEP-only/hidden-SSID gates and the key-badge
+  markup). `wifit3-audit`: 91 tests green; workspace doctests green — the
+  run caught an indented numbered list in the module docs that rustdoc
+  treated as a code block (a doctest parse failure `--lib` never sees);
+  fixed with a fenced `text` block.
+- Ledger: `campaigns/wep/campaign.py` → `ported` (`PHASE9_PORTED`);
+  `--check` passes, 67 files. Note: the pinned-baseline tmp snapshot was
+  cleaned up; the register now regenerates from a persistent git worktree of
+  `wifit3-termux` at the pinned `64be4a3e` (`~/wifit3-baseline`). The WEP
+  suite is complete; the remaining families (eviltwin, pmkid, wps/pbc, pin,
+  sae-commit, probe, saenguine, verify) and the campaign registry follow.
+- CI run 52195236013 on commit `44997e7` (PR #4) green on all 7 jobs.
+
+Batch 7 — the PMKID harvest attack:
+
+- `wifit3-audit::pmkid` (from `campaigns/pmkid.py`, 236 lines): the
+  hcxdumptool-style harvester. Per attempt: Auth Req + Assoc Req (forced
+  single-PSK RSN IE via `protocol::ie::force_psk_akm`, the generic fallback
+  being `rsn_ie(CIPHER_CCMP)` — the baseline's `GENERIC_RSN_IE`) from a forged
+  STA MAC, then an M1 poll of the registry; on M1 a 3× leaving-deauth burst
+  and a stop (M1 is terminal: a PMKID-less M1 sets `NoKde` and never retries);
+  on silence the MAC rotates (`RadioLease::set_random_mac`) and the attempt
+  retries; exhaustion sets `NoResponse`. The PSK label the baseline writes on
+  the live handshake (`hs.pmkid_akm = AKM_PSK`) becomes the narrow
+  `RadioArray::set_handshake_pmkid_akm` registry label. Gates: visible =
+  harvestable PSK AKM with a valid RSN, or unconfirmed encryption; ineligible
+  = hidden SSID / no confirmed PSK AKM. PMF Required/Invalid short-circuit
+  before any TX.
+- Boundary changes: `AssociationBuilder` moved to `wifit3_wireless::station`
+  (shared by decloak + pmkid; decloak re-exports it); `Association::associate_as`
+  now takes the raw SSID element **bytes** (the baseline's Association carries
+  bytes, so a non-UTF-8 SSID survives to the air — the mirrored utf-8/latin-1
+  test needs it); `RadioLease::set_random_mac` + `RadioArray::set_handshake_pmkid_akm`
+  added (fakes updated across deauth/decloak/wep-campaign/pmkid).
+- Protocol: the remaining baseline `force_psk_akm` cases (SAE-first list,
+  MFP-tail/group-mgmt drop, MFPC/BIP tail bits, 0xDD malformed) joined the
+  `ie.rs` tests — the existing port test covered only the clean/pmf/too-short
+  shapes.
+- Tests: `test_pmkid_harvest.py` mirrored 10/10 (success + 3× deauth + single
+  attempt; empty-M1 no-retry; silent-AP retry-then-give-up; PMF Required /
+  Invalid / no-PSK-AKM short-circuits with zero TX; active-monitor armed vs
+  skipped; the deauth frame shape; the raw-SSID-element assoc req for utf-8
+  and latin-1) + 2 additions (the visibility/ineligibility gates and the
+  PMKID-is-labeled-PSK registry check). The 4 `force_psk_akm` unit tests went
+  to the protocol side. `wifit3-audit`: 103 tests green (4× repeat).
+- Ledger: `campaigns/pmkid.py` → `ported` (`PHASE9_PORTED`); `--check`
+  passes, 67 files. Remaining Phase 9 families: eviltwin, wps/pbc, pin,
+  sae-commit, probe, saenguine, verify + the campaign registry.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
+  --workspace` green (43 suites). CI run 52202900767 on commit `3418ba6`
+  (PR #4) green on all 7 jobs.
+
+Batch 8 — the SAEnguine SAE-Commit elicitation campaign:
+
+- `wifit3-audit::saenguine` (from `campaigns/saenguine.py`, 176 lines):
+  elicit one group-19 SAE Commit from a MediaTek AP — the input the offline
+  weak-PRNG PWE recovery needs. The hunt loop sends a fresh random Commit
+  (hunting-and-pecking, or hash-to-element from the registry's `sae_pwe`
+  posture) and keeps the AP's first Commit-sequence reply through an RX-watcher
+  slot; the anti-clogging-token (status 76) resend, refusal statuses, silent-AP
+  retries, and the 3× leaving-deauth teardown all mirror the baseline.
+  `recover_pwe` composes the registry commit + `state_search::recover_state` +
+  `store_recovered_state` into the `SaeCapture`.
+- Boundary/primitive additions: `crypto::sae::random_commit_point` (the public
+  commit generator — uniform scalar in `[2, P256_ORDER-1]` by rejection
+  sampling, QR y² x-coordinate; the baseline's `_generate_commit` point
+  generation); `storage::sink::sae_scalar_key` made public (the registry key
+  format the campaign must match).
+- Typed differences: the PWE method reads the registry's `ap.sae_pwe` (the
+  sink keeps it current off every beacon) instead of re-parsing
+  `ap.last_beacon_frame` each loop; the reply wait polls the shared slot and
+  also honours the campaign stop (the baseline blocks on the future until it
+  times out); `recover_pwe` reads the commit through `RadioArray::access_point`
+  instead of aliasing the live AP object.
+- Tests: `test_saenguine.py` mirrored 12/12 (the four visibility cases, the
+  hidden-SSID salt reason, the two refuse-without-TX gates, H&P kept + session
+  torn down, silence resends, H2E-only vs default method, the anti-clogging
+  token carried before the scalar with the +4 length, group-19 and generic
+  refusals, the silent-until-stop exhaustion) + 2 `recover_pwe` additions (a
+  weak-PRNG scalar recovers to a PWE; a non-P256 commit reports no crackable
+  hash). The simulated AP answers each Commit from a scripted reply list and
+  stands in for the capture sink's registry recording. `wifit3-audit`: 117
+  tests green (4× repeat).
+- Ledger: `campaigns/saenguine.py` → `ported` (`PHASE9_PORTED`); `--check`
+  passes, 67 files. Remaining Phase 9 families: eviltwin, wps/pbc, pin,
+  probe, verify + the campaign registry.
+- Local: fmt + clippy (`-D warnings`) clean workspace-wide; `cargo test
+  --workspace` green (43 suites). CI run 52207151057 on commit `cc979a1`
+  (PR #4) green on all 7 jobs.
+
+Batch 9 — the verify family (PSK + WEP live credential check):
+
+- `wifit3-audit::verify` (from `campaigns/verify/{campaign,psk,wep}.py`):
+  the shared `VerifyCore` lifecycle — wait for a fresh beacon via
+  `RadioArray::wait_until` over `AccessPoint::last_seen` (2s age, 1.5s wait),
+  lease the target's channel/BSSID with RX acks + active monitor, run one
+  exchange under `catch_unwind` so a panic becomes `VerifyOutcome::Error`
+  carrying the panic message (the baseline's `except Exception`), then always
+  send the client-leaving deauth and settle (`_LEAVING_ECHO_S`). PSK:
+  forced-PSK RSN trailer IEs (`force_psk_akm`) delivered through
+  `Association::set_assoc_trailer_ies`, `associate(2)`, the M1/M2/M3
+  replay with M2 MIC from `derive_pmk` over `ssid_bytes` + `derive_ptk`, the
+  key descriptor version copied from M1, big-endian replay recount, 3
+  attempts / 3 M2 resends, and the reason-15 timeout-after-resend rejection.
+  WEP: whitespace-tolerant hex key parse (fallback raw bytes), LLC/SNAP
+  decrypt check on passive `WepData`, then association plus 3 encrypted
+  broadcast ARP requests (fresh IV, `rc4_keystream` + `wep_encrypt`) and the
+  2.5s relay listen. Gates: hidden SSID ineligible, `channel()` = AP channel,
+  stoppable false, `verified/rejected/error` outcome with optional error.
+  `VerifyPinCampaign` (`verify/pin.py`) stays deferred to the WPS family
+  (`WpsRegistrar`).
+- Boundary changes: `RadioArray::next_frame(predicate, timeout)` (blocking
+  RX wait; the Phase 6 array feeds it from a sink frame queue and must buffer
+  relayed WEP replies), `RadioInterface::send_until_ack(&mut self, frame,
+  max_retries) -> io::Result<bool>` (baseline `max_resends` / returns whether
+  the frame was ACKed; fakes updated across the audit crate), and
+  `Association::set_assoc_trailer_ies(&mut self, ies)` default no-op
+  (baseline `assoc_trailer_ies` kwarg).
+- Typed differences: the baseline's `asyncio.gather` of the WEP ARP sends and
+  relay listen becomes sequential sends then `next_frame` wait (scripted
+  fakes behave identically; Phase 6 buffers the reply); the test-patched sleep
+  knobs (`_LEAVING_ECHO_S`, the ARP send gap) become `with_leaving_echo` /
+  `with_arp_gap` builders; stop is not threaded into the association
+  exchange (matches the baseline's unstoppable verify); the beacon check
+  reads `access_point(bssid)` with the construction snapshot fallback.
+- Tests: `test_verify.py` mirrored 18/18 non-PIN cases (lease spec; M3
+  verified + exact step log strings; key-descriptor version 0x0109 parsed
+  from the sent M2; M3 after a resent M1; M1-resent-3× rejected with 3 ACK
+  calls; deauth after resent M1 reason 15 rejected vs reason 2 error;
+  deauth before any resent M1 error; the 3 error paths M1-timeout /
+  unacked-M2 / no-reply; association failure; not-heard with no lease;
+  crashed exchange still leaving-deauth with bytes 0xC0 + BSSID + our MAC;
+  WEP passive verified; wrong key rejected; hidden-SSID ineligible for both
+  classes; M2 MIC keyed by `ssid_bytes` for UTF-8 and Latin-1 SSIDs). The 5
+  `VerifyPinCampaign` cases stay with the WPS batch. `wifit3-audit`: 135
+  tests green.
+- Ledger: `campaigns/verify/{campaign,psk,wep}.py` → `ported`
+  (`PHASE9_PORTED`); `explicit campaigns` row updated (verify family added).
+  `--check` passes, 67 files. Remaining Phase 9 families: verify/pin,
+  probe, eviltwin, wps (pbc/wps/pin) + the campaign registry.
+- Local: fmt + clippy (`-D warnings`) clean; `cargo test --workspace` green
+  (43 suites). CI run 52423555937 on commit `e12c8a1` (PR #4) green on all
+  7 jobs.
+
+Batch 10 — active AP identity probes:
+
+- `wifit3-audit::probe` (from `campaigns/probe/{base,ap_probe,wps_m1,broadcom_wps}.py`):
+  the `BaseApProbe` trait (`name`, `can_probe`, `probe(&array, &mut ap,
+  &mut AssociationBuilder) -> ProbeResult`), `DEFAULT_PROBES` and `probe_ap`
+  (can_probe filter, first ok wins, failures joined `"{name}: {detail}"` with
+  `"; "`, no suitable probe → `"no suitable probes for network type"`).
+  `WpsM1Probe`: channel/BSSID lease, 0.1s settle, registrar association with
+  the WPS assoc trailer IE honouring `wps_version == "2.0"`, `associate(2)`,
+  then `trigger_m1` over `WpsTransport` (EAPOL-Start with 0.35s resend / max 8
+  / 3.5s total, Identity response, NACK on M1 carrying the enrollee nonce and
+  a fresh 16-byte registrar nonce, 0.5s EAP-Failure / repeat-M1 wait,
+  `apply_wsc_identity` → `IdSource::WscM1` `"WSC M1"`), always stopping
+  transport + association and sending the leaving deauth.
+  `broadcom_wps`: `WpsImplementation::{BroadcomWpsMonitor, Hostapd,
+  Inconclusive}` classification, `ApEvent::describe`, zero-length first
+  fragment via the new protocol `eap_wsc_response_with_flags`, EAP parsing
+  and raw frame description, `next_event` on deauth/disassoc reason codes
+  through `parse_rx_frame`, `enter_wps` (EAPOL-Start / Identity /
+  WSC_START loop), `send_fragment` classification (EAP-Failure or reason-0
+  deauth → Broadcom monitor, FRAG_ACK → hostapd, else inconclusive) skipping
+  retransmitted Identity / WSC_START, and `probe_wps_implementation` with
+  enrollee association, `DataPeer` and always leaving-deauth.
+- Boundary additions: `wireless::station::WpsTransport` (`send_until_ack`,
+  `send_no_wait`, `recv`), `WlanTransport` (RX callback queue capped at 64
+  dropping oldest, AP→us filter Addr1 == our MAC and Addr2 == BSSID,
+  idempotent start/stop, `recv`/`drain`/`is_active`, `RX_QUEUE_SIZE = 64`)
+  and `LiveTransport` over `&WlanTransport` + `&mut dyn RadioInterface`.
+  `protocol::wsc::eap_wsc_response_with_flags(eap_id, opcode, flags, attrs)`;
+  plain `eap_wsc_response` delegates with zero flags.
+- Typed differences: the baseline send-callback + recv-only transport pair
+  collapses into the `broadcom_wps::ProbePeer` trait (`send_1x`, `recv`) with
+  `DataPeer` as the production implementation over `WlanTransport`; probe
+  results are a typed struct rather than an untyped dict.
+- Tests: `test_router_probe.py` mirrored 5/5 (incl. silent `trigger_m1`
+  timeout ≥ 2 frames, M1 → NACK eap_id 7 with WSC_NACK enrollee nonce,
+  EAP-Failure consumption) + 2 full probe wiring cases; `test_broadcom_wps.py`
+  mirrored 7/7 (frame layout, `enter_wps` identity + WSC_START, EAP-Failure,
+  reason-0 deauth, FRAG_ACK, reason-7 deauth, retransmitted WSC_START skipped
+  and sent twice) + full wiring; `WlanTransport` 3 unit tests; protocol
+  fragment-framing test in `phase3_wsc`. `wifit3-audit`: 151 tests green;
+  `phase3_wsc`: 19; `wifit3-wireless`: 10.
+- Ledger: `campaigns/probe/{base,ap_probe,wps_m1,broadcom_wps}.py` → `ported`
+  (`PHASE9_PORTED`); audit row `identity probes` added; `--check` passes,
+  67 files.
+- Local: fmt + clippy (`-D warnings`) clean on
+  `wifit3-protocol`/`wifit3-wireless`/`wifit3-audit`. CI run 52425989118 on
+  commit `2e03486` (PR #4) green on all 7 jobs.
+
+Batch 11 — WPS utility layer:
+
+- `wifit3-audit::wps` (from
+  `campaigns/wps/{__init__,pins,known_pins,lock,wps_algos,pixie}.py`):
+  `pins` (`COMMON_PINS` 8 entries, `full_pin`, `join_halves`, `split_pin`);
+  `known_pins` (`known_pins_for` wrapper over `wps_algos::pins_for_str`);
+  `lock::LockTracker` (strike threshold 3, progress/reject/setup-locked
+  notes, beacon-locked OR strike heuristic, observed lock duration via
+  `Instant`, backoff clamped to `[min_wait, max_wait]`); `wps_algos` (nine
+  BSSID generators, six ordered priority tiers with order-preserving dedupe,
+  hand-written regex-equivalent matchers, OUI vendor lookup via
+  `wifit3-fingerprint::lookup_oui` and the embedded `wifit3-crypto`
+  `wps_pindb`); `pixie` (`PixieMode::{NullSecret, StaticSecret, Ralink,
+  Rtl819x, EcosSimple, EcosSimplest, EcosKnuth}`, `PixieBundle`,
+  `PixieResult`, `PixieConfig`, `DEFAULT_MODES`, `recover_pin` /
+  `recover_pin_with`, lazy `HalfOracle` PSK cache, RTL819x glibc seed search
+  with ±600s E-S1 / 10s E-S2 spans incl. post-2038 seeds, bounded eCos
+  sweeps).
+- Typed differences: regex rules become manual boundary/prefix helpers (no
+  regex crate); lock timing uses `Instant` directly; `pixie` static secrets
+  and candidate modes are owned Rust data; `wps_pindb.py` stays a generated
+  dataset source (`wifit3-crypto` `assets/data/wps-pindb.json`), not ported.
+- Tests: `test_wps_pins.py` 3/3, `test_wps_algos.py` 13/13 (+ regex-semantics
+  / empty-vendor additions), `test_wps_pixie.py` 20/20, lock cases from
+  `test_wps_campaign.py` plus defaults/bounds cases; `wifit3-audit` `wps::`
+  40/40 (audit lib total 191).
+- Ledger: `campaigns/wps/{__init__,pins,known_pins,lock,wps_algos,pixie}.py`
+  → `ported` (`PHASE9_PORTED`); audit row `WPS attack primitives` added;
+  `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on `wifit3-audit`. CI run
+  52427193553 on commit `38dbb7d` (PR #4) green on all 7 jobs.
+
+Batch 12 — WPS registrar/enrollee state machines + VerifyPinCampaign:
+
+- `wifit3-audit::wps::registrar` (from `campaigns/wps/registrar.py`):
+  `PinResult` (success/first_half_wrong/second_half_wrong/timeout/proto_error/
+  aborted), `AttemptOutcome` (reached_m1/refused/retries/config_error/detail),
+  `config_error_name`, `disassoc_reason`, `describe_frame`,
+  `eapol_start_wait(bool)`, `IDENTITY_STALL`; `WpsRegistrar<T: WpsTransport>`
+  driving one PIN attempt as an external Registrar: EAPOL-Start/Identity open,
+  M1/M3/M5/M7 exchange with M2/M4/M6/M8 builders, `config_error` NACK,
+  active deauth / EAP-Failure refusal, M2D refusal, retransmit handling,
+  message / EAPOL-Start / overall timeouts, `max_resends`, cooperative
+  `should_stop`, injectable logger, `try_pin` → `AttemptOutcome`.
+- `wifit3-audit::wps::enrollee` (from `campaigns/wps/enrollee.py`):
+  process-global `UUID_E` (`OnceLock`) + `uuid_e()`; `WpsEnrollee<T: WpsTransport>`
+  PBC enrollee side: EAPOL-Start/Identity response to WSC_Start, M1/M3/M5/M7
+  from the AP's M2/M4/M6/M8 (DH key derivation, E-hash proofs, M8 credential
+  decryption, binary-safe SSID/PSK), M2D refusal + NACK, M1 retransmission
+  variant, teardown NACK then wait for EAP-Failure, message/overall/max-resend
+  timeouts, cooperative stop; `run()` returns `AttemptOutcome`.
+- `wifit3-audit::verify::VerifyPinCampaign` (from `campaigns/verify/pin.py`):
+  WPS registrar association trailer IE (`wsc_2_0` from `ap.wps_version == "2.0"`),
+  injectable `PinAttempt` seam (`with_try_pin`; default `live_pin_attempt`
+  drives `WlanTransport` + `LiveTransport` + `WpsRegistrar::try_pin`),
+  outcome mapping (M7 → `Verified` with `M7 received`, wrong halves →
+  `Rejected`, timeout/proto/abort/locked → `Error` with detail), `<empty>` PIN
+  label (`EMPTY_PIN_LABEL`) with `trying PIN <label>` log, hidden-SSID
+  ineligible reason, always-sent leaving deauth.
+- Typed differences: `WpsRegistrar`/`WpsEnrollee` are generic over an owned
+  `T: WpsTransport` (no global monkeypatching of `eapol_start_wait`/sleep —
+  `with_eapol_open_wait`, `with_msg_timeout`, `with_eapol_start_timeout`,
+  `with_overall_timeout`, `with_max_resends`); tests use a loopback
+  `QueueTransport` whose optional responder drives the fake peer
+  synchronously on each send (no threads); the upstream-dropped guards
+  M5/M7-before-M1 (registrar) and M6/M8-before-M2 (enrollee) are kept as
+  explicit `ProtoError` paths with their own tests.
+- Tests: `test_wps_registrar.py` 11/11, `test_wps_enrollee.py` 8/8,
+  `test_verify.py` PIN cases (success, wrong halves, empty PIN, session
+  failure) + hidden-SSID eligibility; `wifit3-audit` 214 tests green.
+- Ledger: `campaigns/wps/{registrar,enrollee}.py`, `campaigns/verify/pin.py`
+  → `ported` (`PHASE9_PORTED`); audit rows `explicit campaigns` and
+  `WPS attack primitives` updated; `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on `wifit3-audit`. CI run
+  52723644896 on commit `5f07913` (PR #4) green on all 7 jobs.
+
+Batch 13 — WpsPbcCampaign opportunistic PBC capture:
+
+- `wifit3-audit::pbc::WpsPbcCampaign` (from `campaigns/pbc.py`, live HEAD
+  `9f018fe2`): key `pbc`, no button, not stoppable; hidden-SSID ineligible
+  reason. `capture()`: stopped → `Aborted` `stopped before start`; lease
+  error → `Aborted` `no card can reach channel` (stands in for the
+  baseline's elected-card check); `LeaseSpec` channel+BSSID+RX-ACK+active
+  monitor with the `SETTLE_S` wait (`with_settle` knob) and active-monitor
+  MAC adoption; WPS enrollee assoc trailer IE via
+  `set_assoc_trailer_ies`; `RadioInterface::active_monitor_warning()` (new
+  default-None trait method) logged with the `Continuing anyway` line;
+  `associate(5)` with `assoc failed (<reason>); running EAPOL anyway`;
+  non-SUCCESS outcome sends the client-leaving deauth while the lease is
+  still open, then `Association::stop` and lease `Drop` release.
+- `EnrolleeAttempt` seam (the baseline monkeypatches `WpsEnrollee`); the
+  production path drives `WpsEnrollee` over `WlanTransport`/`LiveTransport`
+  with the patient 5 GHz timeouts (msg 8s / eapol-start 6s / overall 40s,
+  tx_ack resends 4), logging through the campaign sink and polling its stop
+  flag. `tx_observer` (UI dashboard hook, no campaign caller outside
+  `pbc.py`'s own tests) deliberately not ported; documented.
+- `CampaignContext` grew `LogWriter`/`writer()`/`stop_signal()`: the sink
+  moved behind `Arc<Mutex<>>` so sub-collaborators the baseline handed
+  `log=self.log` / `should_stop=lambda: self.stopped` share the campaign's
+  UI log and cooperative stop. `AttemptOutcome` derives `PartialEq`.
+- Tests: `test_wps_pbc.py` 2/2 mirrored (lease arm/release + adopted MAC +
+  leaving deauth on non-success; success skips it) + 6 additions (assoc
+  failure runs the enrollee anyway, monitor warning logged, stopped before
+  start takes no lease, stopped during setup still leaves, lease failure
+  reports no-card, gates/metadata); `test_wps_pbc_recovery.py` 3/3 mirrored
+  (client-leaving deauth + disassoc frames in `deauth.rs`, patient 5s
+  `msg_timeout` default in `enrollee.rs`). `wifit3-audit` 223 tests green.
+- Ledger: `campaigns/pbc.py` → `ported` (`PHASE9_PORTED`); audit rows
+  `explicit campaigns` and `WPS attack primitives` updated; `--check`
+  passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on the three touched crates. CI
+  run 52730709321 on commit `0015d20` (PR #4) green on all 7 jobs.
+
+Batch 14 — WpsCampaign PIN sweep:
+
+- `wifit3-audit::pin::WpsCampaign` (from `campaigns/pin.py`, live HEAD
+  `9f018fe2`): full takeover of the Python 886-line campaign — campaign state
+  JSON (`.run` state, save-every-16, resume verify/rotation/reset, bssid
+  default on load while `load_run_state` stays strict), `WpsInput`, progress /
+  ETA helpers, known/OUI-seeded common list, common → first-half →
+  second-half sweeps, dead-first-half skipping, single-attempt half testing
+  over the injectable `PinAttemptFn`, PixieDust half/full results with a
+  detached std worker thread polled over `mpsc` (stop abandons the handle
+  without joining), lost-reply retry bounded by `MAX_TIMEOUT_RETRIES` on
+  NACKing APs, refusal bail (`REFUSAL_BAIL`) with relentless mode (MAC
+  rotation/wrap/no-bail/permanent-lock escape), `LockTracker` lock handling
+  with measured backoff and `MAX_LOCKS_NO_PROGRESS` bail, lease/association/
+  transport setup and idempotent teardown + state save. Live process-pool
+  tests adapted to std-thread worker/abandon + teardown idempotence; UI
+  status-markup cases left to the TUI.
+- `wifit3-wireless` `radio.rs`: defaulted `RadioLease::enter_active_monitor`
+  and `RadioInterface::acks_seen`; `wps/lock.rs` grew
+  `has_observed()`/`observed_durations()`; `wps/pixie.rs` grew
+  `PixieMode::name()`; `wifit3-audit` gained `serde_json` for `.run` state.
+- Tests: `pin::tests` 45 green (mirroring the live PIN tests plus additions);
+  `wifit3-audit` 268 green; `wifit3-wireless` 10 green.
+- Ledger: `campaigns/pin.py` → `ported` (`PHASE9_PORTED`); audit rows
+  updated; `--check` passes, 67 files.
+- Local: fmt + clippy (`-D warnings`) clean on the three touched crates. CI
+  run 52751629018 on commit `b645c07` (PR #4) green on all 7 jobs.
+
+Batch 15 — twin-beacon protocol, radio RX hooks, injected-frame sink recording:
+
+- `wifit3-protocol::ap`: `assoc_resp_with_beacon` (hostapd `send_assoc_resp`
+  order, twin-beacon capability/elements, band-aware rates) and `beacon_clone`
+  (20 MHz WPA2-PSK twin rewrite, Addr2/Addr3 BSSID swap, SAE-H2E selector
+  strip); `wifit3-wireless::radio`: `register_rx_callback`/`unregister_rx_callback`
+  + `RxCallback` type; `wifit3-storage::sink`: `record_injected_eapol` /
+  `record_injected_beacon` (fold EvilTwin's own M1/beacon past the array's
+  own-frame filter so a client M2 pairs with its donor).
+- Tests: `ap_twin` 11 green, storage `injected` 2 green. Commit `5d5b473`.
+
+Batch 16 — EvilTwin campaign family (`campaigns/eviltwin/`, live HEAD):
+
+- `wifit3-audit::eviltwin`: `Punter` (PuntMode Deauth/Csa/Btm, burst 16, 2 ms
+  gap), `FakeAP` (beacon thread + per-client M1 resend thread over a
+  `Cancel`/`Clock` seam with `ManualClock` for deterministic tests,
+  ClientPhase AUTHED/ASSOCED/GotM2, SAE refusal status 13/53),
+  `EvilTwinCampaign` + `EvilTwinInput` + `default_punt_modes` +
+  `csa_target_channel` re-export, `SharedIface`
+  (`Arc<Mutex<Box<dyn RadioInterface>>>`). Typed differences: asyncio tasks →
+  std threads (ADR-0002); `os.urandom` → `wifit3-crypto::dh::os_random`;
+  campaign holds `Arc<dyn RadioArray + Send + Sync>` because the `record_m1`
+  seam runs on RX + M1 threads.
+- Tests: `eviltwin::punter` 4 green (mirror `test_punter.py`). Commit
+  `0bc5451` + clippy polish `0fb300c` (`RecordM1` alias, `ClientPhase` naming).
+
+Batch 17 — integrate enterprise + portal lanes (delegated worktrees):
+
+- **Enterprise lane** (`phase9-enterprise-port`, merged `3856d21`):
+  `wifit3-audit::eap` (packet/eapol0/strategy/inner/gtc_handler/md5_handler/
+  mschapv2/mschapv2_handler/tls_bridge/peap/engine/cert) +
+  `wifit3-audit::enterprise` (campaign/responder). TLS is an injectable
+  `TlsBridge` seam + `FakeTlsBridge`; real TLS is a typed gap
+  (`CertError::NoTlsStack` — no TLS crate, CI gate rejects openssl CLI /
+  dynamic loading). 108 tests (87 eap + 21 enterprise).
+- **Portal lane** (`phase9-portal-port`, merged `09da0f2`):
+  `wifit3-audit::portal` (netstack 9 leaf modules ARP/IP/UDP/TCP/DHCP/DNS/
+  HTTP/captive, steering, templates, responder, campaign) with
+  `verify_psk`/`save_portal_psk`. 63 tests; downstream `wifit3-tui` check ok.
+- Merge conflict: only `lib.rs` (both sides add modules after `decloak`);
+  resolved alphabetically. Cross-check: no test lost (268 base + 108 + 63 + 4
+  = 443).
+
+Batch 18 — audit register for the new families:
+
+- `scripts/portgen/common.py`: `PHASE9_PORTED` entries for eviltwin (4), eap
+  (12), enterprise (3), portal (6). `scripts/portgen/audit.py`:
+  "explicit campaigns" row now lists EvilTwinCampaign / EnterpriseCampaign /
+  PortalCampaign (`ported-phase-9`). Regenerated 67 audit + 95 asset + 1
+  registry files; `--check` passes. Commits `790c7b3` + `d40a9b4`
+  (`migration/feature-parity.csv`).
+
+Batch 19 — EvilTwin campaign tests + CI policy-gate fix:
+
+- `wifit3-audit/tests/eviltwin_campaign.rs`: 9 integration tests mirroring
+  `test_eviltwin_campaign.py` (visible/ineligible matrix, default_punt_modes,
+  csa_target_channel, own-BSSID capture, arms/punts/teardown, stop-on-capture,
+  injected M1/beacon pairing, M2 replay pairing) + `EvilTwinCampaign`
+  accessors (`same_bssid`/`twin_bssid`/`twin_beacon`). Commit `5e013d1`.
+- CI packaging gate false-positive: `eap/cert.rs` doc comment mentioned the
+  word "dlopen" as prose, tripping the `\b(dlopen|libloading)\b` grep; reworded
+  to "dynamically loading libcrypto at runtime". Commit `d872ee9`.
+- Local: fmt + clippy (`-D warnings`) clean; `wifit3-audit` 443 unit + 9
+  integration = **452 green**. CI run 52832925246 on commit `d872ee9` (PR #4)
+  green on all 7 jobs (formatting, audit registers + policy gates, dependency
+  audit, clippy + unit tests, linux-x64, linux-arm64, android-arm64).
 
 
 ---

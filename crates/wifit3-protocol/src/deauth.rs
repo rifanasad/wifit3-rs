@@ -68,6 +68,19 @@ pub fn build_deauth(
     out
 }
 
+/// A client→AP deauth (default) / disassoc announcing we're leaving the BSS
+/// (`wlan.station.build_client_leaving`).
+pub fn build_client_leaving(bssid: &[u8], our_mac: &[u8], deauth: bool) -> Vec<u8> {
+    build_deauth(
+        bssid,
+        our_mac,
+        bssid,
+        if deauth { REASON_DEAUTH_LEAVING } else { 8 },
+        !deauth,
+        [0, 0],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +92,31 @@ mod tests {
         assert_eq!(reason_description(Some(15)), "4way-timeout");
         assert_eq!(reason_description(Some(99)), "unknown(0x63)");
         assert_eq!(reason_description(Some(0x123)), "unknown(0x123)");
+    }
+
+    #[test]
+    fn client_leaving_deauth_frame_matches_baseline() {
+        // tests/campaigns/test_wps_pbc_recovery.py::test_build_client_leaving_deauth_frame
+        let ap = [0x34, 0x21, 0x09, 0x00, 0x01, 0xFF];
+        let us = [0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE];
+        let frame = build_client_leaving(&ap, &us, true);
+        assert_eq!(frame[0], 0xC0); // mgmt, subtype DEAUTH (0x0C << 4)
+        assert_eq!(frame[1], 0x00);
+        assert_eq!(&frame[4..10], &ap); // addr1 = AP (receiver)
+        assert_eq!(&frame[10..16], &us); // addr2 = us (sender)
+        assert_eq!(&frame[16..22], &ap); // addr3 = AP (BSSID)
+        assert_eq!(u16::from_le_bytes([frame[24], frame[25]]), 3); // reason 3 = STA leaving
+        assert_eq!(frame.len(), 26);
+    }
+
+    #[test]
+    fn client_leaving_disassoc_variant_matches_baseline() {
+        // tests/campaigns/test_wps_pbc_recovery.py::test_build_client_leaving_disassoc_variant
+        let ap = [0x34, 0x21, 0x09, 0x00, 0x01, 0xFF];
+        let us = [0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE];
+        let frame = build_client_leaving(&ap, &us, false);
+        assert_eq!(frame[0], 0xA0); // subtype DISASSOC (0x0A << 4)
+        assert_eq!(u16::from_le_bytes([frame[24], frame[25]]), 8); // reason 8 = STA leaving (disassoc)
     }
 
     #[test]

@@ -392,6 +392,38 @@ fn point_from_affine(point: Affine) -> SaePoint {
 }
 
 /// Elliptic-curve point doubling.
+/// A uniform value in `[floor, limit)`, by rejection sampling on 32 random
+/// bytes (the baseline's `secrets.randbelow`).
+fn random_below(limit: &U256, floor: u64) -> Option<U256> {
+    loop {
+        let random = crate::dh::os_random(32).ok()?;
+        let value = U256::from_be_bytes(&random)?;
+        if value.gte(&U256::from_u64(floor)) && value.compare(limit) == std::cmp::Ordering::Less {
+            return Some(value);
+        }
+    }
+}
+
+/// A fresh random commit point, as a client sends one (the baseline's
+/// `_generate_commit` point generation): a uniform scalar in `[2, P256_ORDER-1]`
+/// and an x coordinate whose y² is a quadratic residue mod P256_PRIME, so a
+/// square root exists. The AP checks the point is on the curve, never the
+/// password behind it — we never send the Confirm.
+pub fn random_commit_point() -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let scalar = random_below(&N, 2)?;
+    loop {
+        let element_x = random_below(&P, 0)?;
+        let y_squared = curve_y_squared(element_x);
+        if is_quadratic_residue(y_squared) {
+            return Some((
+                scalar.to_bytes_vec(),
+                element_x.to_bytes_vec(),
+                square_root(y_squared).to_bytes_vec(),
+            ));
+        }
+    }
+}
+
 pub fn point_double(point: Option<&SaePoint>) -> Option<SaePoint> {
     let affine = affine_from_point(point?)?;
     affine_double(affine).map(point_from_affine)
