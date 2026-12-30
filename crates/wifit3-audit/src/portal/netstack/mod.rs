@@ -398,7 +398,9 @@ impl PortalNet {
                 }
             }
         }
-        let candidate = requested.unwrap_or(offered?);
+        // The baseline's _commit falls through to a fresh allocation when the
+        // REQUEST carries neither a requested address nor a pending offer.
+        let candidate = requested.or(offered).or_else(|| self._allocate(mac))?;
         if !self._in_pool(Some(candidate)) {
             return None;
         }
