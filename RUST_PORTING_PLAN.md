@@ -2954,6 +2954,73 @@ Batch 14 — WpsCampaign PIN sweep:
 - Local: fmt + clippy (`-D warnings`) clean on the three touched crates. CI
   run 52751629018 on commit `b645c07` (PR #4) green on all 7 jobs.
 
+Batch 15 — twin-beacon protocol, radio RX hooks, injected-frame sink recording:
+
+- `wifit3-protocol::ap`: `assoc_resp_with_beacon` (hostapd `send_assoc_resp`
+  order, twin-beacon capability/elements, band-aware rates) and `beacon_clone`
+  (20 MHz WPA2-PSK twin rewrite, Addr2/Addr3 BSSID swap, SAE-H2E selector
+  strip); `wifit3-wireless::radio`: `register_rx_callback`/`unregister_rx_callback`
+  + `RxCallback` type; `wifit3-storage::sink`: `record_injected_eapol` /
+  `record_injected_beacon` (fold EvilTwin's own M1/beacon past the array's
+  own-frame filter so a client M2 pairs with its donor).
+- Tests: `ap_twin` 11 green, storage `injected` 2 green. Commit `5d5b473`.
+
+Batch 16 — EvilTwin campaign family (`campaigns/eviltwin/`, live HEAD):
+
+- `wifit3-audit::eviltwin`: `Punter` (PuntMode Deauth/Csa/Btm, burst 16, 2 ms
+  gap), `FakeAP` (beacon thread + per-client M1 resend thread over a
+  `Cancel`/`Clock` seam with `ManualClock` for deterministic tests,
+  ClientPhase AUTHED/ASSOCED/GotM2, SAE refusal status 13/53),
+  `EvilTwinCampaign` + `EvilTwinInput` + `default_punt_modes` +
+  `csa_target_channel` re-export, `SharedIface`
+  (`Arc<Mutex<Box<dyn RadioInterface>>>`). Typed differences: asyncio tasks →
+  std threads (ADR-0002); `os.urandom` → `wifit3-crypto::dh::os_random`;
+  campaign holds `Arc<dyn RadioArray + Send + Sync>` because the `record_m1`
+  seam runs on RX + M1 threads.
+- Tests: `eviltwin::punter` 4 green (mirror `test_punter.py`). Commit
+  `0bc5451` + clippy polish `0fb300c` (`RecordM1` alias, `ClientPhase` naming).
+
+Batch 17 — integrate enterprise + portal lanes (delegated worktrees):
+
+- **Enterprise lane** (`phase9-enterprise-port`, merged `3856d21`):
+  `wifit3-audit::eap` (packet/eapol0/strategy/inner/gtc_handler/md5_handler/
+  mschapv2/mschapv2_handler/tls_bridge/peap/engine/cert) +
+  `wifit3-audit::enterprise` (campaign/responder). TLS is an injectable
+  `TlsBridge` seam + `FakeTlsBridge`; real TLS is a typed gap
+  (`CertError::NoTlsStack` — no TLS crate, CI gate rejects openssl CLI /
+  dynamic loading). 108 tests (87 eap + 21 enterprise).
+- **Portal lane** (`phase9-portal-port`, merged `09da0f2`):
+  `wifit3-audit::portal` (netstack 9 leaf modules ARP/IP/UDP/TCP/DHCP/DNS/
+  HTTP/captive, steering, templates, responder, campaign) with
+  `verify_psk`/`save_portal_psk`. 63 tests; downstream `wifit3-tui` check ok.
+- Merge conflict: only `lib.rs` (both sides add modules after `decloak`);
+  resolved alphabetically. Cross-check: no test lost (268 base + 108 + 63 + 4
+  = 443).
+
+Batch 18 — audit register for the new families:
+
+- `scripts/portgen/common.py`: `PHASE9_PORTED` entries for eviltwin (4), eap
+  (12), enterprise (3), portal (6). `scripts/portgen/audit.py`:
+  "explicit campaigns" row now lists EvilTwinCampaign / EnterpriseCampaign /
+  PortalCampaign (`ported-phase-9`). Regenerated 67 audit + 95 asset + 1
+  registry files; `--check` passes. Commits `790c7b3` + `d40a9b4`
+  (`migration/feature-parity.csv`).
+
+Batch 19 — EvilTwin campaign tests + CI policy-gate fix:
+
+- `wifit3-audit/tests/eviltwin_campaign.rs`: 9 integration tests mirroring
+  `test_eviltwin_campaign.py` (visible/ineligible matrix, default_punt_modes,
+  csa_target_channel, own-BSSID capture, arms/punts/teardown, stop-on-capture,
+  injected M1/beacon pairing, M2 replay pairing) + `EvilTwinCampaign`
+  accessors (`same_bssid`/`twin_bssid`/`twin_beacon`). Commit `5e013d1`.
+- CI packaging gate false-positive: `eap/cert.rs` doc comment mentioned the
+  word "dlopen" as prose, tripping the `\b(dlopen|libloading)\b` grep; reworded
+  to "dynamically loading libcrypto at runtime". Commit `d872ee9`.
+- Local: fmt + clippy (`-D warnings`) clean; `wifit3-audit` 443 unit + 9
+  integration = **452 green**. CI run 52832925246 on commit `d872ee9` (PR #4)
+  green on all 7 jobs (formatting, audit registers + policy gates, dependency
+  audit, clippy + unit tests, linux-x64, linux-arm64, android-arm64).
+
 
 ---
 
