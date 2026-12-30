@@ -934,7 +934,7 @@ PHASE9_PORTED = {
         "wifit3-audit",
         "crates/wifit3-audit/src/verify.rs",
         "ported",
-        "Ported the shared live credential-verification lifecycle: beacon freshness wait (AccessPoint::last_seen within 2s, polled via RadioArray::wait_until), channel/BSSID lease with RX acks + active monitor, the exchange under catch_unwind so a panic becomes VerifyOutcome::Error with its message, and the always-sent client-leaving deauth plus settle wait; the PSK trailer IEs reach the injectable Association via set_assoc_trailer_ies (baseline assoc_trailer_ies kwarg), the leaving-echo knob is with_leaving_echo; tests/campaigns/test_verify.py mirrored 18 cases (the 5 VerifyPinCampaign cases deferred with the WPS family).",
+        "Ported the shared live credential-verification lifecycle: beacon freshness wait (AccessPoint::last_seen within 2s, polled via RadioArray::wait_until), channel/BSSID lease with RX acks + active monitor, the exchange under catch_unwind so a panic becomes VerifyOutcome::Error with its message, and the always-sent client-leaving deauth plus settle wait; the PSK trailer IEs reach the injectable Association via set_assoc_trailer_ies (baseline assoc_trailer_ies kwarg), the leaving-echo knob is with_leaving_echo; tests/campaigns/test_verify.py base/PSK/WEP cases mirrored (VerifyPinCampaign is registered with verify/pin.py).",
     ),
     "campaigns/verify/psk.py": (
         "wifit3-audit",
@@ -947,6 +947,12 @@ PHASE9_PORTED = {
         "crates/wifit3-audit/src/verify.rs",
         "ported",
         "Ported the WEP verify exchange: key parse as hex (whitespace-tolerant, falls back to raw bytes), LLC/SNAP decrypt check on passively heard WepData, then association plus encrypted broadcast ARP requests (rc4_keystream + wep_encrypt, fresh IV) to provoke a relayed reply; typed difference: the 2.5s relay listen runs after the sends rather than as a concurrent task (the Phase 6 array buffers relayed replies until next_frame waits), arp gap is with_arp_gap.",
+    ),
+    "campaigns/verify/pin.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/verify.rs",
+        "ported",
+        "Ported VerifyPinCampaign from the live project HEAD (9f018fe2): WPS registrar association trailer IE (WSC 2.0 version ext when ap.wps_version == '2.0'), PIN attempt through the injectable PinAttempt seam (default live_pin_attempt drives WpsRegistrar over WlanTransport/LiveTransport), outcome mapping (M7 -> Verified with 'M7 received', wrong halves -> Rejected, timeout/proto error/abort/locked -> Error with detail), '<empty>' label with 'trying PIN <label>' log, hidden-SSID ineligible reason and the always-sent leaving deauth; tests/campaigns/test_verify.py PIN cases mirrored (success, wrong halves, empty PIN, session failure) + hidden-SSID eligibility.",
     ),
     "campaigns/saenguine.py": (
         "wifit3-audit",
@@ -1020,8 +1026,19 @@ PHASE9_PORTED = {
         "ported",
         "Ported native PixieDust offline recovery: PixieMode (null, static/nonce-reuse, Ralink, RTL819x, eCos simple/simplest/Knuth), PixieBundle/PixieResult/PixieConfig (baseline keyword args), lazy HalfOracle PSK cache, first-half sweep with empty-password check, second-half valid-tails then invalid-checksum tails, Ralink before/after pairs, RTL819x glibc seed search with +/-600s E-S1 span and 10s E-S2 span (partial first_half result), and bounded eCos sweeps; tests/campaigns/test_wps_pixie.py mirrored 20/20.",
     ),
+    "campaigns/wps/registrar.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/registrar.rs",
+        "ported",
+        "Ported WpsRegistrar from the live project HEAD (9f018fe2): one PIN attempt as an external Registrar over the blocking WpsTransport boundary — EAPOL-Start/Identity open, M1/M3/M5/M7 exchange with M2/M4/M6/M8 builders, PinResult (success/first_half_wrong/second_half_wrong/timeout/proto_error/aborted), AttemptOutcome (reached_m1/refused/retries/config_error/detail/pixie bundle), config_error_name/describe_frame/disassoc_reason/eapol_start_wait helpers, M2D refusal, deauth/EAP-Failure active refusal, NACK carrying the AP's config error, retransmission handling, message/EAPOL-Start/overall timeouts, max resends, cooperative should_stop and injectable logger; tests/campaigns/test_wps_registrar.py mirrored 11/11 (includes the upstream-dropped M5/M7-before-M1 guard as a documented extra).",
+    ),
+    "campaigns/wps/enrollee.py": (
+        "wifit3-audit",
+        "crates/wifit3-audit/src/wps/enrollee.rs",
+        "ported",
+        "Ported WpsEnrollee from the live project HEAD (9f018fe2): PBC enrollee side of WSC — process-global UUID_E (OnceLock) + uuid_e(), EAPOL-Start/Identity response to WSC_Start, M1/M3/M5/M7 from the AP's M2/M4/M6/M8 (DH key derivation, E-hash proofs, M8 credential decryption with binary-safe SSID/PSK handling), M2D refusal + NACK, M1 retransmission variant, teardown NACK then wait for EAP-Failure, message/overall/max-resend timeout and cooperative stop; plain `[WPS] ...` live trace strings; tests/campaigns/test_wps_enrollee.py mirrored 8/8 (includes the upstream-dropped M6/M8-before-M2 guard as a documented extra).",
+    ),
 }
-
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""

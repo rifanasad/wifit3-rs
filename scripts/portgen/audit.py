@@ -30,7 +30,7 @@ FEATURE_DOMAINS = [
     ("Vault", "capture index, CURRENT/STALE/NOT VERIFIED PSK status, nickname, manually-added credentials, imported keys, job persistence, auto-crack, multiple candidate keys, wordlist history/exhaustion", "vault/storage"),
     ("Cracking adapters", "internal CPU WPA PSK, SAE CPU, Hashcat, Hashcat console/process, Hashcat keypress control, Hashtopolis API; optional external tool discovery", "vault/process"),
     ("Job lifecycle", "queued/running/success/failure/error/stopped, pause/resume/skip/stop/clear, singleton jobs, killable/adoptable jobs, resume/reconcile after app restart, progress and logs", "jobs"),
-    ("Audit workflow", "explicit campaigns, eligibility reason, exclusive radio resource, active campaign ownership, start/progress/stop/final result, event correlation", "workflow"),
+    ("Audit workflow", "explicit campaigns, identity probes, WPS attack primitives, eligibility reason, exclusive radio resource, active campaign ownership, start/progress/stop/final result, event correlation", "workflow"),
     ("UI", "Splash, Scanner, Focus, packet dashboard, campaign controls, client list, AP/router/card endpoint, Decloak/EvilTwin dialogs, Verify menu, Vault drawer/tables/rows/job pane, handshake/hashline/SAE views, preferences, themes, path picker, clipboard, toasts, focus and key bindings", "TUI"),
     ("OS integration", "Termux FD handoff, Termux permission prompt, Linux udev + modprobe, Windows WinUSB / WDI and PnP, macOS device access, terminal and clipboard adapters", "platform"),
     ("Maintainer UX", "USB capture recording, driver replay, PCAP slicer, register/table extraction, baseline comparison, RX/TX/ACK labs, firmware checks, release versioning", "developer tools"),
@@ -526,14 +526,14 @@ PHASE9_FEATURES = {
             "wifit3-audit campaign tests: deauth::tests (14 mirrored from test_deauth.py), "
             "decloak::tests (11 mirrored from test_decloak.py), pmkid::tests "
             "(10 mirrored + 2 additions), saenguine::tests (12 mirrored + 2 additions), "
-            "verify::tests (18 mirrored from test_verify.py), wep::campaign::tests "
-            "(4 mirrored from test_wep_campaign.py + 2 additions)",
+            "verify::tests (22: base/PSK/WEP from test_verify.py + VerifyPinCampaign), "
+            "wep::campaign::tests (4 mirrored from test_wep_campaign.py + 2 additions)",
             "partial-phase-9",
             "Campaigns are explicit typed objects with button_id/label/visibility gates "
             "(DeauthCampaign, DecloakCampaign, KnownDecloakCampaign, PmkidHarvestAttack, "
-            "SaeCommitCampaign, VerifyPskCampaign, VerifyWepCampaign, WepCampaign so far); "
-            "the Focus button registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) lands with the "
-            "remaining families (verify/pin, eviltwin, wps).",
+            "SaeCommitCampaign, VerifyPskCampaign, VerifyWepCampaign, VerifyPinCampaign, "
+            "WepCampaign so far); the Focus button registry (BUTTON_CAMPAIGNS/CAMPAIGN_BY_KEY) "
+            "lands with the remaining families (eviltwin, wps).",
         ),
         "identity probes": (
             "crates/wifit3-audit/src/probe/{mod,base,ap_probe,wps_m1,broadcom_wps}.rs + "
@@ -553,17 +553,20 @@ PHASE9_FEATURES = {
             "queue fed by RadioInterface callbacks; both probes always send the leaving deauth.",
         ),
         "WPS attack primitives": (
-            "crates/wifit3-audit/src/wps/{mod,pins,known_pins,lock,wps_algos,pixie}.rs",
-            "wifit3-audit wps::tests (40: pins 3, known_pins 1, lock 3, wps_algos 13, "
-            "pixie 20)",
+            "crates/wifit3-audit/src/wps/{mod,pins,known_pins,lock,wps_algos,pixie,registrar,enrollee}.rs",
+            "wifit3-audit wps::tests (59: pins 3, known_pins 1, lock 3, wps_algos 13, "
+            "pixie 20, registrar 11, enrollee 8)",
             "ported-phase-9",
-            "WPS utility layer: PIN keyspace helpers and COMMON_PINS; ranked default-PIN "
-            "engine with nine BSSID generators, six priority tiers (model, OUI pins, OUI "
-            "algorithms, SSID patterns, vendor gate + 14 fallback rules, broad chipset) and "
-            "hand-written regex-equivalent matchers over the embedded wps_pindb; lockout "
-            "strike/backoff tracker; offline PixieDust recovery (null, static/nonce-reuse, "
+            "WPS utility layer and live state machines: PIN keyspace helpers and COMMON_PINS; "
+            "ranked default-PIN engine with nine BSSID generators, six priority tiers (model, "
+            "OUI pins, OUI algorithms, SSID patterns, vendor gate + 14 fallback rules, broad "
+            "chipset) and hand-written regex-equivalent matchers over the embedded wps_pindb; "
+            "lockout strike/backoff tracker; offline PixieDust recovery (null, static/nonce-reuse, "
             "Ralink LFSR, RTL819x glibc timestamp incl. post-2038 seeds, bounded eCos "
-            "simple/simplest/Knuth). Live WPS state machines and campaigns remain pending.",
+            "simple/simplest/Knuth); the external-Registrar PIN state machine (WpsRegistrar: "
+            "EAPOL open, M1-M8 exchange, outcome taxonomy, config-error NACK, active refusal) "
+            "and the PBC enrollee state machine (WpsEnrollee: process-global UUID_E, M1-M8, "
+            "teardown NACK). WPS campaigns (PBC sweep, PIN campaign) remain pending.",
         ),
         "exclusive radio resource": (
             "crates/wifit3-audit/src/campaign.rs",

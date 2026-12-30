@@ -21,8 +21,9 @@
 //!   (the baseline's `assoc_trailer_ies` constructor kwarg);
 //! - the test-patched sleep knobs (`_LEAVING_ECHO_S` and the WEP ARP send
 //!   gap) become `with_leaving_echo` / `with_arp_gap` builders;
-//! - `VerifyPinCampaign` (`campaigns/verify/pin.py`) lands with the WPS
-//!   family (`WpsRegistrar`).
+//! - the PIN campaign's registrar attempt is injectable
+//!   (`with_try_pin`; the baseline monkeypatches `WpsRegistrar.try_pin`), and
+//!   the production path drives [`WpsRegistrar`] over a `WlanTransport`.
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -38,14 +39,17 @@ use wifit3_protocol::mac::{BROADCAST_MAC, mac_header, mac_to_str, str_to_mac};
 use wifit3_protocol::packet::{EapolPacketData, Packet, PacketBody};
 use wifit3_protocol::wep::{arp_request_plaintext, wep_encrypt};
 use wifit3_protocol::wpa::{KCK_LEN, build_eapol_m2, derive_pmk, derive_ptk, random_nonce};
+use wifit3_protocol::wsc::{WPS_REQ_REGISTRAR, wps_assoc_ie};
 use wifit3_types::dot11::AKM_PSK;
 use wifit3_types::models::{AccessPoint, CaptureType, credential_name};
 use wifit3_types::newtypes::Channel;
 use wifit3_wireless::radio::{LeaseSpec, RadioArray, RadioInterface};
-use wifit3_wireless::station::AssociationBuilder;
+use wifit3_wireless::station::{AssociationBuilder, LiveTransport, WlanTransport};
 
 use crate::campaign::{Campaign, CampaignContext};
 use crate::treelog;
+use crate::wps::registrar::{AttemptOutcome, PinResult};
+use crate::wps::{EMPTY_PIN_LABEL, WpsRegistrar};
 
 /// The target counts as on the air when heard this recently (`_BEACON_AGE_S`).
 const BEACON_AGE: Duration = Duration::from_secs(2);
@@ -373,6 +377,167 @@ impl Campaign for VerifyWepCampaign {
             wep_exchange(core, iface, our_mac, our_mac_str, cx, gap)
         })
     }
+}
+
+/// The registrar attempt the PIN campaign runs after associating: the real
+/// path drives [`WpsRegistrar`] over a [`WlanTransport`]; tests inject a
+/// scripted outcome (the baseline monkeypatches `WpsRegistrar.try_pin`).
+pub type PinAttempt =
+    Box<dyn FnMut(&AccessPoint, &str, &mut dyn RadioInterface, [u8; 6]) -> AttemptOutcome + Send>;
+
+/// Verify a stored WPS PIN: associate with the WPS registrar IE and run one
+/// registrar session with the PIN; an M7 means the AP accepted it.
+pub struct VerifyPinCampaign {
+    core: VerifyCore,
+    try_pin: Option<PinAttempt>,
+}
+
+impl VerifyPinCampaign {
+    pub fn new(
+        array: Box<dyn RadioArray + Send>,
+        ap: AccessPoint,
+        value: impl Into<String>,
+        association_builder: AssociationBuilder,
+    ) -> Self {
+        Self {
+            core: VerifyCore::new(
+                array,
+                ap,
+                value.into(),
+                association_builder,
+                CaptureType::WpsPin,
+            ),
+            try_pin: None,
+        }
+    }
+
+    /// Override the post-leaving-deauth settle wait (the baseline's test-patched
+    /// `_LEAVING_ECHO_S`).
+    pub fn with_leaving_echo(mut self, echo: Duration) -> Self {
+        self.core.leaving_echo = echo;
+        self
+    }
+
+    /// Inject the registrar attempt (tests); the default drives the real
+    /// [`WpsRegistrar`].
+    pub fn with_try_pin<F>(mut self, try_pin: F) -> Self
+    where
+        F: FnMut(&AccessPoint, &str, &mut dyn RadioInterface, [u8; 6]) -> AttemptOutcome
+            + Send
+            + 'static,
+    {
+        self.try_pin = Some(Box::new(try_pin));
+        self
+    }
+
+    pub fn outcome(&self) -> Option<VerifyOutcome> {
+        self.core.outcome()
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        self.core.error()
+    }
+
+    pub fn step(&self) -> &str {
+        self.core.step()
+    }
+
+    pub fn value(&self) -> &str {
+        self.core.value()
+    }
+}
+
+impl Campaign for VerifyPinCampaign {
+    fn key(&self) -> &'static str {
+        "verify"
+    }
+
+    fn stoppable(&self) -> bool {
+        false
+    }
+
+    fn idle_label(&self) -> &'static str {
+        "Verify"
+    }
+
+    fn ineligible_reason(ap: &AccessPoint) -> Option<String>
+    where
+        Self: Sized,
+    {
+        hidden_ssid_reason(ap)
+    }
+
+    fn channel(&self) -> Option<Channel> {
+        Some(self.core.ap.channel)
+    }
+
+    fn loop_body(&mut self, cx: &mut CampaignContext) -> Result<(), String> {
+        self.core.run(cx, |core, iface, our_mac, our_mac_str, cx| {
+            pin_exchange(core, iface, our_mac, our_mac_str, cx, &mut self.try_pin)
+        })
+    }
+}
+
+fn pin_exchange(
+    core: &mut VerifyCore,
+    iface: &mut dyn RadioInterface,
+    our_mac: [u8; 6],
+    _our_mac_str: &str,
+    cx: &mut CampaignContext,
+    try_pin: &mut Option<PinAttempt>,
+) -> ExchangeResult {
+    let wsc_2_0 = core.ap.wps_version.as_deref() == Some("2.0");
+    let trailer = wps_assoc_ie(WPS_REQ_REGISTRAR, wsc_2_0);
+    if let Some(reason) = associate_for_verify(core, iface, our_mac, Some(&trailer), cx)? {
+        return Ok((VerifyOutcome::Error, Some(reason)));
+    }
+    let label = if core.value.is_empty() { EMPTY_PIN_LABEL } else { core.value.as_str() };
+    core.log_step(cx, &format!("trying PIN {label}"));
+    let outcome = match try_pin {
+        Some(try_pin) => try_pin(&core.ap, &core.value, iface, our_mac),
+        None => live_pin_attempt(&core.ap, &core.value, iface, our_mac),
+    };
+    match outcome.result {
+        PinResult::Success => {
+            core.log_step(cx, "M7 received");
+            Ok((VerifyOutcome::Verified, None))
+        }
+        PinResult::FirstHalfWrong | PinResult::SecondHalfWrong => {
+            Ok((VerifyOutcome::Rejected, None))
+        }
+        result => Ok((
+            VerifyOutcome::Error,
+            Some(if outcome.detail.is_empty() {
+                result.as_str().to_string()
+            } else {
+                outcome.detail.clone()
+            }),
+        )),
+    }
+}
+
+/// The production registrar attempt: EAP/WSC over the lease's live interface.
+fn live_pin_attempt(
+    ap: &AccessPoint,
+    pin: &str,
+    iface: &mut dyn RadioInterface,
+    our_mac: [u8; 6],
+) -> AttemptOutcome {
+    let bssid = str_to_mac(&ap.bssid.to_string().to_lowercase()).unwrap_or([0u8; 6]);
+    let wsc_2_0 = ap.wps_version.as_deref() == Some("2.0");
+    let mut transport = WlanTransport::new(bssid, our_mac);
+    transport.start(iface);
+    let mut registrar = WpsRegistrar::new(
+        LiveTransport::new(&transport, iface),
+        &bssid,
+        &our_mac,
+        ap.channel.get(),
+        wsc_2_0,
+    );
+    let outcome = registrar.try_pin(pin);
+    drop(registrar);
+    transport.stop(iface);
+    outcome
 }
 
 fn hidden_ssid_reason(ap: &AccessPoint) -> Option<String> {
@@ -931,6 +1096,37 @@ mod tests {
         build_psk(ap, frames, acked, value, &AssocScript::new(true))
     }
 
+    /// A PIN verify with the registrar attempt scripted (the baseline
+    /// monkeypatches `WpsRegistrar.try_pin`); `seen` records the PINs tried.
+    fn build_pin(
+        ap: AccessPoint,
+        value: &str,
+        outcome: AttemptOutcome,
+        seen: Arc<Mutex<Vec<String>>>,
+    ) -> Built<VerifyPinCampaign> {
+        let array = FakeArray::new(ap.clone(), Vec::new(), true);
+        let iface = array.iface.clone();
+        let leased = Arc::clone(&array.leased);
+        let recorder = Arc::clone(&seen);
+        let campaign =
+            VerifyPinCampaign::new(Box::new(array), ap, value, AssocScript::new(true).builder())
+                .with_leaving_echo(Duration::ZERO)
+                .with_try_pin(move |_ap, pin, _iface, _mac| {
+                    recorder.lock().unwrap().push(pin.to_string());
+                    outcome.clone()
+                });
+        Built { campaign, iface, leased }
+    }
+
+    fn pin(
+        ap: AccessPoint,
+        value: &str,
+        outcome: AttemptOutcome,
+    ) -> (Built<VerifyPinCampaign>, Arc<Mutex<Vec<String>>>) {
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        (build_pin(ap, value, outcome, Arc::clone(&seen)), seen)
+    }
+
     fn eapol_from_ap(msg_num: u8, replay: u64, version: KeyDescriptorVersion) -> Packet {
         Packet {
             base: PacketBase {
@@ -1251,11 +1447,85 @@ mod tests {
     fn verify_is_ineligible_on_a_hidden_ssid() {
         let mut hidden = AccessPoint::new(Bssid::parse(BSSID).expect("bssid"));
         hidden.channel = Channel::new(1);
-        for campaign in [VerifyPskCampaign::ineligible_reason, VerifyWepCampaign::ineligible_reason]
-        {
+        for campaign in [
+            VerifyPskCampaign::ineligible_reason,
+            VerifyWepCampaign::ineligible_reason,
+            VerifyPinCampaign::ineligible_reason,
+        ] {
             assert_eq!(campaign(&hidden), Some("hidden SSID: can't associate".to_string()));
             assert_eq!(campaign(&test_ap(true)), None);
         }
+    }
+
+    #[test]
+    fn verify_pin_success_is_verified() {
+        let (built, seen) = pin(
+            test_ap(true),
+            "12345670",
+            AttemptOutcome {
+                result: PinResult::Success,
+                pin: "12345670".to_string(),
+                ..AttemptOutcome::default()
+            },
+        );
+        let (campaign, logs, _, _) = built.run();
+        assert_eq!((campaign.outcome(), campaign.error()), (Some(VerifyOutcome::Verified), None));
+        assert_eq!(*seen.lock().unwrap(), vec!["12345670".to_string()]);
+        assert!(logs.contains(&treelog::branch("associated")));
+        assert!(logs.contains(&treelog::branch("trying PIN 12345670")));
+        assert!(logs.contains(&treelog::branch("M7 received")));
+    }
+
+    #[test]
+    fn verify_pin_wrong_halves_are_rejected() {
+        for result in [PinResult::FirstHalfWrong, PinResult::SecondHalfWrong] {
+            let (built, _) = pin(
+                test_ap(true),
+                "12345670",
+                AttemptOutcome { result, pin: "12345670".to_string(), ..AttemptOutcome::default() },
+            );
+            let (campaign, _, _, _) = built.run();
+            assert_eq!(
+                (campaign.outcome(), campaign.error()),
+                (Some(VerifyOutcome::Rejected), None)
+            );
+        }
+    }
+
+    #[test]
+    fn verify_pin_tries_an_empty_pin() {
+        let (built, seen) = pin(
+            test_ap(true),
+            "",
+            AttemptOutcome {
+                result: PinResult::Success,
+                pin: String::new(),
+                ..AttemptOutcome::default()
+            },
+        );
+        let (campaign, logs, _, _) = built.run();
+        assert_eq!(campaign.outcome(), Some(VerifyOutcome::Verified));
+        assert_eq!(*seen.lock().unwrap(), vec![String::new()]);
+        assert!(logs.contains(&treelog::branch("trying PIN <empty>")));
+    }
+
+    #[test]
+    fn verify_pin_session_failure_is_an_error() {
+        let (built, _) = pin(
+            test_ap(true),
+            "12345670",
+            AttemptOutcome {
+                result: PinResult::ProtoError,
+                pin: "1".to_string(),
+                detail: "AP locked".to_string(),
+                ..AttemptOutcome::default()
+            },
+        );
+        let (campaign, _, _, _) = built.run();
+        assert_eq!(
+            (campaign.outcome(), campaign.error()),
+            (Some(VerifyOutcome::Error), Some("AP locked"))
+        );
     }
 
     #[test]
