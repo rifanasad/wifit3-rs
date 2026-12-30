@@ -12,6 +12,7 @@ pub mod csa;
 pub mod deauth;
 pub mod decloak;
 pub mod eap;
+pub mod enterprise;
 pub mod pbc;
 pub mod pin;
 pub mod pmkid;
