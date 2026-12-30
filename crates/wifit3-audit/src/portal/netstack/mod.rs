@@ -456,8 +456,12 @@ impl PortalNet {
                 let mut c = TcpConn::new(src_ip, seg.src_port);
                 c.state = TcpConn::SYN_RECEIVED;
                 c.rcv_nxt = seg.seq.wrapping_add(1);
-                state.tcp.insert(seg.src_port, c.clone());
-                return Some(self._tcp_send(&mut c, src_ip, tcp::FLAG_SYN | tcp::FLAG_ACK, &[]));
+                // Send first, then persist: the baseline's TcpConn is a shared
+                // object, so the SYN-ACK's advanced snd_nxt and cached segment
+                // must land in the map with the connection.
+                let reply = self._tcp_send(&mut c, src_ip, tcp::FLAG_SYN | tcp::FLAG_ACK, &[]);
+                state.tcp.insert(seg.src_port, c);
+                return Some(reply);
             }
             Some(c) if c.state == TcpConn::CLOSED => {
                 if seg.flags & tcp::FLAG_SYN == 0 || seg.flags & tcp::FLAG_ACK != 0 {
@@ -466,8 +470,9 @@ impl PortalNet {
                 let mut c = TcpConn::new(src_ip, seg.src_port);
                 c.state = TcpConn::SYN_RECEIVED;
                 c.rcv_nxt = seg.seq.wrapping_add(1);
-                state.tcp.insert(seg.src_port, c.clone());
-                return Some(self._tcp_send(&mut c, src_ip, tcp::FLAG_SYN | tcp::FLAG_ACK, &[]));
+                let reply = self._tcp_send(&mut c, src_ip, tcp::FLAG_SYN | tcp::FLAG_ACK, &[]);
+                state.tcp.insert(seg.src_port, c);
+                return Some(reply);
             }
             Some(c) => c,
         };
@@ -494,10 +499,12 @@ impl PortalNet {
         }
 
         if seg.flags & tcp::FLAG_FIN != 0 {
-            conn.rcv_nxt = conn.rcv_nxt.wrapping_add(seg.payload.len().max(1) as u32);
+            // The baseline advances rcv_nxt from the segment's seq.
+            conn.rcv_nxt = seg.seq.wrapping_add(seg.payload.len().max(1) as u32);
             conn.state = TcpConn::CLOSED;
-            state.tcp.insert(seg.src_port, conn.clone());
-            return Some(self._tcp_send(&mut conn, src_ip, tcp::FLAG_FIN | tcp::FLAG_ACK, &[]));
+            let reply = self._tcp_send(&mut conn, src_ip, tcp::FLAG_FIN | tcp::FLAG_ACK, &[]);
+            state.tcp.insert(seg.src_port, conn);
+            return Some(reply);
         }
 
         if seg.payload.is_empty() {
