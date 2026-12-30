@@ -141,3 +141,116 @@ impl PortalTemplates {
         render(&tmpl, &mapping).into_bytes()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "wifit3-templates-{tag}-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    fn mapping(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn render_substitutes_known_tokens_and_leaves_unknown_tokens() {
+        let out = render("x={{x}} y={{ y }} z={{z}}", &mapping(&[("x", "a"), ("y", "b")]));
+        assert_eq!(out, "x=a y=b z={{z}}");
+    }
+
+    #[test]
+    fn seed_portal_dir_creates_the_defaults_and_returns_them() {
+        let dir = temp_dir("seed");
+        let seeded = seed_portal_dir(&dir);
+        let names: Vec<String> =
+            seeded.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["index.html".to_string(), "result.html".to_string()]);
+        assert_eq!(fs::read_to_string(dir.join("index.html")).expect("read"), DEFAULT_INDEX);
+        assert_eq!(fs::read_to_string(dir.join("result.html")).expect("read"), DEFAULT_RESULT);
+        assert!(seed_portal_dir(&dir).is_empty());
+    }
+
+    #[test]
+    fn seed_portal_dir_never_overwrites_a_users_template() {
+        let dir = temp_dir("overwrite");
+        fs::write(dir.join("index.html"), "my own portal").expect("write");
+        let seeded = seed_portal_dir(&dir);
+        let names: Vec<String> =
+            seeded.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["result.html".to_string()]);
+        assert_eq!(fs::read_to_string(dir.join("index.html")).expect("read"), "my own portal");
+        assert_eq!(fs::read_to_string(dir.join("result.html")).expect("read"), DEFAULT_RESULT);
+    }
+
+    #[test]
+    fn default_portal_dir_is_the_portal_folder_in_the_config_dir() {
+        let path = default_portal_dir();
+        assert_eq!(path.file_name().unwrap().to_string_lossy(), "portal");
+        assert!(
+            path.ends_with(".config/wifit3/portal") || path.to_string_lossy().ends_with("portal")
+        );
+    }
+
+    #[test]
+    fn index_falls_back_to_the_builtin_page_and_escapes_every_value() {
+        let dir = temp_dir("escape");
+        let mut templates = PortalTemplates::new(dir)
+            .with_text("<b>Sign \"in\"</b>", "a & b", "Go >")
+            .with_ssid("<x>");
+        templates.action = "/go?x=1&y=2".to_string();
+        let page = String::from_utf8(templates.index()).expect("utf8");
+        assert!(page.contains("&lt;b&gt;Sign &quot;in&quot;&lt;/b&gt;"), "{page}");
+        assert!(page.contains("a &amp; b"), "{page}");
+        assert!(page.contains("Go &gt;"), "{page}");
+        assert!(page.contains("action=\"/go?x=1&amp;y=2\""), "{page}");
+        assert!(page.contains("&lt;x&gt;"), "{page}");
+    }
+
+    #[test]
+    fn custom_templates_are_read_and_unknown_tokens_are_preserved() {
+        let dir = temp_dir("custom");
+        fs::write(
+            dir.join("index.html"),
+            "I:{{title}}|{{message}}|{{button_text}}|{{action}}|{{ssid}}|{{extra}}",
+        )
+        .expect("write");
+        fs::write(dir.join("result.html"), "R:{{title}}|{{message}}|{{extra}}").expect("write");
+        let templates = PortalTemplates::new(dir).with_text("T", "M", "B").with_ssid("S");
+        assert_eq!(String::from_utf8(templates.index()).expect("utf8"), "I:T|M|B|/|S|{{extra}}");
+        assert_eq!(
+            String::from_utf8(templates.result(Some(true))).expect("utf8"),
+            "R:Password accepted|Your password was verified. You can connect now.|{{extra}}"
+        );
+    }
+
+    #[test]
+    fn result_verdicts_override_the_modal_text_and_pick_the_builtin_page() {
+        let dir = temp_dir("verdicts");
+        let templates = PortalTemplates::new(dir).with_text("Sign in", "Enter password", "Connect");
+        let accepted = String::from_utf8(templates.result(Some(true))).expect("utf8");
+        assert!(accepted.contains("Password accepted"), "{accepted}");
+        assert!(
+            accepted.contains("Your password was verified. You can connect now."),
+            "{accepted}"
+        );
+        let wrong = String::from_utf8(templates.result(Some(false))).expect("utf8");
+        assert!(wrong.contains("Incorrect password"), "{wrong}");
+        assert!(
+            wrong.contains("That password did not match. <a href=\"/\">Try again</a>."),
+            "{wrong}"
+        );
+        let received = String::from_utf8(templates.result(None)).expect("utf8");
+        assert!(received.contains("Password received"), "{received}");
+        assert!(received.contains("Thanks - you can close this page."), "{received}");
+    }
+}
