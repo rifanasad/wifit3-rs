@@ -45,6 +45,11 @@ pub struct LeaseSpec {
 
 /// One card leased to a campaign: the frame-TX surface campaigns use.
 pub trait RadioInterface {
+    /// The card's interface name (the baseline's `iface.name`); used as the
+    /// card id when folding this card's injected frames into the sink.
+    fn name(&self) -> &str {
+        ""
+    }
     /// The channel the card is currently tuned to.
     fn current_channel(&self) -> Channel;
     /// Re-tune the card (the baseline's `await iface.set_channel(...)`).
@@ -80,6 +85,24 @@ pub trait RadioInterface {
     /// Unsubscribe by the id [`RadioInterface::register_rx_callback`]
     /// returned (the baseline unregisters by function identity).
     fn unregister_rx_callback(&mut self, id: u64);
+
+    /// Enter active monitor so the card HW-ACKs frames addressed to `mac` (and
+    /// `bssid`); returns the MAC it will ACK as, or `None` when the card has no
+    /// active-monitor support (the baseline's `set_fake_mac`). The default
+    /// answers `None` — cards/fakes without spoofing inherit it.
+    fn set_fake_mac(
+        &mut self,
+        _mac: [u8; 6],
+        _bssid: Option<[u8; 6]>,
+    ) -> io::Result<Option<String>> {
+        Ok(None)
+    }
+
+    /// Leave active monitor and stop HW-ACKing the forged MAC (the baseline's
+    /// `clear_fake_mac`). The default is a no-op.
+    fn clear_fake_mac(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// A leased card + its monitor identity. Dropped ⇒ released (the baseline's
@@ -152,6 +175,27 @@ pub trait RadioArray {
     ) -> Option<Packet> {
         None
     }
+
+    /// Fold an injected EAPOL frame (our own M1) into the sink, bypassing the
+    /// array's own-frame RX filter, so a client's M2 pairs with it (the
+    /// baseline's `array.record_injected_eapol`).
+    fn record_injected_eapol(&self, _frame: &[u8]) {}
+
+    /// Fold an injected beacon (our own twin) into the sink with `card_id` and
+    /// `channel_hint` (the baseline's `array.record_injected_beacon`).
+    fn record_injected_beacon(&self, _frame: &[u8], _card_id: &str, _channel_hint: Channel) {}
+
+    /// Drop this BSSID's beacons/probe responses on `channel` (the baseline's
+    /// `array.ignore_stray_beacons`).
+    fn ignore_stray_beacons(&self, _bssid: &str, _channel: Channel) {}
+
+    /// Stop ignoring this BSSID's stray beacons (the baseline's
+    /// `array.stop_ignoring_stray_beacons`).
+    fn stop_ignoring_stray_beacons(&self, _bssid: &str) {}
+
+    /// Hide this BSSID's AP from the user's AP list: it is our own twin (the
+    /// baseline's `array.mark_evil_twin`).
+    fn mark_evil_twin(&self, _bssid: &str) {}
 
     /// Label a recorded handshake's PMKID with its AKM (the baseline's
     /// `hs.pmkid_akm = AKM_PSK`): the save path writes the WPA*01 hashline

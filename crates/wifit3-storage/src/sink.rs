@@ -268,6 +268,37 @@ impl OfflineSink {
         self.on_eap_frame(pkt, bssid_key);
     }
 
+    /// Fold EvilTwin's injected M1 into the sink, bypassing the array's
+    /// own-frame RX filter, so a client's M2 pairs with it (the baseline's
+    /// `record_injected_eapol`).
+    pub fn record_injected_eapol(&mut self, frame: &[u8]) {
+        let Some(pkt) = wifit3_protocol::parser::WlanFrameParser::parse_80211_frame(frame, 0)
+        else {
+            return;
+        };
+        if !matches!(pkt.body, PacketBody::Eapol(_)) {
+            return;
+        }
+        let Ok(bssid_key) = Bssid::parse(&pkt.base.bssid) else {
+            return;
+        };
+        self.on_eapol_frame(&pkt, epoch_now(), bssid_key);
+    }
+
+    /// Fold EvilTwin's own beacon into the sink with `card_id` and
+    /// `channel_hint`, so a twin on its own BSSID has the AP record its 4-way
+    /// is tracked under (the baseline's `record_injected_beacon`).
+    pub fn record_injected_beacon(&mut self, frame: &[u8], card_id: &str, channel_hint: u8) {
+        let Some(pkt) = wifit3_protocol::parser::WlanFrameParser::parse_80211_frame(frame, -100)
+        else {
+            return;
+        };
+        if !matches!(pkt.body, PacketBody::Beacon { .. }) {
+            return;
+        }
+        self.on_beacon_frame(&pkt, card_id, channel_hint, epoch_now());
+    }
+
     /// Update per-card RSSI from a cross-card duplicate; no-op for unknown BSSIDs.
     pub fn record_signal(&mut self, card_id: &str, bssid: &str, rssi: i32) {
         let Ok(key) = Bssid::parse(bssid) else {
@@ -856,8 +887,10 @@ pub fn feed_raw_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wifit3_protocol::eapol::LLC_SNAP_EAPOL;
+    use wifit3_protocol::ap::{beacon_clone, eapol_m1};
+    use wifit3_protocol::eapol::{LLC_SNAP_EAPOL, data_header, eapol_key};
     use wifit3_protocol::elements::Elements;
+    use wifit3_protocol::ie::{ds_param_ie, generic_rsn_ie, rates_ie, ssid_ie};
     use wifit3_protocol::mac::{mac_header, str_to_mac};
     use wifit3_protocol::packet::{EapolPacketData, PacketBase};
     use wifit3_protocol::parser::WlanFrameParser;
@@ -2536,6 +2569,99 @@ mod tests {
         sink.register_own_mac(STATION);
         feed_commit(&mut sink, &commit_frame(BSSID, STATION, 0x3333, 126, SaeGroup::P256));
         assert!(ap_of(&sink, BSSID).observed_sae_methods.is_empty());
+    }
+
+    fn evil_twin_beacon(bssid: &str, ssid: &str, channel: u8) -> Vec<u8> {
+        let bssid_bytes = str_to_mac(bssid).expect("bssid");
+        let mut frame = vec![0x80, 0x00, 0x00, 0x00];
+        frame.extend_from_slice(&[0xff; 6]);
+        frame.extend_from_slice(&bssid_bytes);
+        frame.extend_from_slice(&bssid_bytes);
+        frame.extend_from_slice(&[0x00, 0x00]);
+        frame.extend_from_slice(&[0u8; 8]);
+        frame.extend_from_slice(&100u16.to_le_bytes());
+        frame.extend_from_slice(&0x0411u16.to_le_bytes());
+        frame.extend_from_slice(&ssid_ie(ssid.as_bytes()));
+        frame.extend_from_slice(&rates_ie(i32::from(channel)));
+        frame.extend_from_slice(&ds_param_ie(i32::from(channel)));
+        frame.extend_from_slice(&generic_rsn_ie());
+        frame
+    }
+
+    fn evil_twin_m2(bssid: &str, client: &str, replay: u64, snonce: &[u8]) -> Vec<u8> {
+        let bssid_bytes = str_to_mac(bssid).expect("bssid");
+        let client_bytes = str_to_mac(client).expect("client");
+        let payload = eapol_key(0x010A, 0, replay, snonce, &generic_rsn_ie(), &[0x11; 16])
+            .expect("m2 payload");
+        let mut frame = data_header(true, &bssid_bytes, &client_bytes);
+        frame.extend_from_slice(&LLC_SNAP_EAPOL);
+        frame.extend_from_slice(&payload);
+        frame
+    }
+
+    #[test]
+    fn record_injected_m1_pairs_with_real_m2() {
+        let mut sink = OfflineSink::new();
+        let beacon = evil_twin_beacon(BSSID, "GL-Test", 11);
+        let parsed = WlanFrameParser::parse_80211_frame(&beacon, -40).expect("beacon parses");
+        sink.update(&parsed, "card0", 11, None);
+        let ap = ap_of(&sink, BSSID);
+        assert_eq!(ap.akm_suites, vec![2]);
+        assert_eq!(ap.last_beacon_frame.as_deref(), Some(beacon.as_slice()));
+
+        let m1 = eapol_m1(
+            &str_to_mac(BSSID).expect("bssid"),
+            &str_to_mac("02:aa:bb:cc:dd:ee").expect("client"),
+            &[0xaa; 32],
+            1,
+        )
+        .expect("m1");
+        sink.record_injected_eapol(&m1);
+        let m2 = evil_twin_m2(BSSID, "02:aa:bb:cc:dd:ee", 1, &[0x02; 32]);
+        let parsed_m2 = WlanFrameParser::parse_80211_frame(&m2, -40).expect("m2 parses");
+        sink.update(&parsed_m2, "card0", 11, None);
+
+        let hs = handshake_of(&sink, BSSID, "02:aa:bb:cc:dd:ee");
+        let msg_nums: BTreeSet<u8> = hs.messages.iter().map(|message| message.msg_num).collect();
+        assert_eq!(msg_nums, BTreeSet::from([1, 2]));
+        assert!(!crackable_pairs(&hs).is_empty());
+    }
+
+    #[test]
+    fn m2_pairs_with_the_resent_m1_whose_replay_counter_it_echoes() {
+        let mut sink = OfflineSink::new();
+        let beacon = evil_twin_beacon(BSSID, "GL-Test", 11);
+        let parsed = WlanFrameParser::parse_80211_frame(&beacon, -40).expect("beacon parses");
+        sink.update(&parsed, "card0", 11, None);
+        let bssid_bytes = str_to_mac(BSSID).expect("bssid");
+        let client_bytes = str_to_mac("02:aa:bb:cc:dd:ee").expect("client");
+        let anonce = [0xaa; 32];
+        for replay in 1..=4 {
+            let m1 = eapol_m1(&bssid_bytes, &client_bytes, &anonce, replay).expect("m1");
+            sink.record_injected_eapol(&m1);
+        }
+        let m2 = evil_twin_m2(BSSID, "02:aa:bb:cc:dd:ee", 3, &[0x02; 32]);
+        let parsed_m2 = WlanFrameParser::parse_80211_frame(&m2, -40).expect("m2 parses");
+        sink.update(&parsed_m2, "card0", 11, None);
+
+        let hs = handshake_of(&sink, BSSID, "02:aa:bb:cc:dd:ee");
+        let pairs = crackable_pairs(&hs);
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].anonce_frame.replay_hex, "0000000000000003");
+    }
+
+    #[test]
+    fn record_injected_beacon_reuses_the_beacon_handler() {
+        let mut sink = OfflineSink::new();
+        let beacon = evil_twin_beacon(BSSID, "GL-Test", 11);
+        let twin_bssid = str_to_mac("02:00:00:00:00:02").expect("twin bssid");
+        let twin = beacon_clone(&beacon, 1, Some(&twin_bssid)).expect("clone");
+        sink.record_injected_beacon(&twin, "card0", 1);
+        let ap = ap_of(&sink, "02:00:00:00:00:02");
+        assert_eq!(ap.ssid.as_deref(), Some("GL-Test"));
+        assert_eq!(ap.channel.get(), 1);
+        assert_eq!(ap.akm_suites, vec![2]);
+        assert_eq!(ap.beacons, 1);
     }
 
     fn hex(value: &str) -> Vec<u8> {
