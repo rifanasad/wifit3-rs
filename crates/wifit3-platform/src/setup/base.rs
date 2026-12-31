@@ -100,15 +100,15 @@ pub fn setup_for_platform() -> Box<dyn Setup> {
     }
     #[cfg(target_os = "windows")]
     {
-        return Box::new(crate::setup::windows::SetupWindows);
+        Box::new(crate::setup::windows::SetupWindows)
     }
     #[cfg(target_os = "linux")]
     {
-        return Box::new(crate::setup::linux::SetupLinux::new());
+        Box::new(crate::setup::linux::SetupLinux::new())
     }
     #[cfg(target_os = "macos")]
     {
-        return Box::new(crate::setup::macos::SetupMacOS);
+        Box::new(crate::setup::macos::SetupMacOS)
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
