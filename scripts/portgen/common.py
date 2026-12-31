@@ -1533,6 +1533,21 @@ PHASE12_TOOL_PORTS = {
         "ported-phase-12 batch 12.4 (commit 564fa63): cargo test -p wifit3-devtools --offline (135 passed); Op/Capture/extract/Waiver/Ledger/Walk/ReplayDevice/report; LIVE size 24289 sha256 47da3111…",
         "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
     ),
+    "generators/gen_fingerprint_vendors.py": (
+        "crates/wifit3-devtools::generators::fingerprint_vendors",
+        "ported-phase-12 batch 12.5 (commit 7e02965): cargo test -p wifit3-devtools --offline (143 passed); full-feed parity vs Python: 59037 vendor entries diff 0 (re-verified after suffix_strip split)",
+        "port-to-Rust executed; library API takes feed text and returns sorted entries; network download + Python source emit intentionally not ported.",
+    ),
+    "generators/gen_wps_pindb.py": (
+        "crates/wifit3-devtools::generators::wps_pindb",
+        "ported-phase-12 batch 12.5 (commit 7e02965): cargo test -p wifit3-devtools --offline (143 passed); full-feed parity: 605 OUI pins + 235 OUI algos diff 0; pin checksum parity via wifit3-crypto",
+        "port-to-Rust executed; library API takes feed text; network download + Python source emit intentionally not ported.",
+    ),
+    "generators/scan_fingerprint_rules.py": (
+        "crates/wifit3-devtools::generators::scan_rules",
+        "ported-phase-12 batch 12.5 (commits 17036b4 + 7e02965): cargo test -p wifit3-devtools (143) + -p wifit3-fingerprint (40) passed; 167 scan lines identical structure vs Python reference",
+        "port-to-Rust executed; scan semantics use the exposed Rust fingerprint matcher (word-boundary) instead of Python regex; rules exposure is additive in wifit3-fingerprint.",
+    ),
 }
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
