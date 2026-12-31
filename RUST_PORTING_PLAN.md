@@ -3180,7 +3180,7 @@ executed in Phase 0/1`. Phase 12 turns those dispositions into executed evidence
 |---|---|---|
 | 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests — **DONE** (branch `phase12-tooling` commit `2e03752`, 22 tests; ledger `main` `9c96878`) |
 | 12.2 | `capture.py` disposition | **DECIDED (keep as host-only lab harness, not shipped)**: `src/wifit3/scripts/capture.py` (962 lines) orchestrates root/host tools (`tshark`, `airodump-ng`, `airmon-ng`, `iw`/`iwlist`, `rmmod`/`modprobe`, `sudo`) on the capture box and is never part of the product runtime. It stays a documented host script; Rust binaries do not invoke it or any Python. Output contract preserved and consumed by Rust ports: `main.log` epoch lines → `porting::slicer` parser; usbmon pcap → `porting::usbmon`/replay engines; directory layout `captures_<chipset>/` + per-tool logs + sysinfo + fixed-channel pcap + bound firmware/DKMS source. A Rust capture subcommand is out of Phase 12 scope (would need host monitor-mode/netlink orchestration) and is reconsidered only if contributor docs require it. |
-| 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence — **IN PROGRESS**: `rtw88_pcap_replay` (`057c96e`, 63 tests), `rt2x00_pcap_replay` + shared `porting::usbmon` (`d5d6cc5`, 80 tests), `mt76usb_pcap_replay` + `mt76_verify_replay` in flight |
+| 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence — **IN PROGRESS**: `rtw88_pcap_replay` (`057c96e`, 63 tests), `rt2x00_pcap_replay` + shared `porting::usbmon` (`d5d6cc5`, 80 tests), `mt76usb_pcap_replay` + `mt76_verify_replay` (`564fa63`, 135 tests), `generators/` in flight |
 | 12.4 | Keep-as-host-script / replace-by-test dispositions | Each remaining family has a concrete rationale + interface contract (inputs/outputs, fixtures) or a replacement Rust test; no row left at "inventory-only" |
 | 12.5 | Docs and contributor guide | Driver docs (`docs/DRIVER-PORTING.md`), Termux docs (`docs/USB-ANDROID.md`), supported hardware, firmware manifest, feature matrix, contributor guide updated to Rust instructions; no undocumented Python runtime dependency in the product path |
 | 12.6 | Register regeneration | `scripts/portgen` updated by orchestrator only; `generate_audit.py --check` (67 files), `generate_assets.py --check` (95), `generate_registry.py --check` (1) all pass with `WIFIT3_BASELINE`; note the two-lineage drift: LIVE-only scripts (38) are not in the baseline-derived inventory and must be dispositioned from LIVE HEAD explicitly |
@@ -3200,12 +3200,20 @@ Execution log (branch `phase12-tooling`, local evidence; ledger on `main`):
   LIVE: card detection, control/bulk extraction, epoch timeline, coverage audit,
   `ReplayDevice`. 17 new tests (total 80); `rtw88` API kept intact; ledger
   `main` `54b44ac`.
-- In flight: `mt76usb_pcap_replay` + `mt76_verify_replay` (single-cursor replay,
-  waiver/ledger/walk). Common typed differences: tshark replaced by native pcapng
-  readers (usbmon linktypes 189/220 only, EPB only), `SystemExit` replaced by
-  typed errors, output through `io::Write` sinks instead of direct `print`.
-- CI green on `main` for the ledger/plan commits (`9c96878`, `d373c35`,
-  `803b93e`; `54b44ac` running at time of writing).
+- `564fa63` — `porting::mt76` (`mt76usb` + `verify`) ported from LIVE: extraction,
+  `ReplayDevice`, `Waiver`/`WaiverSet`/`Ledger`/`Walk`/`report`, 55 new tests
+  (total 135), all files ≤243 LOC; ledger `main` `5f21f5e`. Adds classic-pcap
+  input in addition to pcapng; `run_async` becomes `Walk::run_with` with
+  reentrancy guard; zero-division guarded in `report`.
+- In flight: `generators/` deterministic data tools (`gen_fingerprint_vendors`,
+  `gen_wps_pindb`, `scan_fingerprint_rules`). Common typed differences: tshark
+  replaced by native pcapng readers (usbmon linktypes 189/220 only, EPB only),
+  `SystemExit` replaced by typed errors, output through `io::Write` sinks
+  instead of direct `print`.
+- CI green 7/7 jobs for `phase12-tooling` @ `d5d6cc5` (run 52933130790) and
+  `phase11-tui` @ `b75eb24` (run 52933115483); `main` green through `54b44ac`;
+  later ledger/plan commits (`feaf468`, `244dc5a`, `5f21f5e`) also green or
+  running.
 
 ### 42.4 Phase 13 — Single-binary packaging and release hardening (target: M)
 
