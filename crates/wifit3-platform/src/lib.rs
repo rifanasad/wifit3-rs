@@ -6,6 +6,7 @@
 //! binary, so it is invoked as an external process with a bounded timeout.
 
 mod generated_windows;
+pub mod setup;
 
 pub mod device;
 
@@ -15,6 +16,7 @@ mod fd_bridge;
 mod termux_usb;
 
 pub use generated_windows::*;
+pub use setup::base::setup_for_platform;
 
 #[cfg(unix)]
 pub use fd_bridge::{
