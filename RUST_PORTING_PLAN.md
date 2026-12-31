@@ -3176,6 +3176,55 @@ executed in Phase 0/1`. Phase 12 turns those dispositions into executed evidence
     generators worth porting (those whose outputs are embedded in the Rust assets)
     versus lab/provenance-only scripts kept as host scripts.
 
+**Chips triage (2026-12-31, lane read-only; batch 12.4 dispositions):**
+Verified against the baseline-pinned CSV (36 chips `port-to-Rust`) and LIVE
+`9f018fe2`:
+
+- Only **31/36** of those baseline rows still exist in LIVE; five are baseline-only
+  because LIVE removed the `rt2870` and `rtl8852au` chip packages and retired
+  `rtl8821au_dkms/extract_txpowertrack_usb_tbl.py` (plus its output; LIVE
+  `txpower.py` uses `PowerIndex = pg_base`). LIVE also adds 36 new chips scripts
+  that are not in the baseline CSV (7 match the old regex, e.g.
+  `rt5572/extract_rt5572_fw.py`, `rtl8187/analyze_native.py`).
+- Inputs `driver_sources/` and `driver_captures*/` are gitignored and absent on
+  this machine; none of the 36 scripts downloads from the network. Embedded
+  assets already in Rust cover the firmware blobs (`rtl8188eufw.bin`,
+  `rtl8812au_fw.bin`, `rtl8814au_fw.bin`, `rtl8821au_fw.bin`, `mt7662.bin`,
+  `mt7662_rom_patch.bin`); no Python-generated table module is embedded in Rust
+  today (`wifit3-drivers` is registry/metadata only).
+- Resulting 36-row disposition: **11 port-to-Rust** (pure offline table
+  extractors → planned `wifit3-devtools::tables::<chip>` pure hex-array parsers,
+  no `regex` crate), **9 replace-by-test** (constant/tables parity vectors or
+  embedded-blob SHA/slice tests; `mt7662_ilm/dlm/rom_patch_body` are byte slices
+  of the embedded blobs: `mt7662[0x20:0xfbe0]`, `mt7662[0xfbe0:]`,
+  `mt7662_rom_patch[0x1e:]` so no duplicate embedding), **5 keep-as-host-script**
+  (live USB hardware probes), **11 preserve-as-documentation** (6 one-off capture
+  forensics + 5 baseline-only retired generators).
+- The 27 chips `verify_pcap.py` rows: 21 LIVE recipes use engines now ported in
+  `phase12-tooling` (`porting::rtw88` 10, `porting::rt2x00` 6, `porting::mt76`
+  4, `porting::rtw88` control-ops for `rtl8187` 1) and stay `replace-by-test`
+  pending a Rust chip driver + replay test (glue noted: `rtl8192fu`/`rtl8192cu`
+  used `tshark`, `rtl8188ftv_dkms` wraps `SubsequenceTransport`). Four LIVE group
+  B chips need **new** replay decoders (`ar9271_v2` ath9k_htc 5-pipe, `mt7921au`
+  connac2 unified bus, `rtl8192eu` rtl8xxxu, `rtl8922au` rtw89) and were
+  re-dispositioned to `keep-as-host-script` (blocked notes) until those engines
+  port; `rt2870`/`rtl8852au` are marked baseline-only/retired.
+- Generator implementation: `scripts/portgen/common.py` now carries
+  `CHIP_TOOL_OVERRIDES` (42 entries: 36 chips + 6 `verify_pcap`) and
+  `BASELINE_ONLY_CHIP_TOOLS` (9 paths); `tool_disposition()` checks overrides
+  before the prefix regex, and `audit.py` uses override `rust_equivalent`/`notes`
+  with honest evidence `triaged-phase-12.4 (read-only audit); implementation/test
+  pending`. Resulting ledger counts: keep-as-host-script 112, replace-by-test 41,
+  port-to-Rust 34, preserve-as-documentation 18; evidence: inventory-only 157,
+  triaged-phase-12.4 42, ported-phase-12 6. `audit/repository-inventory.csv` notes
+  follow the same dispositions.
+- Open: LIVE-only scripts (38) remain outside the baseline-pinned CSV. A safe
+  additive `LIVE_TOOL_OVERLAY` (explicit path/size/sha/disposition rows pinned to
+  LIVE `9f018fe2`, committed to the repo rather than read from the dirty working
+  tree at CI time) is the intended mechanism; it must not change
+  `EXPECTED_SCRIPT_FILES=205` or the baseline inventory asserts (`1910` entries,
+  `127` chip maintainer files).
+
 | Batch | Scope | Exit evidence |
 |---|---|---|
 | 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests — **DONE** (branch `phase12-tooling` commit `2e03752`, 22 tests; ledger `main` `9c96878`) |

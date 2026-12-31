@@ -585,8 +585,246 @@ def classify_chips(path: str, rel: str, is_dir: bool) -> tuple[str, str, str, st
     return "chip-root-file", "wifit3-drivers", "keep-in-app", "Shared chips/ root module."
 
 
+# Phase 12.4 chips triage (read-only audit, 2026-12-31). Keyed by rel path under
+# scripts/. Each entry is (disposition, rust_equivalent, notes). Applied before
+# the prefix regex rules; evidence stays "triaged-phase-12.4 ... pending" until a
+# real implementation/test lands.
+BASELINE_ONLY_CHIP_TOOLS = {
+    "chips/rt2870/gen_regs.py",
+    "chips/rt2870/test_hw.py",
+    "chips/rt2870/verify_pcap.py",
+    "chips/rtl8821au_dkms/extract_txpowertrack_usb_tbl.py",
+    "chips/rtl8852au/gen_constants.py",
+    "chips/rtl8852au/gen_rfk_tables.py",
+    "chips/rtl8852au/gen_tables.py",
+    "chips/rtl8852au/test_hw.py",
+    "chips/rtl8852au/verify_pcap.py",
+}
+
+CHIP_TOOL_OVERRIDES = {
+    # --- pure offline table extractors (port-to-Rust, implemented in devtools::tables)
+    "chips/ar9271_v2/gen_initvals.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::ar9271 (planned)",
+        "hex initvals arrays from ar9002_initvals.h (58L, no regex); vendor header fixture needed",
+    ),
+    "chips/mt7601u/gen_initvals.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::mt7601u (planned)",
+        "RF/MAC initvals rows from v7.2 headers (235L); medium effort; vendor header fixture needed",
+    ),
+    "chips/rtl8188eus_dkms/extract_powertrack_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8188eus (planned)",
+        "powertrack u32/u8 tables from halrf_powertracking_ce + halhwimg8188e_rf (201L)",
+    ),
+    "chips/rtl8188eus_dkms/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8188eus (planned)",
+        "5 flat u32 tables from halhwimg8188e_{mac,bb,rf}.c (69L)",
+    ),
+    "chips/rtl8188ftv_dkms/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8188ftv (planned)",
+        "7 tables from phydm rtl8188f C sources (141L); swing/track structs",
+    ),
+    "chips/rtl8192eu/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8192eu (planned)",
+        "6 init arrays from rtl8xxxu_8192e.c (94L); explicit EXT_PA_8192EU branch; sha2 source digest",
+    ),
+    "chips/rtl8812au_dkms/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8812au (planned)",
+        "5 hex table arrays from rtl8812a C; fw blob already embedded and tested by manifest",
+    ),
+    "chips/rtl8814au_dkms/extract_bb_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8814au (planned)",
+        "2 hex table arrays from halhwimg8814a_bb.c (64L)",
+    ),
+    "chips/rtl8814au_dkms/extract_rf_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8814au (planned)",
+        "4 radio A-D hex tables from halhwimg8814a_rf.c (63L)",
+    ),
+    "chips/rtl8821au_dkms/extract_bb_rf_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8821au (planned)",
+        "3 hex tables from halhwimg8821a_{bb,rf}.c (55L)",
+    ),
+    "chips/rtl8821au_dkms/extract_mac_tbl.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8821au (planned)",
+        "mac_reg_tbl (addr,val8) pairs from halhwimg8821a_mac.c (51L)",
+    ),
+    # --- parity vectors / embedded blob SHA tests (replace-by-test)
+    "chips/mt7601u/gen_constants.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/mt7601u (constants parity, planned)",
+        "parity vector of Rust constants vs constants.py + golden HAND_WRITTEN; C macro parser not ported",
+    ),
+    "chips/mt76x2u/extract_mt7662_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (slice offsets, planned)",
+        "LIVE split blobs are byte slices of embedded mt7662.bin/mt7662_rom_patch.bin "
+        "(ilm 0x20..0xfbe0, dlm 0xfbe0.., rom_patch_body 0x1e..); no extra embed",
+    ),
+    "chips/rtl8188eus_dkms/extract_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (rtl8188eufw.bin sha, planned)",
+        "blob already embedded (sha256 2ff74315...); golden array-C fixture test only",
+    ),
+    "chips/rtl8188ftv_dkms/extract_regdomain.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8188ftv (parity vector, planned)",
+        "country/chplan parity vector + hash of C source; brittle #ifdef assumptions not ported",
+    ),
+    "chips/rtl8192eu/extract_constants.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8192eu (constants parity, planned)",
+        "parity set/values vs constants.py + header fixture; no Python package scan in Rust",
+    ),
+    "chips/rtl8192fu/extract_source.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8192fu (tables/constants parity, planned)",
+        "parity vector for 6 init tables + constants + hash of 3 C files; no .py scan",
+    ),
+    "chips/rtl8814au_dkms/extract_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (rtl8814au_fw.bin sha, planned)",
+        "blob already embedded (sha256 aa6bf9d6...); golden array-C fixture test only",
+    ),
+    "chips/rtl8821au_dkms/extract_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (rtl8821au_fw.bin sha, planned)",
+        "blob already embedded (sha256 9fe1dc33...); golden array-C fixture test only",
+    ),
+    "chips/rtl8822cu/extract_phy_reg_pg.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8822cu (PHY_REG_PG parity, planned)",
+        "46 rows x 6 cols + hex sum parity vs small committed array fixture (28L script)",
+    ),
+    # --- hardware / live-lab host tools (keep-as-host-script)
+    "chips/mt7921au/analyze_usb_traffic.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "parameterized usbmon capture analysis referenced by MT7921AU.md; stays host tool",
+    ),
+    "chips/mt7921au/probe_pau0f.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "physical USB probe via libusb (0x0E8D:0x7961); hardware-bound",
+    ),
+    "chips/mt7921au/warm_c_attach.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "warm-boot attach against physical card; hardware-bound",
+    ),
+    "chips/rtl8814au_dkms/dump_tune_regs.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "reads back tune registers from physical RTL8814AU; hardware-bound",
+    ),
+    "chips/rtl8822cu/warm_connect_rx.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "two-card lab connect/RX test against authorized AP; hardware-bound",
+    ),
+    # --- one-off capture forensics and retired baseline-only generators
+    "chips/ar9271_v2/dump_tx.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/ar9271_v2.md (planned)",
+        "forensic decode of a named capture (capture-1); recipe only",
+    ),
+    "chips/mt7601u/find_tunes.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt7601u.md (planned)",
+        "one-off TX_ALC_CFG_0 tuning analysis over a capture; recipe only",
+    ),
+    "chips/mt76x0u/dump_bringup.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt76x0u.md (planned)",
+        "hardcoded capture-2 bring-up transcript; recipe only",
+    ),
+    "chips/mt76x0u/find_fw_window.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt76x0u.md (planned)",
+        "one-off FW reset window scan over capture-*.pcap; recipe only",
+    ),
+    "chips/mt76x2u/find_mcu_cmds.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt76x2u.md (planned)",
+        "one-off TXINFO/MCU command scan over a capture; recipe only",
+    ),
+    "chips/mt7921au/decode_fw_handoff.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt7921au.md (planned)",
+        "forensic FW handoff timeline over a capture; recipe only",
+    ),
+    "chips/rt2870/gen_regs.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rt2870.md (planned)",
+        "baseline-only; rt2870 removed in LIVE 9f018fe2; provenance record only",
+    ),
+    "chips/rtl8821au_dkms/extract_txpowertrack_usb_tbl.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8821au.md (planned)",
+        "baseline-only; script and output retired in LIVE (TXPWR_BY_RATE_EN=0); provenance only",
+    ),
+    "chips/rtl8852au/gen_constants.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8852au.md (planned)",
+        "baseline-only; chip retired in LIVE 9f018fe2; provenance record only",
+    ),
+    "chips/rtl8852au/gen_rfk_tables.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8852au.md (planned)",
+        "baseline-only; chip retired in LIVE 9f018fe2; provenance record only",
+    ),
+    "chips/rtl8852au/gen_tables.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8852au.md (planned)",
+        "baseline-only; chip retired in LIVE 9f018fe2; provenance record only",
+    ),
+    # --- verify_pcap.py chips: retarget only those that need a new replay decoder
+    "chips/ar9271_v2/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::ath9k engine exists",
+        "blocked: needs new replay decoder (ath9k_htc, 5-pipe) + Rust chip driver",
+    ),
+    "chips/mt7921au/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::connac engine exists",
+        "blocked: needs new replay decoder (connac2 unified bus) + Rust chip driver",
+    ),
+    "chips/rtl8192eu/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::rtl8xxxu engine exists",
+        "blocked: needs new replay decoder (rtl8xxxu) + Rust chip driver",
+    ),
+    "chips/rtl8922au/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::rtw89 engine exists",
+        "blocked: needs new replay decoder (rtw89/8922au) + Rust chip driver",
+    ),
+    "chips/rt2870/verify_pcap.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rt2870 (retired)",
+        "baseline-only; rt2870 removed in LIVE 9f018fe2; also needs RxReaderStub shim",
+    ),
+    "chips/rtl8852au/verify_pcap.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8852au (retired)",
+        "baseline-only; rtl8852au removed in LIVE 9f018fe2; needs usb_capture/replay patch port",
+    ),
+}
+
+
 def tool_disposition(path: str) -> str:
     rel = path[len("scripts/"):]
+    if rel in CHIP_TOOL_OVERRIDES:
+        return CHIP_TOOL_OVERRIDES[rel][0]
     fn = rel.rsplit("/", 1)[-1]
     if rel.startswith("chips/"):
         if fn == "verify_pcap.py":

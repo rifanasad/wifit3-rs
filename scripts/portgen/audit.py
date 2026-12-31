@@ -1246,34 +1246,51 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
         parts = rel.split("/")
         family = f"chips/{parts[1]}" if parts[0] == "chips" and len(parts) > 2 else (parts[0] if len(parts) > 1 else "root")
         disp = C.tool_disposition(path)
-        if rel.startswith("chips/") and len(parts) > 2:
-            drv = parts[1]
-            if disp == "replace-by-test":
-                equiv = f"crates/wifit3-drivers/tests/{drv} (replay/unit parity)"
-            elif disp == "port-to-Rust":
-                equiv = f"crates/wifit3-devtools (driver table generator for {drv})"
-            elif disp == "preserve-as-documentation":
-                equiv = f"docs/drivers/{drv}.md"
-            else:
-                equiv = "host lab recipe (kept as Python until hardware harness is ported)"
-        elif rel.startswith("porting/"):
-            equiv = "crates/wifit3-devtools::porting (planned)"
-        elif rel.startswith("baseline/"):
-            equiv = "crates/wifit3-devtools::baseline (planned)"
-        elif rel.startswith("generators/"):
-            equiv = "scripts/generate_assets.py (Rust-side devtools equivalent planned)"
-        elif rel.startswith(("rx/", "ack/", "wps/", "wep/", "sae/", "decloak/", "ap/", "station/", "bcom/", "campaigns/", "tx/")):
-            equiv = "crates/wifit3-devtools lab (planned) or Rust test suite"
-        elif rel.startswith("ui/"):
-            equiv = "crates/wifit3-tui benchmarks/fixtures (planned)"
-        elif rel.startswith("id/"):
-            equiv = "crates/wifit3-fingerprint tests/tools (planned)"
+        override = C.CHIP_TOOL_OVERRIDES.get(rel)
+        if override is not None:
+            disp, equiv, notes = override
+            evidence = "triaged-phase-12.4 (read-only audit); implementation/test pending"
         else:
-            equiv = "Rust-aware build/release tooling (planned)"
-        evidence = "inventory-only; no port executed in Phase 0/1"
-        notes = "see docs/RELEASE.md and plan section 30"
-        if rel in C.PHASE12_TOOL_PORTS:
-            equiv, evidence, notes = C.PHASE12_TOOL_PORTS[rel]
+            if rel.startswith("chips/") and len(parts) > 2:
+                drv = parts[1]
+                if disp == "replace-by-test":
+                    equiv = f"crates/wifit3-drivers/tests/{drv} (replay/unit parity)"
+                elif disp == "port-to-Rust":
+                    equiv = f"crates/wifit3-devtools (driver table generator for {drv})"
+                elif disp == "preserve-as-documentation":
+                    equiv = f"docs/drivers/{drv}.md"
+                else:
+                    equiv = "host lab recipe (kept as Python until hardware harness is ported)"
+                if rel.endswith("/verify_pcap.py"):
+                    notes = "replay engine ported (phase12-tooling); Rust chip driver + replay test pending"
+                else:
+                    notes = "see docs/RELEASE.md and plan section 30"
+            elif rel.startswith("porting/"):
+                equiv = "crates/wifit3-devtools::porting (planned)"
+                notes = "see docs/RELEASE.md and plan section 30"
+            elif rel.startswith("baseline/"):
+                equiv = "crates/wifit3-devtools::baseline (planned)"
+                notes = "see docs/RELEASE.md and plan section 30"
+            elif rel.startswith("generators/"):
+                equiv = "scripts/generate_assets.py (Rust-side devtools equivalent planned)"
+                notes = "see docs/RELEASE.md and plan section 30"
+            elif rel.startswith(("rx/", "ack/", "wps/", "wep/", "sae/", "decloak/", "ap/", "station/", "bcom/", "campaigns/", "tx/")):
+                equiv = "crates/wifit3-devtools lab (planned) or Rust test suite"
+                notes = "see docs/RELEASE.md and plan section 30"
+            elif rel.startswith("ui/"):
+                equiv = "crates/wifit3-tui benchmarks/fixtures (planned)"
+                notes = "see docs/RELEASE.md and plan section 30"
+            elif rel.startswith("id/"):
+                equiv = "crates/wifit3-fingerprint tests/tools (planned)"
+                notes = "see docs/RELEASE.md and plan section 30"
+            else:
+                equiv = "Rust-aware build/release tooling (planned)"
+                notes = "see docs/RELEASE.md and plan section 30"
+            evidence = "inventory-only; no port executed in Phase 0/1"
+            if rel in C.PHASE12_TOOL_PORTS:
+                equiv, evidence, notes = C.PHASE12_TOOL_PORTS[rel]
+            if rel in C.BASELINE_ONLY_CHIP_TOOLS and "baseline-only" not in notes:
+                notes = "baseline-only (absent in LIVE 9f018fe2); " + notes
         tool_rows.append([path, kind, family, disp, equiv, evidence, size, sha, notes])
     assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES
     tool_csv = C.csv_bytes(
