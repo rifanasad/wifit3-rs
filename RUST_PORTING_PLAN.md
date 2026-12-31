@@ -3113,15 +3113,18 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   controllers for Splash, Scanner (sort 9 columns, filters), Focus (campaign
   registry, eligibility/blocked reasons, confirm modal), Vault (BSSID grouping,
   dynamic tabs, text filter), `TuiApp` event routing. 58 passed.
-- In flight: Focus sub-components + modals (`campaign-controls`, `clients`,
-  `packet-dashboard`, `endpoint-cards`, `wps_modal`, `enterprise_modal`,
-  `portal_modal`, `decloak_modal`, `eviltwin_modal`, `verify_menu`, `tx_picker`,
-  `log_band`). Typed differences so far: plain-text snapshot strings (no
-  Rich/ANSI markup yet), case-fold filter without Unicode width/accents, no
-  interactive `/` text filter or full channel dialog, campaign eligibility
-  without live radio probes (injectable seams), Splash busy-flag without staged
-  install/confirm dialogs. Render backend (plan 11.2) remains blocked on the
-  dependency/vendor decision.
+- `30e64f1` — plan 11.4 wave 2 partial: headless models/controllers for Focus
+  sub-components and modals (`campaign_controls`, `clients`, `packet_dashboard`,
+  `endpoint_cards`, `wps_modal`, `enterprise_modal`, `portal_modal`,
+  `decloak`, `decloak_modal`, `eviltwin_modal`, `verify_menu`, `tx_picker`,
+  `log_band`, `host_form`, `iface`, `campaign_inputs`) plus `FocusWorkspace`
+  binding them to the target AP; 126 passed (2 new workspace tests). Typed
+  differences: plain-text snapshots with semantic flags (no Rich/ANSI markup),
+  deterministic fake dashboard generator instead of random, UTC civil time for
+  the verify-key menu, FS operations behind `WordlistIo`/`RealFs` seams.
+- In flight: vault sub-components (`table-components`, `capture-detail`,
+  `job-monitor`), `credential-modals`, `settings-modals`. Render backend (plan
+  11.2) remains blocked on the dependency/vendor decision.
 
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
