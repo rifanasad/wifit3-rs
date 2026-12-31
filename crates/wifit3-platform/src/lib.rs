@@ -7,6 +7,8 @@
 
 mod generated_windows;
 
+pub mod device;
+
 #[cfg(unix)]
 mod fd_bridge;
 #[cfg(unix)]
