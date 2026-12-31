@@ -617,6 +617,104 @@ PHASE9_FEATURES = {
     },
 }
 
+PHASE10_FEATURES = {
+    "Device enumeration": {
+        "enumerate all supported VID/PIDs": (
+            "crates/wifit3-platform/src/device/family.rs + registry.rs",
+            "crates/wifit3-platform: devices_tags_supported_cards_and_skips_unknown, "
+            "family_resolution_switches_chipset_by_probe_outcome, family_error_falls_back_to_default_chip",
+            "partial-phase-10",
+            "UsbfsDeviceProbe + registry claim_for_row/supported_identity against the static "
+            "27-driver registry; hardware validation pending (G2 open).",
+        ),
+        "distinguish same VID/PID by endpoint signature": (
+            "crates/wifit3-platform/src/device/family.rs",
+            "crates/wifit3-platform: endpoint_scan_family_resolves_rtl8822cu, "
+            "family_resolution_switches_chipset_by_probe_outcome",
+            "partial-phase-10",
+            "Endpoint-signature family probe (vendor control ASIC + bulk-IN EP scan hooks); "
+            "hardware validation pending (G2 open).",
+        ),
+        "same-model multi-instance identity": (
+            "crates/wifit3-platform/src/device/watch.rs + manager.rs",
+            "crates/wifit3-platform: watch_diff_keys_instances_not_vidpid_only",
+            "partial-phase-10",
+            "Instance-keyed watch diff (not VID/PID only) + DeviceManager identity/reconcile; "
+            "hardware validation pending.",
+        ),
+        "hot plug/unplug": (
+            "crates/wifit3-platform/src/device/watch.rs",
+            "crates/wifit3-platform: watch_poll_fires_change_once_and_latches_fatal, "
+            "watch_fatal_backend_error_stops_reporting, watch_waits_respect_timeouts",
+            "partial-phase-10",
+            "Hotplug watch over the injectable UsbBackend (mock/fault-injection tested); "
+            "real-device validation pending G2.",
+        ),
+        "permission-denied state": (
+            "crates/wifit3-platform/src/device/bringup.rs + backend.rs",
+            "crates/wifit3-platform: bringup_permissions_bail_short_circuits_before_setup, "
+            "bringup_permissions_fallthrough_runs_setup_then_fails_on_gap",
+            "partial-phase-10",
+            "Permission-state handling in bring-up (bail vs setup-then-gap fallthrough) over "
+            "the injectable backend; Termux FD bridge from Phase 2; real permission dialog "
+            "pending G2.",
+        ),
+        "ZeroCD mode": (
+            "crates/wifit3-platform/src/device/eject.rs",
+            "crates/wifit3-platform: ejector_rate_limits_per_port_and_gives_up, "
+            "ejector_ignores_non_zerocd_ids (seam tests only)",
+            "not-started",
+            "Typed gap: ZeroCdEjector seam (per-port rate limiting) exists and eject_capability "
+            "reports the gap, but production eject needs USBDEVFS interface claim/detach (not "
+            "exposed by wifit3-usb, ADR-0001 scope, Phases 4-6); Windows cfgmgr32/"
+            "IOCTL_STORAGE_EJECT_MEDIA deferred to Phase 13.",
+        ),
+        "Windows PnP / WinUSB state": (
+            "crates/wifit3-platform/src/device/windows_pnp.rs",
+            "",
+            "not-started",
+            "Typed gap: pnp_capability supported=false (cfgmgr32 CM_Get_Device_ID_ListW FFI not "
+            "ported); deferred to the Phase 13 packaging lane.",
+        ),
+    },
+    "Device bring-up": {
+        "setup/permission prompt": (
+            "crates/wifit3-platform/src/setup/ + crates/wifit3-platform/src/device/",
+            "crates/wifit3-platform: install_cmd_composes_every_step, "
+            "remove_cmd_deletes_pair_and_revokes_node_once, emit_udev_text_is_per_chipset, "
+            "emit_blacklist_text_blacklists_and_neutralizes, paths_are_per_chipset_and_sanitized, "
+            "install_rule_dry_run_stages_cleans_up_and_classifies, "
+            "install_rule_declined_elevation_is_cancelled, bringup_cancelled_when_setup_declines "
+            "(65 platform tests at tip 524cbc7)",
+            "partial-phase-10",
+            "Typed Setup capability seam (batches 10.2/10.3): SetupTermux (termux-usb-permission, "
+            "supported), SetupLinux (udev-rule-and-modprobe-blacklist via pkexec/sudo escalation "
+            "seam, dry-run staging + rollback, narrow/wide uninstall, NEVER_BLACKLIST guard), "
+            "SetupWindows/SetupMacOS typed gaps with CapabilityReport reasons. Driver bring-up "
+            "itself remains not-started (Phases 4-6).",
+        ),
+        "replug flow": (
+            "crates/wifit3-platform/src/device/watch.rs + setup flow",
+            "crates/wifit3-platform: watch_diff_keys_instances_not_vidpid_only, "
+            "watch_waits_respect_timeouts; setup Prompter::wait_replug seam",
+            "partial-phase-10",
+            "Replug within the setup flow (Prompter::wait_replug) + DeviceWatch hotplug "
+            "diff/poll/waits (mock/fault-injection tested); full bring-up replug flow awaits "
+            "drivers (Phases 4-6).",
+        ),
+        "bring-up failure stage and recovery": (
+            "crates/wifit3-platform/src/device/bringup.rs",
+            "crates/wifit3-platform: bringup_driver_gap_fails_with_typed_message, "
+            "bringup_permissions_fallthrough_runs_setup_then_fails_on_gap, "
+            "usb_fault_messages_name_remedies_by_errno, fault_message_formats_stage_and_detail",
+            "partial-phase-10",
+            "Bring-up orchestration with rollback + typed DriverGapConnector + errno-named "
+            "remediation messages; driver-specific failure stages/recovery not-started "
+            "(Phases 4-6).",
+        ),
+    },
+}
+
 def build_feature_parity() -> bytes:
     header = ["domain", "feature", "rust_subsystem", "rust_path", "rust_test", "status", "evidence"]
     rows = []
@@ -631,6 +729,8 @@ def build_feature_parity() -> bytes:
                 path, test, status, evidence = PHASE7_FEATURES[domain][feat]
             elif domain in PHASE9_FEATURES and feat in PHASE9_FEATURES[domain]:
                 path, test, status, evidence = PHASE9_FEATURES[domain][feat]
+            elif domain in PHASE10_FEATURES and feat in PHASE10_FEATURES[domain]:
+                path, test, status, evidence = PHASE10_FEATURES[domain][feat]
             elif domain == "UI":
                 path = SUBSYSTEM_RUST[subsystem]
                 status = "headless-registry-stub-phase-1"
