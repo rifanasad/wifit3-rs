@@ -75,6 +75,7 @@ fn emit_blacklist_text_blacklists_and_neutralizes() {
 #[test]
 fn install_cmd_composes_every_step() {
     let _g = serial_guard();
+    crate::setup::linux::rules::override_paths(None, None, None);
     let command = cmd::install_cmd(
         Some("/t/r.rules"),
         "ar9271",
@@ -107,6 +108,7 @@ fn install_cmd_composes_every_step() {
 #[test]
 fn remove_cmd_deletes_pair_and_revokes_node_once() {
     let _g = serial_guard();
+    crate::setup::linux::rules::override_paths(None, None, None);
     let command = cmd::remove_cmd(
         &["rt5372".to_string(), "rt2800usb".to_string()],
         Some("/dev/bus/usb/003/053"),
