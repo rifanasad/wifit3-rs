@@ -253,3 +253,29 @@ fn vault_groups_tabs_filter_and_close_returns_to_scanner() {
     assert_eq!(runtime.current_screen(), "scanner");
     assert_eq!(runtime.mounted_screens(), &["scanner"]);
 }
+
+#[test]
+fn vault_workspace_table_model_mount_input_state_unmount() {
+    let mut app = TuiApp::ready_device("dev0");
+    let alpha_id = Bssid::parse("00:00:00:00:00:01").expect("alpha bssid");
+    let beta_id = Bssid::parse("00:00:00:00:00:02").expect("beta bssid");
+    let alpha = capture(CaptureType::WpaPsk, alpha_id, "Alpha", "/caps/alpha", Some("secret"));
+    let beta = capture(CaptureType::Wep, beta_id, "Beta", "/caps/beta", None);
+    app.vault_mut().set_captures(vec![beta, alpha]);
+    let (tx, mut runtime) = runtime_at(app, "scanner");
+    step_events(&mut runtime, &tx, vec![key_event(Key::Char('v'))]);
+    assert_eq!(runtime.current_screen(), "vault");
+
+    let vault = runtime.handler().vault();
+    assert_eq!(vault.workspace().table.ap_count(), 2);
+    assert_eq!(vault.workspace().table.selected_bssid(), Some("00:00:00:00:00:01"));
+    assert_eq!(vault.workspace().detail.bssid(), "00:00:00:00:00:01");
+
+    step_events(&mut runtime, &tx, vec![key_event(Key::Down)]);
+    let vault = runtime.handler().vault();
+    assert_eq!(vault.workspace().table.selected_bssid(), Some("00:00:00:00:00:02"));
+    assert_eq!(vault.workspace().detail.bssid(), "00:00:00:00:00:02");
+
+    step_events(&mut runtime, &tx, vec![key_event(Key::Esc)]);
+    assert_eq!(runtime.current_screen(), "scanner");
+}
