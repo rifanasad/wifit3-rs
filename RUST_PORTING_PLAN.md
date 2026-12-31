@@ -3117,6 +3117,17 @@ Execution log (branch `phase10-platform`; local Termux evidence + CI):
   added: Phase 10+ code must be checked against the CI clippy command, and
   `#[cfg(target_os = "linux")]` paths get extra scrutiny because Termux cannot
   compile them.
+- **Second CI finding (PR #7, run 53043874059, after the clippy fix):** the
+  unit-test step failed on the Phase 9 test
+  `eap::peap::tests::shutdown_rejects_a_mismatched_echo_identifier` —
+  "attempt to add with overflow" at `peap.rs:1114`. Root cause:
+  `PeapHandler::with_bridge` seeds `IdAllocator::from_time()`
+  (`subsec_nanos() % 256`), so the inner EAP identifier can be 255 and the
+  test's `inner_outstanding.unwrap() + 1` overflows in debug builds (~1 run in
+  256 — a latent flake on `main` too). Fixed on `main` (`3b01c09`):
+  `wrapping_add(1)` + comment; full suite 443+9 green, the specific test 20/20
+  clean. The lane was told not to touch `wifit3-audit`; the PR merge picks the
+  fix up via the refreshed base.
 
 ### 42.2 Phase 11 — TUI replacement (target: L; ADR-0003 accepted 2026-12-31)
 
