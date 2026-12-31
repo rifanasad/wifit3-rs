@@ -3105,6 +3105,28 @@ dispositions (103 keep-as-host-script, 59 port-to-Rust, 36 replace-by-test, 7
 preserve-as-documentation), all currently carrying `inventory-only; no port
 executed in Phase 0/1`. Phase 12 turns those dispositions into executed evidence.
 
+**Audited script drift (2026-12-31, lane `tooling-drift-audit`, read-only):** LIVE
+`9f018fe2` has 223 files under `scripts/`; the baseline-derived CSV has 205.
+
+- Common paths: 185; content differs on 49 of them (`porting/` 5 — including
+  `pcap_slicer.py`, `verify_pcap.py`, `mt76_verify_replay.py`,
+  `rt2x00_pcap_replay.py`, `rtw88_pcap_replay.py`; `chips/` 28; `baseline/` 3;
+  `wps/` 3; ten others).
+- LIVE-only: 38 (36 `chips/` lab/capture/analysis scripts, 2 `__pycache__/*.pyc`
+  artifacts). Baseline-only (CSV rows with no LIVE file): 20 — `sae/` 7
+  (`crack_sae.py`, `pcap2hashcat.py`, `pcap_to_sae.py`, docs, 2 sample captures),
+  `chips/` 9 (rt2870, rtl8821au_dkms, rtl8852au), `campaigns/eviltwin/twin.py`,
+  `porting/usb_capture.py`, `rx/dump.py`, `station/assoc.py`.
+- Disposition note: `porting/usb_capture.py` exists only in the baseline CSV (not in
+  LIVE); `usb_speed.py` needs live USB/hardware and should be reclassified from
+  `port-to-Rust` to `keep-as-host-script`; `id/scan.py` splits into an offline
+  parser (portable) and a live-WPS lab mode. All 205 rows still say
+  `inventory-only`; Phase 12 completes them with real evidence.
+- Generator impact: `scripts/portgen/audit.py` currently derives `tool_csv` from the
+  pinned baseline and hardcodes the `inventory-only` evidence string. Until an
+  owner decision re-baselines the manifest to LIVE, the drift is tracked here and
+  LIVE-only scripts must be dispositioned explicitly (no silent omission).
+
 | Batch | Scope | Exit evidence |
 |---|---|---|
 | 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests (IN PROGRESS, lane `phase12-tooling`) |
