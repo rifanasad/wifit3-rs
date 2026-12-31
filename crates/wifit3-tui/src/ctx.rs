@@ -103,6 +103,11 @@ impl<'a> Ctx<'a> {
         self.keys.bind(key, scope, action)
     }
 
+    /// Remove one `(key, scope)` binding. Returns whether it existed.
+    pub fn unbind_key(&mut self, key: Key, scope: Option<&str>) -> bool {
+        self.keys.remove(key, scope)
+    }
+
     /// Look up `key` with `scopes` ordered most-specific first.
     pub fn lookup_key(&self, key: Key, scopes: &[String]) -> Option<&str> {
         self.keys.lookup(key, scopes)

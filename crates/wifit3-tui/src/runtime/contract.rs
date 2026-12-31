@@ -5,6 +5,7 @@ use crate::events::Event;
 use crate::focus::{BindError, FocusError};
 use crate::modal::ModalError;
 use crate::router::RouterError;
+use crate::screen::ScreenError;
 
 /// Handler outcome: keep the loop running or quit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +53,8 @@ pub enum RuntimeError {
     Focus(#[from] FocusError),
     #[error(transparent)]
     Bind(#[from] BindError),
+    #[error(transparent)]
+    Screen(#[from] ScreenError),
     #[error("the backend failed to present the current view")]
     BackendPresent,
 }
@@ -61,4 +64,23 @@ pub enum RuntimeError {
 pub trait EventHandler {
     /// Handle one event. Return `ControlFlow::Quit` to stop the loop.
     fn handle(&mut self, ctx: &mut Ctx<'_>, event: Event) -> ControlFlow;
+
+    /// Called when `screen` enters the active stack (bottom-up on push).
+    fn on_screen_mount(
+        &mut self,
+        _ctx: &mut Ctx<'_>,
+        _screen: &'static str,
+    ) -> Result<(), ScreenError> {
+        Ok(())
+    }
+
+    /// Called when `screen` leaves the stack (top-down on pop/replace) or the
+    /// runtime shuts down.
+    fn on_screen_unmount(
+        &mut self,
+        _ctx: &mut Ctx<'_>,
+        _screen: &'static str,
+    ) -> Result<(), ScreenError> {
+        Ok(())
+    }
 }

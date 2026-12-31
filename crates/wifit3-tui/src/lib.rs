@@ -11,6 +11,7 @@
 //! in the rendering lane and plug into the same channel, event types and view
 //! state.
 
+mod app;
 mod ctx;
 mod events;
 mod focus;
@@ -19,8 +20,12 @@ mod headless;
 mod modal;
 mod router;
 mod runtime;
+mod screen;
+mod screens;
 mod theme;
+mod widgets;
 
+pub use app::TuiApp;
 pub use ctx::{Ctx, ViewState, view_state};
 pub use events::{
     ActionId, DEFAULT_EVENT_CAPACITY, Event, Key, KeyEvent, Navigation, Tick, event_channel,
@@ -32,9 +37,18 @@ pub use router::{RouterError, ScreenRouter};
 pub use runtime::{
     AppRuntime, Backend, ControlFlow, EventHandler, RunReport, RuntimeError, StepStatus,
 };
+pub use screen::{Screen, ScreenError, ScreenSnapshot, ScreenTransition};
+pub use screens::{
+    Campaign, DeviceRow, DeviceState, FocusScreen, ScannerScreen, SortColumn, SplashScreen,
+    VaultGroup, VaultScreen, VaultTab, matches_filter,
+};
 pub use theme::{
     Color, ColorMode, NamedColor, ROLE_COUNT, Role, Style, Theme, ThemeError, ThemeRegistry,
     builtin_plain_theme, builtin_wifit3_theme,
+};
+pub use widgets::{
+    EncryptionFilter, EncryptionType, ScanFilter, Toast, ToastLevel, ToastQueue,
+    format_channel_label, is_dfs_channel, text_matches,
 };
 
 pub use generated_assets::*;

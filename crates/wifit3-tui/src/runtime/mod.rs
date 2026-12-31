@@ -8,6 +8,8 @@
 
 mod contract;
 #[cfg(test)]
+mod lifecycle_tests;
+#[cfg(test)]
 mod tests;
 
 pub use contract::{Backend, ControlFlow, EventHandler, RunReport, RuntimeError, StepStatus};
@@ -20,6 +22,7 @@ use crate::events::{Event, Tick};
 use crate::focus::{FocusTree, KeyMap};
 use crate::modal::ModalStack;
 use crate::router::ScreenRouter;
+use crate::screen::ScreenTransition;
 use crate::theme::ThemeRegistry;
 
 /// Runtime with framework state and a bounded event channel.
@@ -35,6 +38,7 @@ pub struct AppRuntime<H> {
     tick_id: u64,
     last_tick: Instant,
     present_count: u64,
+    mounted: Vec<&'static str>,
 }
 
 impl<H: EventHandler> AppRuntime<H> {
@@ -62,6 +66,7 @@ impl<H: EventHandler> AppRuntime<H> {
             tick_id: 0,
             last_tick: now,
             present_count: 0,
+            mounted: Vec::new(),
         }
     }
 
@@ -95,6 +100,11 @@ impl<H: EventHandler> AppRuntime<H> {
         self.router.current_id()
     }
 
+    /// Screens the runtime currently considers mounted (bottom-to-top).
+    pub fn mounted_screens(&self) -> &[&'static str] {
+        self.mounted.as_slice()
+    }
+
     /// Number of open modals.
     pub fn modal_depth(&self) -> usize {
         self.modals.depth()
@@ -113,12 +123,12 @@ impl<H: EventHandler> AppRuntime<H> {
     /// Execute one iteration: drain events, poll modal results, run one tick
     /// when due, then present the derived view.
     pub fn step(&mut self, backend: &mut dyn Backend) -> Result<StepStatus, RuntimeError> {
+        self.reconcile_screens()?;
         loop {
             match self.events.try_recv() {
                 Ok(event) => {
                     if self.dispatch(event)? == ControlFlow::Quit {
-                        self.present(backend)?;
-                        return Ok(StepStatus::Quit);
+                        return self.quit_frame(backend);
                     }
                 }
                 Err(TryRecvError::Empty) => break,
@@ -127,8 +137,7 @@ impl<H: EventHandler> AppRuntime<H> {
         }
 
         if self.poll_modals()? == ControlFlow::Quit {
-            self.present(backend)?;
-            return Ok(StepStatus::Quit);
+            return self.quit_frame(backend);
         }
 
         let now = Instant::now();
@@ -138,8 +147,7 @@ impl<H: EventHandler> AppRuntime<H> {
             self.tick_id += 1;
             let tick = Tick { id: self.tick_id, elapsed };
             if self.dispatch(Event::Tick(tick))? == ControlFlow::Quit {
-                self.present(backend)?;
-                return Ok(StepStatus::Quit);
+                return self.quit_frame(backend);
             }
         }
 
@@ -173,32 +181,75 @@ impl<H: EventHandler> AppRuntime<H> {
         view_state(&self.router, &self.modals, &self.focus, &self.theme)
     }
 
-    /// Dispatch one event through the framework and handler.
+    /// Dispatch one event through the framework and handler, then reconcile
+    /// screen lifecycle hooks against the (possibly changed) stack.
     fn dispatch(&mut self, event: Event) -> Result<ControlFlow, RuntimeError> {
-        let Self { handler, router, modals, focus, keys, theme, .. } = self;
-        let mut ctx = Ctx { router, modals, focus, keys, theme };
-        match event {
-            Event::Key(key) => {
-                let scopes = ctx.key_scopes();
-                let action = ctx.lookup_key(key.key, &scopes).map(str::to_owned);
-                match action {
-                    Some(action) => Ok(handler.handle(&mut ctx, Event::Action(action))),
-                    None => Ok(handler.handle(&mut ctx, Event::Key(key))),
+        let flow = {
+            let Self { handler, router, modals, focus, keys, theme, .. } = self;
+            let mut ctx = Ctx { router, modals, focus, keys, theme };
+            match event {
+                Event::Key(key) => {
+                    let scopes = ctx.key_scopes();
+                    let action = ctx.lookup_key(key.key, &scopes).map(str::to_owned);
+                    match action {
+                        Some(action) => handler.handle(&mut ctx, Event::Action(action)),
+                        None => handler.handle(&mut ctx, Event::Key(key)),
+                    }
+                }
+                Event::Navigation(navigation) => {
+                    ctx.navigate(navigation.clone())?;
+                    handler.handle(&mut ctx, Event::Navigation(navigation))
+                }
+                Event::Action(action) => handler.handle(&mut ctx, Event::Action(action)),
+                Event::Tick(tick) => handler.handle(&mut ctx, Event::Tick(tick)),
+                Event::Resize { width, height } => {
+                    handler.handle(&mut ctx, Event::Resize { width, height })
+                }
+                Event::ModalResult { modal, outcome } => {
+                    handler.handle(&mut ctx, Event::ModalResult { modal, outcome })
                 }
             }
-            Event::Navigation(navigation) => {
-                ctx.navigate(navigation.clone())?;
-                Ok(handler.handle(&mut ctx, Event::Navigation(navigation)))
-            }
-            Event::Action(action) => Ok(handler.handle(&mut ctx, Event::Action(action))),
-            Event::Tick(tick) => Ok(handler.handle(&mut ctx, Event::Tick(tick))),
-            Event::Resize { width, height } => {
-                Ok(handler.handle(&mut ctx, Event::Resize { width, height }))
-            }
-            Event::ModalResult { modal, outcome } => {
-                Ok(handler.handle(&mut ctx, Event::ModalResult { modal, outcome }))
-            }
+        };
+        self.reconcile_screens()?;
+        Ok(flow)
+    }
+
+    /// Mount/unmount screens so `mounted` catches up with the router stack.
+    fn reconcile_screens(&mut self) -> Result<(), RuntimeError> {
+        let next = self.router.stack().to_vec();
+        let transition = ScreenTransition::between(&self.mounted, &next);
+        if transition.is_empty() {
+            return Ok(());
         }
+        for screen in transition.unmount {
+            let Self { handler, router, modals, focus, keys, theme, .. } = self;
+            let mut ctx = Ctx { router, modals, focus, keys, theme };
+            handler.on_screen_unmount(&mut ctx, screen)?;
+        }
+        for screen in transition.mount {
+            let Self { handler, router, modals, focus, keys, theme, .. } = self;
+            let mut ctx = Ctx { router, modals, focus, keys, theme };
+            handler.on_screen_mount(&mut ctx, screen)?;
+        }
+        self.mounted = next;
+        Ok(())
+    }
+
+    /// Unmount every mounted screen top-down (runtime shutdown).
+    fn shutdown_screens(&mut self) -> Result<(), RuntimeError> {
+        let mounted = std::mem::take(&mut self.mounted);
+        for screen in mounted.into_iter().rev() {
+            let Self { handler, router, modals, focus, keys, theme, .. } = self;
+            let mut ctx = Ctx { router, modals, focus, keys, theme };
+            handler.on_screen_unmount(&mut ctx, screen)?;
+        }
+        Ok(())
+    }
+
+    fn quit_frame(&mut self, backend: &mut dyn Backend) -> Result<StepStatus, RuntimeError> {
+        self.shutdown_screens()?;
+        self.present(backend)?;
+        Ok(StepStatus::Quit)
     }
 
     /// Deliver all queued modal results; each becomes a `ModalResult` event and
