@@ -11,3 +11,6 @@ publish.workspace = true
 [dependencies]
 wifit3-storage.workspace = true
 wifit3-types.workspace = true
+wifit3-fingerprint.workspace = true
+wifit3-crypto.workspace = true
+thiserror.workspace = true

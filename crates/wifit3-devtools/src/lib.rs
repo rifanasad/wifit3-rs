@@ -7,6 +7,8 @@
 
 pub mod porting;
 
+pub mod generators;
+
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 /// Build identity compiled into the executable.
