@@ -30,6 +30,22 @@ impl EjectSeam for UsbfsEjectGap {
     }
 }
 
+/// ZeroCD eject capability per platform; the gap is reported, never silent.
+pub fn eject_capability() -> crate::setup::base::CapabilityReport {
+    let (supported, reason) = if cfg!(target_os = "windows") {
+        (
+            false,
+            "Windows ZeroCD eject needs cfgmgr32 device-tree walk + IOCTL_STORAGE_EJECT_MEDIA FFI; deferred to the Phase 13 packaging lane",
+        )
+    } else {
+        (
+            false,
+            "ZeroCD bulk eject needs USBDEVFS interface claim/detach which wifit3-usb does not expose yet (ADR-0001 scope); deferred to Phase 4-6 driver bring-up",
+        )
+    };
+    crate::setup::base::CapabilityReport { supported, action: "zerocd-eject", reason }
+}
+
 /// Ejects present ZeroCD stubs, rate-limited per physical port.
 pub struct ZeroCdEjector {
     eject_fn: Box<dyn EjectSeam>,
@@ -88,12 +104,4 @@ fn now_secs() -> f64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0)
-}
-
-/// Windows ZeroCD eject capability: cfgmgr32/IOCTL FFI is not ported.
-pub fn windows_eject_gap() -> (&'static str, &'static str) {
-    (
-        "false",
-        "Windows ZeroCD eject needs cfgmgr32 device-tree walk + IOCTL_STORAGE_EJECT_MEDIA FFI; deferred to the Phase 13 packaging lane",
-    )
 }

@@ -11,3 +11,6 @@ pub mod termux;
 pub mod windows;
 
 pub use base::setup_for_platform;
+
+#[cfg(test)]
+mod tests;

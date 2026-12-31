@@ -13,6 +13,7 @@ pub mod family;
 pub mod manager;
 pub mod registry;
 pub mod watch;
+pub mod windows_pnp;
 
 #[cfg(test)]
 mod tests;
