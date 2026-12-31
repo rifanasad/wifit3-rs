@@ -3122,9 +3122,19 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   differences: plain-text snapshots with semantic flags (no Rich/ANSI markup),
   deterministic fake dashboard generator instead of random, UTC civil time for
   the verify-key menu, FS operations behind `WordlistIo`/`RealFs` seams.
-- In flight: vault sub-components (`table-components`, `capture-detail`,
-  `job-monitor`), `credential-modals`, `settings-modals`. Render backend (plan
-  11.2) remains blocked on the dependency/vendor decision.
+- `68603f9` — plan 11.4 wave 2 partial: headless models for the vault surface
+  (`table_components`, `table_rows`, `capture_detail`, `detail_format`,
+  `job_monitor`, `credential_modals`, `settings_modals`, `settings_config`,
+  `config_toml`, `path_picker`, `vault_models`) with injectable `PathFs` /
+  `ConfigStore` seams; 33 new tests (159 total). Typed differences: Rich markup
+  → plain text + semantic flags, UTC civil dates, non-recursive glob. Interim
+  `#![allow(dead_code)]` on the 11 model files (precedent exists in
+  `wifit3-protocol`/`usb`/`vault`) until integration; 10 files exceed the 250
+  LOC guideline; VaultScreen/TuiApp wiring pending.
+- In flight (batch 11.5): integrate the vault models into VaultScreen/TuiApp
+  (FocusWorkspace pattern), remove the interim dead-code allows, split the
+  oversized files, add the missing helper tests. Render backend (plan 11.2)
+  remains blocked on the dependency/vendor decision.
 
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
