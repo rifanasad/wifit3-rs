@@ -1806,7 +1806,10 @@ _Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [519689
 | Phase 3 — Domain model and protocol compatibility | **Complete** | 41 baseline source paths marked `ported` in `audit/source-to-rust.csv` (`text.py`, 27 `dot11/*`, 7 `models/*`, 6 `id/*` incl. generated OUI dataset). Golden/oracle tests in `crates/wifit3-protocol/tests/phase3_*.rs`, `crates/wifit3-fingerprint/tests/phase3_id.rs` and crate unit tests cover parser elements, WSC/SAE/WEP/CSA/BTM/EAPOL, models and fingerprint rules; malformed random/prefix/mutation battery is panic-free. Protocol dependencies are only `wifit3-crypto` + `wifit3-types`; fingerprint depends only on `wifit3-types`; no UI/USB leak. Feature-parity ledger updated via generator: 26 `ported-phase-3` rows (Fingerprinting 7, Security classification 8, Packet processing 11); `radiotap/Prism/AVS wrappers` remain `not-started` (constants only). Merged to `main` via PR #1 as merge commit `aa0f2dd`; CI run 51968940036 on `main` is green on all 7 jobs. |
 | Phase 7 — Persistence, fingerprint and compatibility | **Complete (vault auto-crack coupling deferred to Phase 8)** | Branch `phase7-persistence` (PR #2). Batches 1–9 port 20 baseline sources plus partial `crack/passwords.py`, `crack/sae_recovery.py`, `wlan/sink.py` and `persist/vault.py` into `wifit3-crypto`/`wifit3-protocol`/`wifit3-storage` with baseline-mirrored unit tests; latest CI run 52096886952 (commit `6e4a88e`) green on all 7 jobs. The `JobManager` auto-crack submissions land with Phase 8's `wifit3-vault` (§41.7). |
 | Phase 8 — Vault, jobs and external-tool adapters | **Complete** | Branch `phase8-vault` (PR #3), batches 1–4 (§41.8). Batch 1: the offline `crack/` surface (native PTW WEP cracker, default PSKs, SSID variants/wordlist reading) + the 63-test handshake-crackability oracle suite. Batch 2: `wifit3-vault` core — `VaultTool` contract, shared cracking queue/state machine, built-in CPU + SAE crackers, `JobManager` over the `VaultAccess` trait (jobs.json with legacy fields, reconcile, submit/poll/actions, cracked-key persistence). Batch 3a/3b: external adapters — Hashcat (explicit-argument-vector process, status-json log, potfile keys, named-pipe keypresses, quit-grace kill escalation) and Hashtopolis (User API + JSON:API v2 client over an injectable transport, hand-rolled HTTP/1.1, background worker, ADOPTABLE re-attach). Batch 4: auto-crack wiring — the `_auto_crack`/`_auto_crack_sae` triggers cross the crate boundary as `AutoCrackRequest`s over an mpsc channel (manager owns the Vault; the reverse edge would cycle), drained at the top of `poll_jobs` with the tool-side gates. Exit criteria met: known vectors pass; cancellation/cleanup passes (stop/skip/pause, quit escalation, zombie reaping, stop-archives, jobs-dir file cleanup); absent optional tools degrade to precise errors; no external tool is misrepresented as embedded. Final CI run 52147758445 (commit `498c1cc`) green on all 7 jobs; vault 180 + storage 346 tests. |
-| Phases 4–6, 9–14 | Not started | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`; TUI renders nothing. Driver bring-up (Phases 4–6) waits for G2 hardware sign-off (plan §40); with Phase 8 complete (§41.8), the G2-independent queue is Phases 9–13 (audit workflow orchestration, platform setup, TUI replacement, maintainer tooling, packaging). |
+| Phase 9 — Audit workflow orchestration | **Complete** | PR #4 merged to `main` as merge commit `ed32ff9` (2026-12-30); branch `phase9-campaigns` (80 commits). All campaign families ported in batches 1–19 (§41.9): EvilTwin (`eviltwin::{punter,fake_ap,campaign}`), Enterprise/EAP (`eap::*` 13 modules + `enterprise::{responder,campaign}`, TLS as injectable `TlsBridge` seam with typed gap `CertError::NoTlsStack`), Captive Portal (`portal::*` incl. `netstack` 9 modules), WPS PIN/PBC/lock/pixie, WEP/SAE/PMKID workflows, reporting. Audit registers regenerated (67 audit + 95 asset + 1 registry files, `--check` pass); `migration/feature-parity.csv` records the new families. Local `wifit3-audit` 452 tests green (443 unit + 9 evil twin integration). CI run 52833907033 on commit `e3c9dec` green on all 7 jobs; post-merge CI run on `ed32ff9` green. Two-lineage composite decision record added to §34.2. |
+| Phases 10–13 | **In progress (parallel lanes)** | Phase 10 platform setup (worktree `phase10-platform`: `wifit3-platform` + `wifit3-usb`, Termux/Linux path first, Windows/macOS typed-gap seams); Phase 11 TUI runtime foundation (worktree `phase11-tui`, ADR-0003 accepted as `a81b91e`: dep-free `AppRuntime`/`ScreenRouter`/events/modal/focus/theme/headless backend, ratatui/crossterm render backend deferred to a later lane because it needs a new locked dependency); Phase 12 dev-tools PCAP toolkit (worktree `phase12-tooling`: `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting`, no `tshark`/interpreter). Expanded batches in §42. |
+| Phases 4–6 | **Blocked on G2 hardware** | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. Driver bring-up waits for G2 hardware sign-off (real USB adapter in Termux, plan §40). With Phases 0–3, 7, 8, 9 complete, only the G2-independent queue (10–13) plus Phase 14 cutover planning remains. |
+| Phase 14 | Pending (after 10–13 + drift resolution) | Cutover cannot start until the two-lineage drift (§34.2 decision record) has a chosen canonical reference, the feature ledger is fully accounted for, hardware evidence exists, and migration owners approve. |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
 
@@ -3038,6 +3041,122 @@ Batch 19 — EvilTwin campaign tests + CI policy-gate fix:
   integration = **452 green**. CI run 52832925246 on commit `d872ee9` (PR #4)
   green on all 7 jobs (formatting, audit registers + policy gates, dependency
   audit, clippy + unit tests, linux-x64, linux-arm64, android-arm64).
+
+
+---
+
+## 42. Phase 10–14 expanded execution blueprint (added 2026-12-31)
+
+This expands §16 into executable batches with explicit scope, exit evidence and
+dependency gates. It also records the two-lineage constraints found by the drift
+review (§34.2 decision record) so later phases do not silently assume a linear
+baseline diff. Every batch must obey the repository gates: workspace dependencies
+only, std threads + blocking I/O (ADR-0002), MSRV 1.85 (no `is_multiple_of`, no
+let-chains), files ≤250 LOC where practical, and the CI packaging-policy greps
+(no `Command::new("(python3?|node|npx|sh|bash)")`, no dynamic-library loading
+tokens anywhere in Rust sources — including doc comments, which are scanned as
+text).
+
+### 42.1 Phase 10 — Platform setup (target: M, terminates without G2)
+
+Foundation already in the tree: `wifit3-platform` (`lib.rs`: Termux detection,
+`termux_usb_list`, `windows_helper`, `self_check`, `PlatformError`,
+`CommandOutput`; `fd_bridge.rs`; `termux_usb.rs`; `generated_windows.rs`) and
+`wifit3-usb` (backend selection/identity, pure-Rust usbfs per ADR-0001).
+
+| Batch | Scope | Live source | Exit evidence |
+|---|---|---|---|
+| 10.1 | Device backend + manager + watch | `device/backend.py`, `device/manager.py`, `device/watch.py`, `device/termux_usb.py` | Typed `DeviceManager` over injectable backend; reconcile/watch semantics, hotplug polling, identity, rollback; unit + fault-injection tests; no hardware needed (mock backend) |
+| 10.2 | Setup base + Termux/Linux setup | `setup/base.py`, `setup/__init__.py`, `setup/termux.py`, `setup/linux.py` | Capability detection and action plan per OS; udev rule + module blacklist content generated deterministically; privileged actions isolated behind an injectable exec seam (pkexec/sudo boundary) with dry-run and rollback tests |
+| 10.3 | Windows/macOS typed-gap seams | `device/windows_pnp.py`, `device/zerocd.py`, `setup/windows.py`, `setup/macos.py` | Compiles on all targets; explicit capability report (`supported=false` + reason) and typed error/gap instead of silent stubs; no Windows helper download at runtime; windows helper embedded asset path referenced, not invoked |
+| 10.4 | Capability matrix + docs | `docs/USB-ANDROID.md`, `migration/platform-matrix.md` | Matrix states per-OS/per-arch which setup actions are real, which are typed gaps, and what hardware is required; documented in one table checked by tests or generator |
+| 10.5 | Verification + CI | — | `cargo test -p wifit3-platform -p wifit3-usb --offline`, clippy `-D warnings`, fmt; audit registers updated via portgen only if new files are ported from baseline; CI green on all 7 jobs |
+
+Acceptance for Phase 10 (from §16): each OS reports accurate supported setup
+actions; Termux requires no root/proot/Python; unsupported operations are explicit.
+The Linux/Termux path is the primary target; Windows/macOS are seams until a
+dedicated packaging lane (Phase 13) exercises them.
+
+### 42.2 Phase 11 — TUI replacement (target: L; ADR-0003 accepted 2026-12-31)
+
+Decision: ratatui (widgets/layout) + crossterm (terminal I/O, events, restore)
+on top of a thin in-repo runtime layer (ADR-0003, accepted `a81b91e`). Because
+the workspace currently has no ratatui/crossterm in the offline cache or vendor
+tree, and the operator wants minimal downloads, the runtime layer is built
+**dep-free first** (headless-testable) and the render backend is a separate
+batch with a lockfile/vendor decision.
+
+| Batch | Scope | Live source | Exit evidence |
+|---|---|---|---|
+| 11.1 | Dep-free runtime foundation | `ui/app.py`, `ui/focus_model.py`, `ui/screens/focus_v2/*` as behavioural reference only | `AppRuntime`, `ScreenRouter` over the existing 18-screen registry, bounded typed event channel, modal stack with result channel, focus tree + keybinding map, semantic theme registry, headless test backend; headless tests drive navigation/modal/focus without a terminal |
+| 11.2 | Terminal render backend | ratatui + crossterm (locked version, licence review, vendor or offline-cache decision) | Terminal guard restores raw mode / alt screen / cursor on normal exit, error and panic (`panic="unwind"`); render does not block device I/O; only this batch may add the new dependencies |
+| 11.3 | Screen migration wave 1 | Splash, Scanner, Focus, Vault, shared widgets | Each screen renders against headless backend and responds to keys; parity checklist entries with evidence; screenshot/ANSI fixture tests |
+| 11.4 | Screen migration wave 2 | 18 screen groups (§28.2), including LIVE-only `enterprise_modal.py`, `portal_modal.py`, `wps_modal.py`; campaign button registry (`BUTTON_CAMPAIGNS` / `CAMPAIGN_BY_KEY` in `focus_model.py`) | Parity checklist per screen; keyboard-only navigation; modal flows; no event-loop starvation under a synthetic event flood test |
+| 11.5 | Integration + parity gates | §28.3 | Full headless round-trip suite; terminal-restore failure-injection tests; CI green; documented gaps where Phase 6/G8 hardware-fed screens cannot be fully exercised |
+
+Risk carried from §18: TUI event-loop starvation and oversized binary if crossterm
+is added without care; both get explicit tests/metrics before Phase 11 is claimed
+complete.
+
+### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
+
+Inventory exists: `migration/developer-tools.csv` has 205 rows with Phase-0
+dispositions (103 keep-as-host-script, 59 port-to-Rust, 36 replace-by-test, 7
+preserve-as-documentation), all currently carrying `inventory-only; no port
+executed in Phase 0/1`. Phase 12 turns those dispositions into executed evidence.
+
+| Batch | Scope | Exit evidence |
+|---|---|---|
+| 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests (IN PROGRESS, lane `phase12-tooling`) |
+| 12.2 | `capture.py` disposition | Explicit decision recorded: dev-only binary subcommand vs separate dev tool; preserve output contract consumed by slice/verify tools; no runtime Python dependency |
+| 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence |
+| 12.4 | Keep-as-host-script / replace-by-test dispositions | Each remaining family has a concrete rationale + interface contract (inputs/outputs, fixtures) or a replacement Rust test; no row left at "inventory-only" |
+| 12.5 | Docs and contributor guide | Driver docs (`docs/DRIVER-PORTING.md`), Termux docs (`docs/USB-ANDROID.md`), supported hardware, firmware manifest, feature matrix, contributor guide updated to Rust instructions; no undocumented Python runtime dependency in the product path |
+| 12.6 | Register regeneration | `scripts/portgen` updated by orchestrator only; `generate_audit.py --check` (67 files), `generate_assets.py --check` (95), `generate_registry.py --check` (1) all pass with `WIFIT3_BASELINE`; note the two-lineage drift: LIVE-only scripts (38) are not in the baseline-derived inventory and must be dispositioned from LIVE HEAD explicitly |
+
+Exit (from §16): every old script has a disposition; there are no undocumented
+Python runtime dependencies; contributors can add a driver using Rust instructions.
+
+### 42.4 Phase 13 — Single-binary packaging and release hardening (target: M)
+
+| Batch | Scope | Exit evidence |
+|---|---|---|
+| 13.1 | Firmware drift reconciliation | Decision on the byte-level Ralink drift (LIVE 4096-byte per-chip blobs vs baseline 8192-byte shared `rt2870.bin`), mt76x0u naming and mt76x2u split/combined differences; choose one canonical set, update `data-assets.csv`/`firmware-manifest.csv` via generators |
+| 13.2 | Static registry + asset embedding + checksums | Exact driver count self-test (27 drivers / 416 IDs), asset hash validation at runtime, embedded asset manifest consistent with chosen firmware set |
+| 13.3 | Release matrix + SBOM/licence | Windows/macOS lanes (or explicit decision to defer with documented rationale), SBOM/licence review with cargo-deny, per-artifact `.sha256`, provenance metadata (build info already in `wifit3-devtools`) |
+| 13.4 | Artifact validation on Termux | Download artifact, `--version`, `--help`, `--smoke`, `--list-usb`; hardware smoke requires G2 (Phase 4–6) — until then Phase 13 exit notes "Termux artifact tested on hardware" as blocked on G2, not claimed |
+
+### 42.5 Phase 14 — Cutover and upstream synchronization (target: M; gated)
+
+Prerequisite decisions (owner): canonical reference line (merge 30 LIVE commits
+into baseline-derived reference, or declare the Rust composite the new reference),
+canonical firmware bytes, and acceptance of documented limitations. Then:
+
+1. Reconcile the two lineages in the reference tree or publish the composite rule
+   explicitly in `migration/BASELINE.md`.
+2. Ensure every feature-ledger row has a status; every claim has evidence.
+3. Publish limitations (no TLS stack in EAP; hardware gaps; Windows/macOS seams;
+   drifted files).
+4. Migration-owner signoff; retain Python reference branch until signoff.
+5. Record cutover in the decision log + update ADRs (ADR-0002/0003/0005 states,
+   firmware canonical choice, release matrix).
+
+### 42.6 Dependency graph and gates
+
+- Phase 10 and Phase 12 are independent of G2 and can merge in parallel.
+- Phase 11 runtime foundation (11.1) is dep-free and independent of G2; 11.2 adds
+  the only new dependencies and must land behind a locked/vendored decision; 11.3+
+  screens can proceed without hardware, with hardware-fed screens marked partial
+  until Phase 6/G8.
+- Phases 4–6 remain blocked on G2 (real USB adapter in Termux; user action).
+- Phase 12's register work depends on orchestrator-owned `scripts/portgen`; lanes
+  must not edit `migration/*` or `scripts/portgen/*`.
+- Phase 13 starts only after the firmware canonical decision; Phase 14 starts only
+  after 10–13 plus G2-dependent driver phases or an explicit owner-approved cutover
+  scope.
+- One branch/PR per phase; lanes work in isolated worktrees and commit explicit
+  files; orchestrator resolves conflicts, regenerates registers and records CI
+  evidence before updating this plan.
 
 
 ---
