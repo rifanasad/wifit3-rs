@@ -1271,7 +1271,10 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
         else:
             equiv = "Rust-aware build/release tooling (planned)"
         evidence = "inventory-only; no port executed in Phase 0/1"
-        tool_rows.append([path, kind, family, disp, equiv, evidence, size, sha, "see docs/RELEASE.md and plan section 30"])
+        notes = "see docs/RELEASE.md and plan section 30"
+        if rel in C.PHASE12_TOOL_PORTS:
+            equiv, evidence, notes = C.PHASE12_TOOL_PORTS[rel]
+        tool_rows.append([path, kind, family, disp, equiv, evidence, size, sha, notes])
     assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES
     tool_csv = C.csv_bytes(
         ["path", "kind", "family", "disposition", "rust_equivalent", "evidence", "size_bytes", "sha256", "notes"], tool_rows

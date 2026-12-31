@@ -1208,6 +1208,21 @@ PHASE9_PORTED = {
     ),
 }
 
+# Phase 12 maintainer-tool ports keyed by script path under scripts/.
+# Each entry is (rust_equivalent, evidence, notes).
+PHASE12_TOOL_PORTS = {
+    "porting/peek_frame.py": (
+        "crates/wifit3-devtools::porting::peek",
+        "ported-phase-12 batch 12.1 (commit 2e03752): cargo test -p wifit3-devtools --offline (22 passed); synthetic pcapng LE/BE parity vs peek_frame.py",
+        "port-to-Rust executed; typed errors for malformed input (baseline assert/IndexError).",
+    ),
+    "porting/pcap_slicer.py": (
+        "crates/wifit3-devtools::porting::slicer",
+        "ported-phase-12 batch 12.1 (commit 2e03752): cargo test -p wifit3-devtools --offline (22 passed); native pcap/pcapng reader replaces tshark subprocess",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
+}
+
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
     """Map a runtime Python path to (crate, owner, planned rust path, status, note)."""
     rel = path[len("src/wifit3/"):] if path.startswith("src/wifit3/") else path
