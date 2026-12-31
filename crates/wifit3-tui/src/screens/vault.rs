@@ -9,6 +9,7 @@ use crate::screen::{Screen, ScreenError, ScreenSnapshot, bind_screen_keys, unbin
 
 use super::vault_data;
 pub use super::vault_data::{VaultGroup, VaultTab, matches_filter};
+use super::vault_workspace::VaultWorkspace;
 
 const BINDINGS: &[(Key, &str)] = &[
     (Key::Esc, "vault:close"),
@@ -26,6 +27,10 @@ const BINDINGS: &[(Key, &str)] = &[
     (Key::Enter, "vault:open"),
     (Key::Char('f'), "vault:edit-filter"),
     (Key::Char('/'), "vault:edit-filter"),
+    (Key::Char('a'), "vault:open-add-credential"),
+    (Key::Char('i'), "vault:open-import-results"),
+    (Key::Char('p'), "vault:open-preferences"),
+    (Key::Char('n'), "vault:open-nickname"),
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -37,14 +42,16 @@ pub struct VaultScreen {
     editing: bool,
     edit_buffer: String,
     status: String,
+    workspace: VaultWorkspace,
 }
 
 impl VaultScreen {
     pub fn new() -> Self {
-        Self::default()
+        Self { workspace: VaultWorkspace::new(), ..Self::default() }
     }
 
     pub fn set_captures(&mut self, captures: Vec<PersistedCapture>) {
+        self.workspace.set_captures(captures.clone());
         self.captures = captures;
         self.selected = 0;
         self.tab = self.effective_tab();
@@ -61,11 +68,13 @@ impl VaultScreen {
     pub fn set_filter_text(&mut self, text: impl Into<String>) {
         self.filter_text = text.into();
         self.selected = 0;
+        self.workspace.set_filter_text(&self.filter_text);
     }
 
     pub fn clear_filter(&mut self) {
         self.filter_text.clear();
         self.selected = 0;
+        self.workspace.set_filter_text("");
     }
 
     pub fn filter_text(&self) -> &str {
@@ -79,6 +88,7 @@ impl VaultScreen {
     pub fn set_tab(&mut self, tab: VaultTab) {
         self.tab = if self.available_tabs().contains(&tab) { tab } else { VaultTab::All };
         self.selected = 0;
+        self.workspace.set_tab(self.tab);
     }
 
     pub fn editing(&self) -> bool {
@@ -91,6 +101,16 @@ impl VaultScreen {
 
     pub fn status(&self) -> &str {
         &self.status
+    }
+
+    /// Sub-component workspace (table model, detail view, job monitor and
+    /// modal slots) bound to the Vault screen.
+    pub fn workspace(&self) -> &VaultWorkspace {
+        &self.workspace
+    }
+
+    pub fn workspace_mut(&mut self) -> &mut VaultWorkspace {
+        &mut self.workspace
     }
 
     pub fn selected_index(&self) -> usize {
@@ -135,6 +155,8 @@ impl VaultScreen {
             "vault:bottom" => self.selected = len - 1,
             _ => {}
         }
+        self.workspace.move_selection(action);
+        self.workspace.load_selected_detail();
     }
 
     fn cycle_tab(&mut self, forward: bool) {
@@ -148,6 +170,7 @@ impl VaultScreen {
             if forward { (index + 1) % tabs.len() } else { (index + tabs.len() - 1) % tabs.len() };
         self.tab = tabs[next];
         self.selected = 0;
+        self.workspace.set_tab(self.tab);
     }
 
     fn rebind_after_edit(&mut self, ctx: &mut Ctx<'_>) -> Result<(), ScreenError> {
@@ -165,12 +188,15 @@ impl VaultScreen {
                 self.editing = false;
                 self.selected = 0;
                 self.status = format!("filter {}", self.filter_text);
+                self.workspace.set_filter_text(&self.filter_text);
+                self.workspace.load_selected_detail();
                 self.rebind_after_edit(ctx)?;
             }
             Key::Esc => {
                 self.editing = false;
                 self.edit_buffer.clear();
                 self.status = "filter cancelled".to_string();
+                self.workspace.set_filter_text("");
                 self.rebind_after_edit(ctx)?;
             }
             _ => {}
@@ -225,6 +251,30 @@ impl Screen for VaultScreen {
                     Some(bssid) => format!("open {bssid}"),
                     None => "no capture selected".to_string(),
                 };
+            }
+            "vault:open-add-credential" => {
+                let bssid =
+                    self.selected_bssid().map(|bssid| bssid.to_string()).unwrap_or_default();
+                let ssid = self
+                    .workspace
+                    .table
+                    .row(&bssid)
+                    .and_then(|row| if row.ssid.is_empty() { None } else { Some(row.ssid) })
+                    .unwrap_or_default();
+                self.workspace.open_add_credential(&ssid, &bssid);
+                self.status = "add credential modal".to_string();
+            }
+            "vault:open-import-results" => {
+                self.workspace.open_import_results();
+                self.status = "import results modal".to_string();
+            }
+            "vault:open-preferences" => {
+                self.workspace.open_preferences();
+                self.status = "preferences modal".to_string();
+            }
+            "vault:open-nickname" => {
+                self.workspace.open_nickname();
+                self.status = "nickname modal".to_string();
             }
             _ => {}
         }
