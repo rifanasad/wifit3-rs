@@ -3148,6 +3148,46 @@ Python runtime dependencies; contributors can add a driver using Rust instructio
 | 13.3 | Release matrix + SBOM/licence | Windows/macOS lanes (or explicit decision to defer with documented rationale), SBOM/licence review with cargo-deny, per-artifact `.sha256`, provenance metadata (build info already in `wifit3-devtools`) |
 | 13.4 | Artifact validation on Termux | Download artifact, `--version`, `--help`, `--smoke`, `--list-usb`; hardware smoke requires G2 (Phase 4–6) — until then Phase 13 exit notes "Termux artifact tested on hardware" as blocked on G2, not claimed |
 
+**Firmware drift audit (2026-12-31, read-only lane; evidence for batch 13.1):**
+The Rust manifests (`audit/firmware-manifest.csv` 31 rows, `migration/data-assets.csv`)
+are generated from the **baseline** (`scripts/portgen/assets.py` globs
+`baseline/src/wifit3/chips/*/assets/*`; `EXPECTED_FIRMWARE_FILES=26`,
+`FIRMWARE_CONSUMERS`, `CANONICAL_FIRMWARE_PATH`). Byte-level comparison LIVE
+`9f018fe2` vs baseline `64be4a3e`:
+
+- **Identical**: ar9271 (`htc_9271-1.4.0.fw`), mt7601u blob (`mt7601u.bin`, but
+  licence differs: LIVE `LICENCE.mediatek` 561 B vs baseline
+  `LICENCE.ralink_a_mediatek_company_firmware` 2100 B), mt7921au, mt7925au, all
+  other Realtek blobs present on both sides.
+- **mt76x0u**: rename only (`mt7610e.bin`↔`mt7610e_linux-firmware.bin`,
+  `mt7610u.bin`↔`mt7610u_linux-firmware.bin`, same SHA-256). LIVE adds
+  `mt7610u_pcap_body.bin` (80,648 B) which equals `mt7610e_linux-firmware.bin[32:]`
+  (content is mt7610e, name says mt7610u — needs explanation).
+- **mt76x2u**: baseline combined `mt7662.bin` (81,908 B) == `hdr32 +
+  mt7662_ilm.bin (64,448) + mt7662_dlm.bin (17,428)`; baseline
+  `mt7662_rom_patch.bin` (26,350 B) == `hdr30 + mt7662_rom_patch_body.bin
+  (26,320 B)`; LIVE stores the split components.
+- **Ralink**: baseline `rt2870.bin` (8,192 B, sha `251b8918…`) is byte-identical
+  across rt2870/rt3070/rt3572/rt5370/rt5372/rt5572. LIVE has 4,096 B splits:
+  `rt3070_fw.bin` (sha `83e2be48…`) == `rt2870.bin[0:4096]`;
+  `rt3072_fw.bin` == `rt3572/rt5572/rt5370_fw/rt5372_fw.bin` (sha `b94fcb60…`) ==
+  `rt2870.bin[4096:8192]`. LIVE has no `rt2870` driver asset directory; baseline
+  has `rtl8852au` assets absent from LIVE.
+- **Missing licences in LIVE** (blobs present): `rtl8192eu`,
+  `rtl8821cu_dkms`, `rtl8922au` lack `LICENCE.rtlwifi_firmware.txt`; baseline has
+  two Realtek licence variants (`v2010`/`v2025` content hashes) while the actual
+  filenames are `LICENCE.rtlwifi_firmware.txt` (manifest naming inconsistency).
+
+Decision required from owner before batch 13.1/13.3 (no change executed yet):
+(A) canonical = baseline (status quo manifests, complete licences, single
+`rt2870.bin`), (B) canonical = LIVE (split blobs matching LIVE driver loaders, but
+must re-add the missing licences and reconcile lost `rtl8852au`/`rt2870`), or
+(C) hybrid per driver family matching the Rust loader eventually ported (recommended
+approach): keep the licence union, pick one representation per family, fix the
+`mt7610u_pcap_body.bin` anomaly and normalise Realtek licence names. Whichever is
+chosen must update `scripts/portgen/assets.py` + constants, regenerate
+`firmware-manifest.csv`/`data-assets.csv`, and sync `docs/FIRMWARE.md`.
+
 ### 42.5 Phase 14 — Cutover and upstream synchronization (target: M; gated)
 
 Prerequisite decisions (owner): canonical reference line (merge 30 LIVE commits
