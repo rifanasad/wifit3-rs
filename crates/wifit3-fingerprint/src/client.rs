@@ -52,9 +52,21 @@ const RULES: &[RuleSpec] = &[
     RuleSpec { emoji: "📦", pattern: Some(RulePattern::Word("amazon")), ouis: None, label: None },
     RuleSpec { emoji: "🍎", pattern: Some(RulePattern::Word("apple")), ouis: None, label: None },
     RuleSpec { emoji: "🤖", pattern: Some(RulePattern::Word("google")), ouis: None, label: None },
-    RuleSpec { emoji: "🪟", pattern: Some(RulePattern::Word("microsoft")), ouis: None, label: None },
-    RuleSpec { emoji: "🍓", pattern: Some(RulePattern::Word("raspberry pi")), ouis: None, label: None },
-    RuleSpec { emoji: "🔵", pattern: Some(RulePattern::Word("samsung")), ouis: None, label: None },
+    RuleSpec {
+        emoji: "🪟",
+        pattern: Some(RulePattern::Word("microsoft")),
+        ouis: None,
+        label: None,
+    },
+    RuleSpec {
+        emoji: "🍓",
+        pattern: Some(RulePattern::Word("raspberry pi")),
+        ouis: None,
+        label: None,
+    },
+    RuleSpec {
+        emoji: "🔵", pattern: Some(RulePattern::Word("samsung")), ouis: None, label: None
+    },
     RuleSpec { emoji: "🔊", pattern: None, ouis: Some(SONOS_OUIS), label: Some("Sonos speaker") },
     RuleSpec {
         emoji: "🔊",
@@ -87,7 +99,9 @@ const RULES: &[RuleSpec] = &[
         label: Some("Oculus VR"),
     },
     RuleSpec { emoji: "🔔", pattern: None, ouis: Some(RING_OUIS), label: None },
-    RuleSpec { emoji: "🧹", pattern: None, ouis: Some(IROBOT_OUIS), label: Some("iRobot vacuum") },
+    RuleSpec {
+        emoji: "🧹", pattern: None, ouis: Some(IROBOT_OUIS), label: Some("iRobot vacuum")
+    },
     RuleSpec { emoji: "🏠", pattern: None, ouis: Some(NEST_OUIS), label: Some("Nest device") },
     RuleSpec {
         emoji: "🏠",
@@ -114,7 +128,10 @@ const RULES: &[RuleSpec] = &[
         label: Some("Motorola phone"),
     },
     RuleSpec {
-        emoji: "📑", pattern: Some(RulePattern::HpPrinter), ouis: None, label: Some("HP printer")
+        emoji: "📑",
+        pattern: Some(RulePattern::HpPrinter),
+        ouis: None,
+        label: Some("HP printer"),
     },
     RuleSpec {
         emoji: "📑",
