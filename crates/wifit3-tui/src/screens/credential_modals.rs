@@ -1,3 +1,6 @@
+// Interim `#![allow(dead_code)]`: these items are not yet referenced by
+// non-test code (batch 11.5 wires the vault models through the Vault
+// workspace; tracked for the follow-up UI wiring lanes).
 #![allow(dead_code)]
 //! Headless credential modals: Add Credential, Import results and Confirm.
 //!
@@ -145,7 +148,6 @@ pub fn credential_error(
 pub struct AddCredentialModal {
     ssid: String,
     bssid: String,
-    ssid_bytes: Option<Vec<u8>>,
     locked_ssid: Option<Vec<u8>>,
     kind: CaptureType,
     value: String,
@@ -160,7 +162,6 @@ impl AddCredentialModal {
         Self {
             ssid: ssid.to_string(),
             bssid: bssid.to_string(),
-            ssid_bytes: ssid_bytes.map(|bytes| bytes.to_vec()),
             locked_ssid: locked,
             kind: CaptureType::WpaPsk,
             value: String::new(),

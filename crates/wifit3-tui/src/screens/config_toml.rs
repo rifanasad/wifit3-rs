@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Minimal TOML emitter/parser for [`super::settings_config::Config`].
 //!
 //! Matches `Config.save()` byte-for-byte for the fields the UI edits and reads

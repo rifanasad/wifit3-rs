@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Headless Vault capture detail view (`vault/item.py`, `key_row.py`,
 //! `handshakes.py`, `hashlines.py`, `sae_commits.py`).
 //!
@@ -17,9 +16,9 @@ use super::detail_format::{
     hashline_groups, hashline_prompt, hashline_tooltip, key_badge, key_details, key_summary_text,
     key_text, live_verification_text, pwe_tooltip, sae_prompt,
 };
+use super::vault_models::date::{date_text_at, epoch_sort_key};
 use super::vault_models::{
-    ApState, DatedHashline, HandshakeRow, Key, KeyId, PasswordStatus, SaeCommitRow, date_text_at,
-    epoch_sort_key,
+    ApState, DatedHashline, HandshakeRow, Key, KeyId, PasswordStatus, SaeCommitRow,
 };
 
 pub const EMPTY_DETAIL_TEXT: &str = "Select an AP to view its captures";

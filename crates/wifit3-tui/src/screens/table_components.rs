@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Headless Vault table: AP grouping, tabs, filtering, badges and row text.
 //!
 //! Mirrors `ui/screens/vault/table.py`. Rich markup is replaced by plain text

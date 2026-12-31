@@ -1,3 +1,6 @@
+// Interim `#![allow(dead_code)]`: these items are not yet referenced by
+// non-test code (batch 11.5 wires the vault models through the Vault
+// workspace; tracked for the follow-up UI wiring lanes).
 #![allow(dead_code)]
 //! Headless job tracker: per-job rows, layout breakpoints and the global tracker.
 //!

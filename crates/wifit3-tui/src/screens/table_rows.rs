@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Vault table row model and badge/tab predicates (`table.py` helpers).
 
 use wifit3_types::{Bssid, CaptureType, PSK_CAPTURE_TYPES, PersistedCapture};
@@ -86,3 +85,7 @@ pub(super) fn tab_matches(tab: VaultTab, captures: &[PersistedCapture]) -> bool 
 pub(super) fn capture_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
+
+#[cfg(test)]
+#[path = "table_rows_tests.rs"]
+mod tests;

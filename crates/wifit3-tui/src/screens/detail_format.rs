@@ -1,3 +1,6 @@
+// Interim `#![allow(dead_code)]`: these items are not yet referenced by
+// non-test code (batch 11.5 wires the vault models through the Vault
+// workspace; tracked for the follow-up UI wiring lanes).
 #![allow(dead_code)]
 //! Plain-text row formatting for the Vault detail lists (`rows.py`, `key_row.py`,
 //! `hashlines.py`, `handshakes.py`, `sae_commits.py`). Rich styles become
@@ -7,9 +10,9 @@ use std::collections::BTreeMap;
 
 use wifit3_types::{CaptureType, credential_name, displayable_ssid};
 
+use super::vault_models::date::date_text_at;
 use super::vault_models::{
     DatedHashline, ExhaustedWordlist, HandshakeRow, Key, KeyId, PasswordStatus, SaeCommitRow,
-    date_text_at,
 };
 
 pub const AUTHORIZED_TOOLTIP: &str = "authorized: PMKID or M3/M4 (the AP accepted this password)";
@@ -318,3 +321,7 @@ pub fn sae_prompt(
 pub fn key_id(key: &Key) -> KeyId {
     key.id()
 }
+
+#[cfg(test)]
+#[path = "detail_format_tests.rs"]
+mod tests;
