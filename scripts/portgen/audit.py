@@ -1292,7 +1292,14 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
             if rel in C.BASELINE_ONLY_CHIP_TOOLS and "baseline-only" not in notes:
                 notes = "baseline-only (absent in LIVE 9f018fe2); " + notes
         tool_rows.append([path, kind, family, disp, equiv, evidence, size, sha, notes])
-    assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES
+    # Append the pinned LIVE-only overlay (scripts that exist in LIVE 9f018fe2 but
+    # not in the baseline inventory) so no LIVE script is silently omitted. The
+    # overlay is committed data, never read from a working tree at check time.
+    for rel, disp, equiv, notes, size, sha in sorted(C.LIVE_TOOL_OVERLAY, key=lambda row: row[0]):
+        parts = rel.split("/")
+        family = f"chips/{parts[1]}" if parts[0] == "chips" and len(parts) > 2 else (parts[0] if len(parts) > 1 else "root")
+        tool_rows.append([rel, "file", family, disp, equiv, C.live_overlay_evidence(disp), size, sha, notes])
+    assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES + len(C.LIVE_TOOL_OVERLAY)
     tool_csv = C.csv_bytes(
         ["path", "kind", "family", "disposition", "rust_equivalent", "evidence", "size_bytes", "sha256", "notes"], tool_rows
     )
