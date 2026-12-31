@@ -1221,6 +1221,11 @@ PHASE12_TOOL_PORTS = {
         "ported-phase-12 batch 12.1 (commit 2e03752): cargo test -p wifit3-devtools --offline (22 passed); native pcap/pcapng reader replaces tshark subprocess",
         "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
     ),
+    "porting/rtw88_pcap_replay.py": (
+        "crates/wifit3-devtools::porting::rtw88",
+        "ported-phase-12 batch 12.2 (commit 057c96e): cargo test -p wifit3-devtools --offline (63 passed); native usbmon parser + extraction + ReplayDevice (no tshark)",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
 }
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
