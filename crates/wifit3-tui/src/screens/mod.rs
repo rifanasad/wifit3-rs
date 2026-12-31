@@ -38,6 +38,7 @@ mod tx_picker;
 mod vault;
 mod vault_data;
 mod vault_models;
+mod vault_workspace;
 mod verify_menu;
 mod wps_modal;
 
@@ -69,5 +70,6 @@ pub use scanner::{ScannerScreen, SortColumn};
 pub use splash::{DeviceRow, DeviceState, SplashScreen};
 pub use tx_picker::{TxDevicePicker, TxDeviceRow};
 pub use vault::{VaultGroup, VaultScreen, VaultTab, matches_filter};
+pub use vault_workspace::VaultWorkspace;
 pub use verify_menu::{VerifyKey, VerifyKeyMenu};
 pub use wps_modal::WpsPinModal;
