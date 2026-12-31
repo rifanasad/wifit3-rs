@@ -5,6 +5,8 @@
 //! land from Phase 12 onward. Phase 1 exposes the build identity that release
 //! provenance and the smoke self-test report.
 
+pub mod porting;
+
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 /// Build identity compiled into the executable.
