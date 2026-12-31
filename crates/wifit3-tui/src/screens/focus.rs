@@ -10,6 +10,7 @@ use crate::screen::{Screen, ScreenError, ScreenSnapshot, unbind_screen_keys};
 use crate::screens::campaign::Campaign;
 
 use super::focus_view;
+use super::focus_workspace::FocusWorkspace;
 
 const MODAL_ID: &str = "focus-confirm";
 
@@ -41,6 +42,7 @@ pub struct FocusScreen {
     active: Option<Campaign>,
     pending: Option<Campaign>,
     status: String,
+    workspace: FocusWorkspace,
 }
 
 impl FocusScreen {
@@ -57,6 +59,7 @@ impl FocusScreen {
             Some(ap) => format!("target {}", ap.bssid),
             None => "no target selected".to_string(),
         };
+        self.workspace.set_target(self.target.as_ref(), None);
     }
 
     pub fn set_device_channel(&mut self, channel: Option<u8>) {
@@ -85,6 +88,16 @@ impl FocusScreen {
 
     pub fn status(&self) -> &str {
         &self.status
+    }
+
+    /// Sub-component workspace (endpoints, clients, dashboard, log, picker,
+    /// campaign controls and modal slots) bound to the current target.
+    pub fn workspace(&self) -> &FocusWorkspace {
+        &self.workspace
+    }
+
+    pub fn workspace_mut(&mut self) -> &mut FocusWorkspace {
+        &mut self.workspace
     }
 
     /// Campaigns rendered for the current target, in baseline button order.
@@ -203,6 +216,8 @@ impl Screen for FocusScreen {
         self.silenced = false;
         self.active = None;
         self.status.clear();
+        self.workspace = FocusWorkspace::default();
+        self.workspace.set_target(None, None);
         Ok(())
     }
 

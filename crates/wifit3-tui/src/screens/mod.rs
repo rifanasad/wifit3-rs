@@ -5,13 +5,30 @@
 //! and returns plain-text snapshots for parity assertions.
 
 mod campaign;
+mod campaign_controls;
+mod campaign_inputs;
+mod clients;
+mod decloak;
+mod decloak_modal;
+mod endpoint_cards;
+mod enterprise_modal;
+mod eviltwin_modal;
 mod focus;
 mod focus_view;
+mod focus_workspace;
+mod host_form;
+mod iface;
+mod log_band;
+mod packet_dashboard;
+mod portal_modal;
 mod scanner;
 mod scanner_sort;
 mod splash;
+mod tx_picker;
 mod vault;
 mod vault_data;
+mod verify_menu;
+mod wps_modal;
 
 #[cfg(test)]
 mod tests;
@@ -19,7 +36,27 @@ mod tests;
 mod tests_support;
 
 pub use campaign::Campaign;
+pub use campaign_controls::CampaignControls;
+pub use campaign_inputs::{
+    CampaignInput, DecloakInput, EnterpriseInput, EvilTwinInput, PortalInput, PuntMode, WpsSettings,
+};
+pub use clients::{ClientRow, ClientSnapshot, ClientsList, FingerprintModal};
+pub use decloak_modal::{DecloakInputModal, RealFs, WordlistIo};
+pub use endpoint_cards::{
+    CardEndpoint, RouterAction, RouterEndpoint, RouterUpdate, RouterUpdateResult, render_signal_bar,
+};
+pub use enterprise_modal::EnterpriseModal;
+pub use eviltwin_modal::EvilTwinModal;
 pub use focus::FocusScreen;
+pub use focus_workspace::FocusWorkspace;
+pub use host_form::HostForm;
+pub use iface::{FakeMacSupport, HostIface};
+pub use log_band::LogBand;
+pub use packet_dashboard::{DashboardRow, PacketDashboard, dashboard_rows};
+pub use portal_modal::{PortalConfig, PortalModal};
 pub use scanner::{ScannerScreen, SortColumn};
 pub use splash::{DeviceRow, DeviceState, SplashScreen};
+pub use tx_picker::{TxDevicePicker, TxDeviceRow};
 pub use vault::{VaultGroup, VaultScreen, VaultTab, matches_filter};
+pub use verify_menu::{VerifyKey, VerifyKeyMenu};
+pub use wps_modal::WpsPinModal;
