@@ -3151,11 +3151,32 @@ executed in Phase 0/1`. Phase 12 turns those dispositions into executed evidence
   pinned baseline and hardcodes the `inventory-only` evidence string. Until an
   owner decision re-baselines the manifest to LIVE, the drift is tracked here and
   LIVE-only scripts must be dispositioned explicitly (no silent omission).
+- Disposition decisions (batch 12.2/12.4 working set):
+  - `porting/verify_pcap.py`: keep-as-host-script until the per-chip recipes
+    (`scripts/chips/<chip>/verify_pcap.py`) are re-implemented as Rust replay tests
+    during driver bring-up (Phases 4–6). Its routing table (25 chips) is recorded
+    here so the Rust dispatcher can mirror it: `rtl8812au_dkms`, `rtl8814au_dkms`,
+    `rtl8821au_dkms`, `rtl8822bu_dkms`, `rtl8822cu`, `rtl8821cu_dkms`,
+    `rtl8922au`, `rt2500usb`, `rt3572`, `rt3070`, `rt5370`, `rt5372`, `rt5572`,
+    `rtl8192fu`, `rtl8192eu`, `rtl8192cu`, `rtl8188eus_dkms`, `rtl8188ftv_dkms`,
+    `rtl8187`, `mt7921au`, `mt7925au`, `mt76x2u`, `mt76x0u`, `mt7601u`,
+    `ar9271_v2`. The Rust wire-level engines they depend on (`porting::rtw88`,
+    `porting::rt2x00`, `porting::mt76`) are already ported.
+  - `porting/usb_speed.py`: reclassify `port-to-Rust` → `keep-as-host-script`
+    (live USB enumeration/libusb benchmark; hardware-bound).
+  - `porting/usb_capture.py`: baseline-only (no LIVE file) — disposition note
+    retained for the baseline-pinned inventory; not ported unless LIVE restores it.
+  - `id/scan.py`: split intent — offline frame/diff parser is portable;
+    live-WPS association mode is hardware-bound host tooling.
+  - `chips/*` extraction/table generators (36 `port-to-Rust` rows): provenance
+    tooling, not product runtime; Phase 12.3 triages them into offline deterministic
+    generators worth porting (those whose outputs are embedded in the Rust assets)
+    versus lab/provenance-only scripts kept as host scripts.
 
 | Batch | Scope | Exit evidence |
 |---|---|---|
 | 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests — **DONE** (branch `phase12-tooling` commit `2e03752`, 22 tests; ledger `main` `9c96878`) |
-| 12.2 | `capture.py` disposition | Explicit decision recorded: dev-only binary subcommand vs separate dev tool; preserve output contract consumed by slice/verify tools; no runtime Python dependency (PENDING) |
+| 12.2 | `capture.py` disposition | **DECIDED (keep as host-only lab harness, not shipped)**: `src/wifit3/scripts/capture.py` (962 lines) orchestrates root/host tools (`tshark`, `airodump-ng`, `airmon-ng`, `iw`/`iwlist`, `rmmod`/`modprobe`, `sudo`) on the capture box and is never part of the product runtime. It stays a documented host script; Rust binaries do not invoke it or any Python. Output contract preserved and consumed by Rust ports: `main.log` epoch lines → `porting::slicer` parser; usbmon pcap → `porting::usbmon`/replay engines; directory layout `captures_<chipset>/` + per-tool logs + sysinfo + fixed-channel pcap + bound firmware/DKMS source. A Rust capture subcommand is out of Phase 12 scope (would need host monitor-mode/netlink orchestration) and is reconsidered only if contributor docs require it. |
 | 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence — **IN PROGRESS**: `rtw88_pcap_replay` (`057c96e`, 63 tests), `rt2x00_pcap_replay` + shared `porting::usbmon` (`d5d6cc5`, 80 tests), `mt76usb_pcap_replay` + `mt76_verify_replay` in flight |
 | 12.4 | Keep-as-host-script / replace-by-test dispositions | Each remaining family has a concrete rationale + interface contract (inputs/outputs, fixtures) or a replacement Rust test; no row left at "inventory-only" |
 | 12.5 | Docs and contributor guide | Driver docs (`docs/DRIVER-PORTING.md`), Termux docs (`docs/USB-ANDROID.md`), supported hardware, firmware manifest, feature matrix, contributor guide updated to Rust instructions; no undocumented Python runtime dependency in the product path |
