@@ -24,11 +24,14 @@ const IROBOT_OUIS: &[&str] = &["4cb9ea", "501479", "acf473"];
 const TESLA_OUIS: &[&str] =
     &["0c298f", "4cfcaa", "54f8f0", "90e643", "98ed5c", "d44f14", "dc44271"];
 
-const GENERIC_EMOJI: &str = " ";
+pub const GENERIC_EMOJI: &str = " ";
 const PREFIX_LENGTHS: [usize; 3] = [9, 7, 6];
 
-#[derive(Clone, Copy)]
-enum Pattern {
+/// Fingerprint rule pattern: how a rule matches a lowercased vendor name.
+/// Mirrors the baseline `_RULES` semantics (word match, exact, prefix, the
+/// HP-printer special case) without pulling in a regex engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RulePattern {
     Word(&'static str),
     AnyWord(&'static [&'static str]),
     Exact(&'static str),
@@ -36,173 +39,174 @@ enum Pattern {
     HpPrinter,
 }
 
-#[derive(Clone, Copy)]
-struct Rule {
-    emoji: &'static str,
-    pattern: Option<Pattern>,
-    ouis: Option<&'static [&'static str]>,
-    label: Option<&'static str>,
+/// One fingerprint rule, exposed read-only for the rule-scan generator tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuleSpec {
+    pub emoji: &'static str,
+    pub pattern: Option<RulePattern>,
+    pub ouis: Option<&'static [&'static str]>,
+    pub label: Option<&'static str>,
 }
 
-const RULES: &[Rule] = &[
-    Rule { emoji: "📦", pattern: Some(Pattern::Word("amazon")), ouis: None, label: None },
-    Rule { emoji: "🍎", pattern: Some(Pattern::Word("apple")), ouis: None, label: None },
-    Rule { emoji: "🤖", pattern: Some(Pattern::Word("google")), ouis: None, label: None },
-    Rule { emoji: "🪟", pattern: Some(Pattern::Word("microsoft")), ouis: None, label: None },
-    Rule { emoji: "🍓", pattern: Some(Pattern::Word("raspberry pi")), ouis: None, label: None },
-    Rule { emoji: "🔵", pattern: Some(Pattern::Word("samsung")), ouis: None, label: None },
-    Rule { emoji: "🔊", pattern: None, ouis: Some(SONOS_OUIS), label: Some("Sonos speaker") },
-    Rule {
+const RULES: &[RuleSpec] = &[
+    RuleSpec { emoji: "📦", pattern: Some(RulePattern::Word("amazon")), ouis: None, label: None },
+    RuleSpec { emoji: "🍎", pattern: Some(RulePattern::Word("apple")), ouis: None, label: None },
+    RuleSpec { emoji: "🤖", pattern: Some(RulePattern::Word("google")), ouis: None, label: None },
+    RuleSpec { emoji: "🪟", pattern: Some(RulePattern::Word("microsoft")), ouis: None, label: None },
+    RuleSpec { emoji: "🍓", pattern: Some(RulePattern::Word("raspberry pi")), ouis: None, label: None },
+    RuleSpec { emoji: "🔵", pattern: Some(RulePattern::Word("samsung")), ouis: None, label: None },
+    RuleSpec { emoji: "🔊", pattern: None, ouis: Some(SONOS_OUIS), label: Some("Sonos speaker") },
+    RuleSpec {
         emoji: "🔊",
-        pattern: Some(Pattern::Exact("bose")),
+        pattern: Some(RulePattern::Exact("bose")),
         ouis: None,
         label: Some("Bose speaker"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🔊",
-        pattern: Some(Pattern::Word("sennheiser")),
+        pattern: Some(RulePattern::Word("sennheiser")),
         ouis: None,
         label: Some("Sennheiser speaker"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🎮",
-        pattern: Some(Pattern::Word("sony interactive entertainment")),
+        pattern: Some(RulePattern::Word("sony interactive entertainment")),
         ouis: None,
         label: Some("PlayStation"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🎮",
-        pattern: Some(Pattern::Word("nintendo")),
+        pattern: Some(RulePattern::Word("nintendo")),
         ouis: None,
         label: Some("Nintendo console"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🥽",
-        pattern: Some(Pattern::Word("oculus")),
+        pattern: Some(RulePattern::Word("oculus")),
         ouis: None,
         label: Some("Oculus VR"),
     },
-    Rule { emoji: "🔔", pattern: None, ouis: Some(RING_OUIS), label: None },
-    Rule { emoji: "🧹", pattern: None, ouis: Some(IROBOT_OUIS), label: Some("iRobot vacuum") },
-    Rule { emoji: "🏠", pattern: None, ouis: Some(NEST_OUIS), label: Some("Nest device") },
-    Rule {
+    RuleSpec { emoji: "🔔", pattern: None, ouis: Some(RING_OUIS), label: None },
+    RuleSpec { emoji: "🧹", pattern: None, ouis: Some(IROBOT_OUIS), label: Some("iRobot vacuum") },
+    RuleSpec { emoji: "🏠", pattern: None, ouis: Some(NEST_OUIS), label: Some("Nest device") },
+    RuleSpec {
         emoji: "🏠",
-        pattern: Some(Pattern::AnyWord(&["tuya", "smart innovation"])),
+        pattern: Some(RulePattern::AnyWord(&["tuya", "smart innovation"])),
         ouis: None,
         label: None,
     },
-    Rule {
+    RuleSpec {
         emoji: "💡",
-        pattern: Some(Pattern::AnyWord(&["ge lighting", "signify", "lutron"])),
+        pattern: Some(RulePattern::AnyWord(&["ge lighting", "signify", "lutron"])),
         ouis: None,
         label: None,
     },
-    Rule {
+    RuleSpec {
         emoji: "📱",
-        pattern: Some(Pattern::Word("xiaomi mobile")),
+        pattern: Some(RulePattern::Word("xiaomi mobile")),
         ouis: None,
         label: Some("Xiaomi phone"),
     },
-    Rule {
+    RuleSpec {
         emoji: "📱",
-        pattern: Some(Pattern::Word("motorola mobility")),
+        pattern: Some(RulePattern::Word("motorola mobility")),
         ouis: None,
         label: Some("Motorola phone"),
     },
-    Rule {
-        emoji: "📑", pattern: Some(Pattern::HpPrinter), ouis: None, label: Some("HP printer")
+    RuleSpec {
+        emoji: "📑", pattern: Some(RulePattern::HpPrinter), ouis: None, label: Some("HP printer")
     },
-    Rule {
+    RuleSpec {
         emoji: "📑",
-        pattern: Some(Pattern::Word("canon")),
+        pattern: Some(RulePattern::Word("canon")),
         ouis: None,
         label: Some("Canon printer"),
     },
-    Rule {
+    RuleSpec {
         emoji: "📑",
-        pattern: Some(Pattern::Word("brother")),
+        pattern: Some(RulePattern::Word("brother")),
         ouis: None,
         label: Some("Brother printer"),
     },
-    Rule {
+    RuleSpec {
         emoji: "📑",
-        pattern: Some(Pattern::StartsWith("seiko epson")),
+        pattern: Some(RulePattern::StartsWith("seiko epson")),
         ouis: None,
         label: Some("Epson printer"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🛜",
-        pattern: Some(Pattern::Word("comcast")),
+        pattern: Some(RulePattern::Word("comcast")),
         ouis: None,
         label: Some("Comcast router"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🛜",
-        pattern: Some(Pattern::Word("vantiva")),
+        pattern: Some(RulePattern::Word("vantiva")),
         ouis: None,
         label: Some("Vantiva router"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🛜",
-        pattern: Some(Pattern::Word("asustek")),
+        pattern: Some(RulePattern::Word("asustek")),
         ouis: None,
         label: Some("ASUS router"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🛜",
-        pattern: Some(Pattern::AnyWord(&["commscope", "arris"])),
+        pattern: Some(RulePattern::AnyWord(&["commscope", "arris"])),
         ouis: None,
         label: Some("ARRIS router"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🛜",
-        pattern: Some(Pattern::AnyWord(&[
+        pattern: Some(RulePattern::AnyWord(&[
             "arcadyan", "ubiquiti", "tp-link", "netgear", "linksys", "aruba", "eero",
         ])),
         ouis: None,
         label: None,
     },
-    Rule {
+    RuleSpec {
         emoji: "🔒",
-        pattern: Some(Pattern::Word("assa abloy")),
+        pattern: Some(RulePattern::Word("assa abloy")),
         ouis: None,
         label: Some("Assa Abloy device"),
     },
-    Rule {
+    RuleSpec {
         emoji: "📹",
-        pattern: Some(Pattern::Word("wyze labs")),
+        pattern: Some(RulePattern::Word("wyze labs")),
         ouis: None,
         label: Some("Wyze device"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🚨",
-        pattern: Some(Pattern::Word("simplisafe")),
+        pattern: Some(RulePattern::Word("simplisafe")),
         ouis: None,
         label: Some("SimpliSafe device"),
     },
-    Rule { emoji: "📺", pattern: None, ouis: Some(ROKU_OUIS), label: Some("Roku") },
-    Rule {
+    RuleSpec { emoji: "📺", pattern: None, ouis: Some(ROKU_OUIS), label: Some("Roku") },
+    RuleSpec {
         emoji: "📺",
-        pattern: Some(Pattern::Word("vizio")),
+        pattern: Some(RulePattern::Word("vizio")),
         ouis: None,
         label: Some("Vizio TV"),
     },
-    Rule { emoji: "🚘", pattern: None, ouis: Some(TESLA_OUIS), label: Some("Tesla vehicle") },
-    Rule {
+    RuleSpec { emoji: "🚘", pattern: None, ouis: Some(TESLA_OUIS), label: Some("Tesla vehicle") },
+    RuleSpec {
         emoji: "⌚",
-        pattern: Some(Pattern::AnyWord(&["garmin", "fitbit"])),
+        pattern: Some(RulePattern::AnyWord(&["garmin", "fitbit"])),
         ouis: None,
         label: None,
     },
-    Rule {
+    RuleSpec {
         emoji: "🚲",
-        pattern: Some(Pattern::Word("peloton")),
+        pattern: Some(RulePattern::Word("peloton")),
         ouis: None,
         label: Some("Peleton bike"),
     },
-    Rule {
+    RuleSpec {
         emoji: "🌄",
-        pattern: Some(Pattern::Word("aura home")),
+        pattern: Some(RulePattern::Word("aura home")),
         ouis: None,
         label: Some("Aura photo frame"),
     },
@@ -227,15 +231,15 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
     false
 }
 
-fn pattern_matches(pattern: Pattern, vendor_lower: &str) -> bool {
+fn pattern_matches(pattern: RulePattern, vendor_lower: &str) -> bool {
     match pattern {
-        Pattern::Word(needle) => contains_word(vendor_lower, needle),
-        Pattern::AnyWord(needles) => {
+        RulePattern::Word(needle) => contains_word(vendor_lower, needle),
+        RulePattern::AnyWord(needles) => {
             needles.iter().any(|needle| contains_word(vendor_lower, needle))
         }
-        Pattern::Exact(value) => vendor_lower == value,
-        Pattern::StartsWith(value) => vendor_lower.starts_with(value),
-        Pattern::HpPrinter => {
+        RulePattern::Exact(value) => vendor_lower == value,
+        RulePattern::StartsWith(value) => vendor_lower.starts_with(value),
+        RulePattern::HpPrinter => {
             contains_word(vendor_lower, "hewlett packard")
                 || vendor_lower == "hp"
                 || vendor_lower
@@ -252,7 +256,7 @@ fn matches_oui(ouis: &[&str], raw_mac: &str) -> bool {
         .any(|&length| raw_mac.get(..length).is_some_and(|prefix| ouis.contains(&prefix)))
 }
 
-fn rule_matches(rule: &Rule, raw_mac: &str, vendor_lower: Option<&str>) -> bool {
+fn rule_matches(rule: &RuleSpec, raw_mac: &str, vendor_lower: Option<&str>) -> bool {
     if rule.ouis.is_some_and(|ouis| matches_oui(ouis, raw_mac)) {
         return true;
     }
@@ -287,4 +291,16 @@ pub fn fingerprint_client(mac: &str) -> Option<ClientIdentity> {
 /// Every rule emoji followed by the generic fallback, for width/selector invariants.
 pub fn rule_emojis() -> impl Iterator<Item = &'static str> {
     RULES.iter().map(|rule| rule.emoji).chain(std::iter::once(GENERIC_EMOJI))
+}
+
+/// The fingerprint rules in declaration order, read-only.
+pub fn client_rules() -> &'static [RuleSpec] {
+    RULES
+}
+
+/// Whether `pattern` matches the lowercased vendor name, exactly as
+/// [`fingerprint`] evaluates it. Exposed so tooling scans the same rules the
+/// classifier uses instead of re-implementing the matcher.
+pub fn rule_pattern_matches(pattern: RulePattern, vendor_lower: &str) -> bool {
+    pattern_matches(pattern, vendor_lower)
 }
