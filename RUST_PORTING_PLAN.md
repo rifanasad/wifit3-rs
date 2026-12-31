@@ -3098,6 +3098,31 @@ Risk carried from §18: TUI event-loop starvation and oversized binary if crosst
 is added without care; both get explicit tests/metrics before Phase 11 is claimed
 complete.
 
+Execution log (branch `phase11-tui`, local evidence, not yet merged):
+
+- `a81b91e` — ADR-0003 accepted (ratatui + crossterm; runtime dep-free first).
+- `712d5f4` — plan 11.1 runtime foundation: `AppRuntime`, `ScreenRouter` over the
+  18-screen registry, bounded typed event channel, modal stack with result
+  channel, focus tree/keymap, semantic theme registry (ANSI16 quantisation),
+  headless backend. `cargo test -p wifit3-tui --offline` → 39 passed; clippy
+  `-D warnings` + fmt clean; no new external dependencies (only `thiserror`,
+  `wifit3-types`).
+- `b75eb24` — plan 11.3/11.4 wave 1 partial: `Screen` trait with mount/unmount
+  lifecycle hooks reconciled by the runtime, shared widgets
+  (`EncryptionFilter`, `ScanFilter`, `ToastQueue`, channel helpers), headless
+  controllers for Splash, Scanner (sort 9 columns, filters), Focus (campaign
+  registry, eligibility/blocked reasons, confirm modal), Vault (BSSID grouping,
+  dynamic tabs, text filter), `TuiApp` event routing. 58 passed.
+- In flight: Focus sub-components + modals (`campaign-controls`, `clients`,
+  `packet-dashboard`, `endpoint-cards`, `wps_modal`, `enterprise_modal`,
+  `portal_modal`, `decloak_modal`, `eviltwin_modal`, `verify_menu`, `tx_picker`,
+  `log_band`). Typed differences so far: plain-text snapshot strings (no
+  Rich/ANSI markup yet), case-fold filter without Unicode width/accents, no
+  interactive `/` text filter or full channel dialog, campaign eligibility
+  without live radio probes (injectable seams), Splash busy-flag without staged
+  install/confirm dialogs. Render backend (plan 11.2) remains blocked on the
+  dependency/vendor decision.
+
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
 Inventory exists: `migration/developer-tools.csv` has 205 rows with Phase-0
@@ -3129,15 +3154,34 @@ executed in Phase 0/1`. Phase 12 turns those dispositions into executed evidence
 
 | Batch | Scope | Exit evidence |
 |---|---|---|
-| 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests (IN PROGRESS, lane `phase12-tooling`) |
-| 12.2 | `capture.py` disposition | Explicit decision recorded: dev-only binary subcommand vs separate dev tool; preserve output contract consumed by slice/verify tools; no runtime Python dependency |
-| 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence |
+| 12.1 | Porting PCAP toolkit | `pcap_slicer.py` + `peek_frame.py` → pure-Rust `wifit3-devtools::porting` (reuse `wifit3-storage::pcap`; no tshark/interpreter spawn) with synthetic-fixture tests — **DONE** (branch `phase12-tooling` commit `2e03752`, 22 tests; ledger `main` `9c96878`) |
+| 12.2 | `capture.py` disposition | Explicit decision recorded: dev-only binary subcommand vs separate dev tool; preserve output contract consumed by slice/verify tools; no runtime Python dependency (PENDING) |
+| 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence — **IN PROGRESS**: `rtw88_pcap_replay` (`057c96e`, 63 tests), `rt2x00_pcap_replay` + shared `porting::usbmon` (`d5d6cc5`, 80 tests), `mt76usb_pcap_replay` + `mt76_verify_replay` in flight |
 | 12.4 | Keep-as-host-script / replace-by-test dispositions | Each remaining family has a concrete rationale + interface contract (inputs/outputs, fixtures) or a replacement Rust test; no row left at "inventory-only" |
 | 12.5 | Docs and contributor guide | Driver docs (`docs/DRIVER-PORTING.md`), Termux docs (`docs/USB-ANDROID.md`), supported hardware, firmware manifest, feature matrix, contributor guide updated to Rust instructions; no undocumented Python runtime dependency in the product path |
 | 12.6 | Register regeneration | `scripts/portgen` updated by orchestrator only; `generate_audit.py --check` (67 files), `generate_assets.py --check` (95), `generate_registry.py --check` (1) all pass with `WIFIT3_BASELINE`; note the two-lineage drift: LIVE-only scripts (38) are not in the baseline-derived inventory and must be dispositioned from LIVE HEAD explicitly |
 
 Exit (from §16): every old script has a disposition; there are no undocumented
 Python runtime dependencies; contributors can add a driver using Rust instructions.
+
+Execution log (branch `phase12-tooling`, local evidence; ledger on `main`):
+
+- `2e03752` — `porting::peek` + `porting::slicer` ported from LIVE (native
+  pcap/pcapng parser; `tshark` subprocess removed). 22 tests passed; ledger
+  `main` `9c96878` (`PHASE12_TOOL_PORTS` in `scripts/portgen/common.py`).
+- `057c96e` — `porting::rtw88` ported from LIVE: native usbmon capture reader,
+  op/ctrl/bulk extract, coverage audit, `ReplayTransport`/`ReplayDevice` with
+  sticky divergence. 41 new tests (total 63); ledger `main` `803b93e`.
+- `d5d6cc5` — shared `porting::usbmon` reader + `porting::rt2x00` ported from
+  LIVE: card detection, control/bulk extraction, epoch timeline, coverage audit,
+  `ReplayDevice`. 17 new tests (total 80); `rtw88` API kept intact; ledger
+  `main` `54b44ac`.
+- In flight: `mt76usb_pcap_replay` + `mt76_verify_replay` (single-cursor replay,
+  waiver/ledger/walk). Common typed differences: tshark replaced by native pcapng
+  readers (usbmon linktypes 189/220 only, EPB only), `SystemExit` replaced by
+  typed errors, output through `io::Write` sinks instead of direct `print`.
+- CI green on `main` for the ledger/plan commits (`9c96878`, `d373c35`,
+  `803b93e`; `54b44ac` running at time of writing).
 
 ### 42.4 Phase 13 — Single-binary packaging and release hardening (target: M)
 
