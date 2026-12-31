@@ -3218,12 +3218,32 @@ Verified against the baseline-pinned CSV (36 chips `port-to-Rust`) and LIVE
   port-to-Rust 34, preserve-as-documentation 18; evidence: inventory-only 157,
   triaged-phase-12.4 42, ported-phase-12 6. `audit/repository-inventory.csv` notes
   follow the same dispositions.
-- Open: LIVE-only scripts (38) remain outside the baseline-pinned CSV. A safe
-  additive `LIVE_TOOL_OVERLAY` (explicit path/size/sha/disposition rows pinned to
-  LIVE `9f018fe2`, committed to the repo rather than read from the dirty working
-  tree at CI time) is the intended mechanism; it must not change
-  `EXPECTED_SCRIPT_FILES=205` or the baseline inventory asserts (`1910` entries,
-  `127` chip maintainer files).
+- **LIVE-only overlay (implemented 2027-01-01, main `3335e87` + fix `53da0c5`):**
+  the 36 LIVE-only chips scripts (35 `.py` + `fw_chunks.txt`; the two
+  `__pycache__/*.pyc` artifacts are untracked working-tree noise, not in the
+  pinned commit) are now committed as `LIVE_TOOL_OVERLAY` in
+  `scripts/portgen/common.py` — explicit `(path, disposition, rust_equivalent,
+  notes, size, sha256)` rows pinned to LIVE `9f018fe2` via `git show HEAD:<path>`
+  hashes, appended by `audit.py` after the baseline rows with
+  `len(tool_rows) == EXPECTED_SCRIPT_FILES + len(LIVE_TOOL_OVERLAY)`. The
+  baseline asserts (`205` scripts, `1910` entries, `127` chip maintainer files)
+  are untouched; the overlay is committed data, never read from a working tree
+  at check time. Triage dispositions (read-only lane, pinned-commit hashes):
+  10 `port-to-Rust` (offline pcap/log extractors → planned
+  `wifit3-devtools::{extract,wire,tables,verify}::<chip>`), 8 `replace-by-test`
+  (offline verify/diff → `wifit3-drivers/tests/<family>`), 14
+  `keep-as-host-script` (live hardware/libusb/interactive bring-up), 4
+  `preserve-as-documentation` (`fw_chunks.txt` + three hardcoded-path
+  `rtl8187` one-off diffs). Ledger now 241 rows: keep 126, replace-by-test 49,
+  port-to-Rust 44, preserve 22; evidence inventory-only 157, triaged-phase-12.4
+  42, triaged-live-overlay 36, ported-phase-12 6.
+- **Incident (2027-01-01):** the first P12.5 lane (Kilo nemotron-3-nano) wrote
+  placeholder generator code and overwrote `crates/wifit3-devtools/src/lib.rs`
+  in the **main repo** instead of its worktree; commit `3335e87` accidentally
+  carried the overwritten lib.rs. Fixed in `53da0c5` (BuildInfo API restored,
+  `cargo test/clippy` green); lane cancelled; scratch code quarantined outside
+  the repo; worktree reset clean to `564fa63`. P12.5 re-dispatched on
+  `kilo/prime-intellect/intellect-4:free` with explicit directory guards.
 
 | Batch | Scope | Exit evidence |
 |---|---|---|
