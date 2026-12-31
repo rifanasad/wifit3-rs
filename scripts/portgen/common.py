@@ -1226,6 +1226,11 @@ PHASE12_TOOL_PORTS = {
         "ported-phase-12 batch 12.2 (commit 057c96e): cargo test -p wifit3-devtools --offline (63 passed); native usbmon parser + extraction + ReplayDevice (no tshark)",
         "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
     ),
+    "porting/rt2x00_pcap_replay.py": (
+        "crates/wifit3-devtools::porting::rt2x00",
+        "ported-phase-12 batch 12.3 (commit d5d6cc5): cargo test -p wifit3-devtools --offline (80 passed); shared native usbmon module + rt2x00 extraction/ReplayDevice (no tshark)",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
 }
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
