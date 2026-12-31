@@ -1,16 +1,19 @@
 //! Maintainer tooling ported from `scripts/porting/`.
 //!
-//! Three baseline modules live here: `peek_frame.py` dumps selected frames of
-//! a pcapng usbmon capture, `pcap_slicer.py` maps the phase boundaries of a
-//! `main.log` onto capture frames and `rtw88_pcap_replay.py` extracts the
-//! rtw88 USB op stream and replays it. All are pure functions over bytes or
-//! files with an injectable sink, so they are testable without a capture on
-//! disk; the binary-facing wrappers (if any) belong to the crate that calls
-//! them.
+//! Baseline modules live here: `peek_frame.py` dumps selected frames of a
+//! pcapng usbmon capture, `pcap_slicer.py` maps the phase boundaries of a
+//! `main.log` onto capture frames, `rtw88_pcap_replay.py` and
+//! `rt2x00_pcap_replay.py` extract and replay their family's USB op stream.
+//! The replay engines share the native pcap/pcapng + usbmon reader in
+//! [`usbmon`]. All are pure functions over bytes or files with an injectable
+//! sink, so they are testable without a capture on disk; the binary-facing
+//! wrappers (if any) belong to the crate that calls them.
 
 pub mod peek;
+pub mod rt2x00;
 pub mod rtw88;
 pub mod slicer;
+pub mod usbmon;
 
 #[cfg(test)]
 pub(crate) mod testutil;

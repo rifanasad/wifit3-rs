@@ -3,6 +3,8 @@
 use std::fmt;
 use std::io;
 
+use crate::porting::usbmon::UsbmonError;
+
 /// Error raised while reading a capture or building the op stream.
 #[derive(Debug)]
 pub enum Rtw88Error {
@@ -48,6 +50,26 @@ impl fmt::Display for Rtw88Error {
                 write!(f, "start register 0x{addr:04x} not found in capture")
             }
             Rtw88Error::StartAnchorNotFound => write!(f, "start anchor not found in capture"),
+        }
+    }
+}
+
+impl From<UsbmonError> for Rtw88Error {
+    fn from(error: UsbmonError) -> Self {
+        match error {
+            UsbmonError::Io(err) => Rtw88Error::Io(err),
+            UsbmonError::MalformedCapture { offset, reason } => {
+                Rtw88Error::MalformedCapture { offset, reason }
+            }
+            UsbmonError::UnsupportedLinktype { linktype } => {
+                Rtw88Error::UnsupportedLinktype { linktype }
+            }
+            UsbmonError::TruncatedRecord { frame, needed } => {
+                Rtw88Error::TruncatedRecord { frame, needed }
+            }
+            UsbmonError::MalformedRecord { frame, len } => {
+                Rtw88Error::MalformedRecord { frame, len }
+            }
         }
     }
 }
