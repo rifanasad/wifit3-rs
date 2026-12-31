@@ -3077,6 +3077,47 @@ actions; Termux requires no root/proot/Python; unsupported operations are explic
 The Linux/Termux path is the primary target; Windows/macOS are seams until a
 dedicated packaging lane (Phase 13) exercises them.
 
+Execution log (branch `phase10-platform`; local Termux evidence + CI):
+
+- `54181bd` (10.1, rebased from the original `7ea080a` which was broken in
+  isolation — its `lib.rs` referenced `mod setup;` without committing the
+  `setup/` files; history fixed via rebase so every commit compiles alone):
+  `DeviceManager` over an injectable `UsbBackend` (sysfs desktop backend +
+  `TermuxBackend`), `DeviceWatch` diff/poll/waits, `ZeroCdEjector` seam
+  (per-port rate limit), family probe (`UsbfsDeviceProbe` + registry claims),
+  bring-up orchestration with rollback + typed `DriverGapConnector`; 49
+  fault-injection tests via mock backend.
+- `ed38e77` (10.2): `Setup` trait + `CapabilityReport`, `SetupTermux`
+  (`termux-usb-permission`, supported), `SetupLinux` (per-chipset udev rule +
+  modprobe blacklist, `NEVER_BLACKLIST` guard, pkexec/sudo escalation seam,
+  dry-run staging + rollback, narrow/wide uninstall); 61 tests (one initial
+  60/1 flaky run identified for determinisation, 11 subsequent runs green).
+- `524cbc7` (10.3): Windows/macOS typed-gap seams — `SetupWindows`
+  (`winusb-bind-and-restore` supported=false, helper asset referenced but never
+  invoked, `wdi_code` None), `SetupMacOS` (no-op, supported=false),
+  `windows_pnp` (cfgmgr32 `CM_Get_Device_ID_ListW` gap), ZeroCD eject gap per
+  platform; 65 tests at tip. Verified by isolated per-commit checkouts
+  (49+13 / 61+13 / 65+13; fmt + clippy `-D warnings` + policy grep clean).
+- Batch 10.4 (orchestrator, main `fb9f214`): capability matrix written into
+  `migration/platform-matrix.md` §5 (per-OS setup actions, device-layer typed
+  gaps, hardware prerequisites) + `docs/USB-ANDROID.md` §5–6.
+- Batch 10.5 (orchestrator, main `e7de061`): `PHASE10_FEATURES` recorded in
+  `scripts/portgen/audit.py` — 8 features `partial-phase-10` (enumeration,
+  endpoint-signature family resolution, multi-instance identity, hotplug,
+  permission state, setup/permission prompt, replug, bring-up failure/recovery),
+  ZeroCD mode + Windows PnP stay `not-started` with explicit typed-gap evidence;
+  registers regenerate 67/67.
+- **CI finding (PR #7, run 53040440918):** "Clippy and unit tests" failed on
+  `clippy::needless_return` at `setup/base.rs:107` (`return Box::new(SetupLinux::new())`).
+  Root cause: on Termux `target_os = "android"`, so the `#[cfg(target_os =
+  "linux")]` arm never compiles locally — desktop-Linux-only lints are invisible
+  to Termux clippy; CI (`x86_64-unknown-linux-gnu --workspace --all-targets
+  --all-features -D warnings`) is the real gate. Fix dispatched to the lane:
+  all cfg arms become expression blocks (no trailing `return`). Process rule
+  added: Phase 10+ code must be checked against the CI clippy command, and
+  `#[cfg(target_os = "linux")]` paths get extra scrutiny because Termux cannot
+  compile them.
+
 ### 42.2 Phase 11 — TUI replacement (target: L; ADR-0003 accepted 2026-12-31)
 
 Decision: ratatui (widgets/layout) + crossterm (terminal I/O, events, restore)
