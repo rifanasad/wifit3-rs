@@ -660,6 +660,7 @@ dependencies = [
 name = "wifit3-tui"
 version = "0.9.0+termux.1"
 dependencies = [
+ "thiserror",
  "wifit3-types",
 ]
 

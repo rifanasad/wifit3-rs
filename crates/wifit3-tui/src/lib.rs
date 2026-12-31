@@ -1,11 +1,41 @@
 //! TUI screen registry and embedded ANSI art assets.
 //!
 //! Phase 1 freezes the screen inventory from plan section 28.2 and embeds the 46 UI
-//! assets. The ratatui/crossterm widgets land in Phase 11 (ADR-0003);
-//! [`mount_all_headless`] proves the registry and assets load without a terminal or
+//! assets. [`mount_all_headless`] proves the registry and assets load without a terminal or
 //! hardware.
+//!
+//! Phase 11 adds a dependency-free runtime foundation (ADR-0003): [`AppRuntime`],
+//! [`ScreenRouter`], the typed event channel, modal stack, focus/keymap, semantic
+//! theme registry and [`HeadlessBackend`]. It deliberately has no terminal or
+//! rendering library; the ratatui/crossterm backend and per-screen rendering land
+//! in the rendering lane and plug into the same channel, event types and view
+//! state.
 
+mod ctx;
+mod events;
+mod focus;
 mod generated_assets;
+mod headless;
+mod modal;
+mod router;
+mod runtime;
+mod theme;
+
+pub use ctx::{Ctx, ViewState, view_state};
+pub use events::{
+    ActionId, DEFAULT_EVENT_CAPACITY, Event, Key, KeyEvent, Navigation, Tick, event_channel,
+};
+pub use focus::{BindError, FocusDir, FocusError, FocusTree, KeyBinding, KeyMap};
+pub use headless::{HeadlessBackend, run_headless};
+pub use modal::{ModalError, ModalId, ModalOutcome, ModalStack};
+pub use router::{RouterError, ScreenRouter};
+pub use runtime::{
+    AppRuntime, Backend, ControlFlow, EventHandler, RunReport, RuntimeError, StepStatus,
+};
+pub use theme::{
+    Color, ColorMode, NamedColor, ROLE_COUNT, Role, Style, Theme, ThemeError, ThemeRegistry,
+    builtin_plain_theme, builtin_wifit3_theme,
+};
 
 pub use generated_assets::*;
 
