@@ -243,13 +243,16 @@ top-level screens additionally have runtime integration tests under
   with `×N` re-announce, settle-time partial flush, tree/re-announce rendering
   in plain text with the treelog glyphs) plus the `capture_log.py` display
   helpers (`_tick`, `short_sta`, `_eapol_fields`, saved-PSK note/badge) as
-  pure clock-injected models.
-- **Gap (deferred):** clipboard integration, the selectable Rich-log widget and
-  the PMKID harvest tree (`pmkid_log.py`) are render/terminal or follow-on
-  concerns deferred to 11.2; `LogWidgets` remains a reserved registry id.
+  pure clock-injected models, and the PMKID harvest tree (`pmkid_log.rs`:
+  header/auth/assoc/M1 fragment builders, success/failure verdicts and the
+  atomic-dump renderers, `PmkidFail` mirroring the audit enum 1:1) as a pure
+  UI-free model.
+- **Gap (deferred):** clipboard integration and the selectable Rich-log widget
+  are render/terminal concerns deferred to 11.2; `LogWidgets` remains a
+  reserved registry id.
 - **Evidence:** `screens::log_band::tests::*` (2),
   `screens::vault_models::tests::*` (5),
-  `screens::eapol_aggregate::tests::*` (14).
+  `screens::eapol_aggregate::tests::*` (14), `screens::pmkid_log::tests::*` (5).
 
 ## Binding coverage (plan §28.3)
 
