@@ -1,4 +1,3 @@
-
 use super::*;
 use wifit3_types::Bssid;
 
