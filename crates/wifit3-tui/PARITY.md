@@ -236,13 +236,20 @@ top-level screens additionally have runtime integration tests under
 - **Baseline:** `clipboard.py`, `selectable_rich_log.py`, `capture_log.py`,
   `pmkid_log.py`, `eapol_aggregate.py`.
 - **Parity (present):** the bounded focus log band (500-line cap, seed/write/
-  clear) and the detail/log formatting helpers (civil date, dated hashline, key
-  id, password status, SAE method label).
-- **Gap (deferred):** clipboard integration and the selectable Rich-log widget are
-  render/terminal concerns deferred to 11.2; `LogWidgets` remains a reserved
-  registry id.
+  clear), the detail/log formatting helpers (civil date, dated hashline, key
+  id, password status, SAE method label), and the deferred EAPOL aggregation
+  model (`eapol_aggregate.rs`: per-client burst buffering, most-complete
+  representative merge, first-crackable-pair flush, captured-client suppression
+  with `×N` re-announce, settle-time partial flush, tree/re-announce rendering
+  in plain text with the treelog glyphs) plus the `capture_log.py` display
+  helpers (`_tick`, `short_sta`, `_eapol_fields`, saved-PSK note/badge) as
+  pure clock-injected models.
+- **Gap (deferred):** clipboard integration, the selectable Rich-log widget and
+  the PMKID harvest tree (`pmkid_log.py`) are render/terminal or follow-on
+  concerns deferred to 11.2; `LogWidgets` remains a reserved registry id.
 - **Evidence:** `screens::log_band::tests::*` (2),
-  `screens::vault_models::tests::*` (5).
+  `screens::vault_models::tests::*` (5),
+  `screens::eapol_aggregate::tests::*` (14).
 
 ## Binding coverage (plan §28.3)
 

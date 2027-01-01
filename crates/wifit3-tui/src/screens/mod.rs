@@ -15,6 +15,7 @@ mod decloak;
 mod decloak_modal;
 mod detail_format;
 mod device_dialogs;
+mod eapol_aggregate;
 mod endpoint_cards;
 mod enterprise_modal;
 mod eviltwin_modal;
@@ -58,6 +59,10 @@ pub use decloak_modal::{DecloakInputModal, RealFs, WordlistIo};
 pub use device_dialogs::{
     BringupFlow, BringupProgress, ConfirmInstall, ConfirmUninstall, NewDevice, Replug,
     ReplugOutcome, ReplugPhase, SetupError,
+};
+pub use eapol_aggregate::{
+    DEFAULT_SETTLE_S, EapolAggregator, EapolFrameSeen, HandshakeCaptured, eapol_fields,
+    saved_psk_badge, saved_psk_note, short_sta, tick_mark,
 };
 pub use endpoint_cards::{
     CardEndpoint, RouterAction, RouterEndpoint, RouterUpdate, RouterUpdateResult, render_signal_bar,
