@@ -4,16 +4,16 @@
 //! styles become semantic `*_style` strings; button presses become
 //! [`JobCommand`] values for the caller to dispatch.
 
-mod baris1;
-mod baris2;
-mod baris3;
-mod baris4;
-pub use baris1::*;
-pub use baris2::*;
-pub use baris3::*;
+mod metrics;
+mod monitor;
+mod rows;
+mod tracker;
+pub use metrics::*;
+pub use monitor::*;
+pub use rows::*;
 // `global_tracker` is referenced only from the tests for now.
 #[allow(unused_imports)]
-pub use baris4::*;
+pub use tracker::*;
 
 #[cfg(test)]
 #[path = "job_monitor_tests.rs"]

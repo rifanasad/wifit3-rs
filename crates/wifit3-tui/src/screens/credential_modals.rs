@@ -4,15 +4,15 @@
 //! Validation strings and button labels match the baseline; Rich markup is
 //! stripped into plain text (typed difference).
 
-mod baris1;
-mod baris2;
-mod baris3;
-mod baris4;
+mod confirm;
+mod import;
+mod labels;
+mod manual;
 
-pub use baris1::*;
-pub use baris2::*;
-pub use baris3::*;
-pub use baris4::*;
+pub use confirm::*;
+pub use import::*;
+pub use labels::*;
+pub use manual::*;
 
 #[cfg(test)]
 #[path = "credential_modals_tests.rs"]

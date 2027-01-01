@@ -9,13 +9,13 @@ use wifit3_types::ToolName;
 use super::path_picker::PathInput;
 use super::settings_config::{Config, ConfigStore};
 
-mod baris1;
-mod baris2;
-mod baris3;
+mod labels;
+mod nickname;
+mod preferences;
 
-pub use baris1::*;
-pub use baris2::*;
-pub use baris3::*;
+pub use labels::*;
+pub use nickname::*;
+pub use preferences::*;
 
 #[cfg(test)]
 #[path = "settings_modals_tests.rs"]

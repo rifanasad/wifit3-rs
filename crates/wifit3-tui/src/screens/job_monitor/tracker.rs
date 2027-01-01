@@ -4,7 +4,7 @@ use wifit3_types::{JobRecord, ToolStatus};
 
 /// Global footer tracker: `(display, text)`. Hidden inside the open Vault, and
 /// when only terminal jobs exist.
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub fn global_tracker(jobs: &[JobRecord], vault_open: bool) -> (bool, String) {
     if jobs.is_empty() || vault_open {
         return (false, NO_ACTIVE_JOBS.to_string());

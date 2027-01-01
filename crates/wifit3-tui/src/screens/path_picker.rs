@@ -4,15 +4,15 @@
 //! tests pass deterministic doubles. Globbing supports `*`/`?` in the final
 //! path segment only (typed difference: no recursive `**`).
 
-mod baris1;
-mod baris2;
-mod baris3;
-mod baris4;
+mod fs;
+mod input;
+mod modal;
+mod paths;
 
-pub use baris1::*;
-pub use baris2::*;
-pub use baris3::*;
-pub use baris4::*;
+pub use fs::*;
+pub use input::*;
+pub use modal::*;
+pub use paths::*;
 
 #[cfg(test)]
 #[path = "path_picker_tests.rs"]

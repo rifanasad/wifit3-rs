@@ -12,11 +12,11 @@ use wifit3_types::ToolName;
 
 use super::config_toml;
 
-mod baris1;
-mod baris2;
+mod model;
+mod store;
 
-pub use baris1::*;
-pub use baris2::*;
+pub use model::*;
+pub use store::*;
 
 #[cfg(test)]
 #[path = "settings_config_tests.rs"]

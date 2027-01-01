@@ -2,28 +2,28 @@ use super::*;
 use wifit3_types::{CaptureType, displayable_ssid};
 
 pub const ADD_TITLE: &str = "Add Credential";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_NETWORK: &str = "Network";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_BSSID: &str = "BSSID";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_KIND: &str = "Credential type";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_CREDENTIAL: &str = "Credential";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_CANCEL: &str = "Cancel";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_CONFIRM: &str = "Add";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_SSID_PLACEHOLDER: &str = "SSID";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const ADD_BSSID_PLACEHOLDER: &str = "aa:bb:cc:dd:ee:ff";
 
 pub const IMPORT_TITLE: &str = "Vault: Import results";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const IMPORT_OK: &str = "OK";
 pub const CONFIRM_NO: &str = "No";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const CONFIRM_YES: &str = "Yes";
 
 pub const PLACEHOLDER_WPA_PSK: &str = "8-63 character passphrase or 64 hex digits";

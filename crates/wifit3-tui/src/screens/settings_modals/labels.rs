@@ -6,19 +6,19 @@ pub const NICKNAME_PLACEHOLDER: &str = "Nickname (leave empty to clear)";
 pub const CONFIG_ERROR_TITLE: &str = "Config Error";
 pub const CONFIG_TITLE: &str = "Config";
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const DFS_LABEL: &str = "Enable DFS channels";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const SAVE_PCAP_LABEL: &str = "Save .pcap handshakes";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const SAVE_PROBED_LABEL: &str = "Save probed SSIDs";
 pub const CAPTURES_DIR_TITLE: &str = "Save directory";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const AUTO_CRACK_LABEL: &str = "Auto-crack new captures with";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const CONFIGURE_LABEL: &str = "≡";
 pub const SAVE_LABEL: &str = "Save";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const CANCEL_LABEL: &str = "Cancel";
 
 pub const SORT_DELAY_OPTIONS: [(&str, f64); 7] = [

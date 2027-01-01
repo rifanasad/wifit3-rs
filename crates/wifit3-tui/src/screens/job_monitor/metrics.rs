@@ -19,7 +19,7 @@ pub const STATUS_FAILURE: &str = "black bold on orange";
 pub const STATUS_ERROR: &str = "black bold on red";
 pub const STATUS_STOPPED: &str = "black bold on bright_white";
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const NO_ACTIVE_JOBS: &str = "No active jobs.";
 
 pub fn status_style(status: ToolStatus) -> &'static str {

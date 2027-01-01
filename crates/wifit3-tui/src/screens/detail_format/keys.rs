@@ -39,7 +39,7 @@ pub fn key_badge(kind: CaptureType) -> &'static str {
     }
 }
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub fn key_description(key: &Key) -> String {
     format!("{} {}", credential_name(key.kind).unwrap_or("KEY"), key_text(key))
 }
@@ -74,7 +74,7 @@ pub fn live_verification_text(at: i64, correct: bool, now: i64, show_client: boo
     row_content(Some(at), now, "", "", verdict, show_client, &[])
 }
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub fn key_id(key: &Key) -> KeyId {
     key.id()
 }

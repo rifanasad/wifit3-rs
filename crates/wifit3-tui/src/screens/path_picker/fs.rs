@@ -1,13 +1,13 @@
 use super::*;
 
 pub const BROWSE_GLYPH: &str = "📁";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const CHECK_GLYPH: &str = "✅";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const MOUNT_PARENTS: [&str; 4] = ["/mnt", "/media", "/run/media", "/Volumes"];
 pub const HINT_MULTI_FILES: &str = "Select multiple files with spacebar or click";
 pub const HINT_MULTI_BOTH: &str = "Select multiple files or directories with spacebar";
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub const HINT_DIRS_ONLY: &str = "Select a directory";
 
 pub trait PathFs {
@@ -21,20 +21,20 @@ pub trait PathFs {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub struct RealPathFs;
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 fn path_is_dir(path: &std::path::Path) -> bool {
     std::fs::metadata(path).map(|meta| meta.is_dir()).unwrap_or(false)
 }
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 fn path_is_file(path: &std::path::Path) -> bool {
     std::fs::metadata(path).map(|meta| meta.is_file()).unwrap_or(false)
 }
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 fn wildcard_match(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let t: Vec<char> = text.chars().collect();

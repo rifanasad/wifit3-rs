@@ -1,6 +1,6 @@
 use super::*;
 
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub fn base_name(path: &str) -> &str {
     let trimmed = path.trim_end_matches('/');
     if trimmed.is_empty() {
@@ -64,7 +64,7 @@ pub fn relative_to_cwd(path: &str, fs: &dyn PathFs) -> String {
 }
 
 /// Jump targets: home, `/`, then removable/extra mounts (`/mnt/<user>` expanded).
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub fn picker_roots(fs: &dyn PathFs) -> Vec<(String, String)> {
     let mut roots: Vec<(String, String)> =
         vec![("~".to_string(), fs.home()), ("/".to_string(), "/".to_string())];

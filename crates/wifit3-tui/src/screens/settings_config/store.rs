@@ -18,7 +18,7 @@ pub trait ConfigStore {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub struct FileConfigStore {
     pub path: String,
 }
@@ -45,7 +45,7 @@ impl ConfigStore for FileConfigStore {
 }
 
 #[derive(Debug, Clone, Default)]
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub struct MemoryConfigStore {
     pub path: String,
     pub content: Option<String>,
@@ -75,7 +75,7 @@ impl ConfigStore for MemoryConfigStore {
 
 /// A memory store whose `write` succeeds and records the text.
 #[derive(Debug, Clone, Default)]
-#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
+#[allow(dead_code)] // reserved for interactive vault UI wiring (render backend pending)
 pub struct RecordingStore {
     pub path: String,
     pub written: std::rc::Rc<std::cell::RefCell<Option<String>>>,
