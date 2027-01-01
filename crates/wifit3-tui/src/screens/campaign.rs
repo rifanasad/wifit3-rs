@@ -106,11 +106,8 @@ impl Campaign {
         let hidden = "hidden SSID: can't associate";
         match self {
             Self::Wep => ap.is_hidden().then_some(hidden),
-            Self::Deauth => {
-                let pmf = matches!(ap.pmf_posture(), PmfPosture::Required | PmfPosture::Invalid);
-                (pmf && ap.last_beacon_frame.is_none())
-                    .then_some("PMF required or invalid: CSA needs a captured beacon")
-            }
+            Self::Deauth => (pmf_required_or_invalid(ap) && ap.last_beacon_frame.is_none())
+                .then_some("PMF required or invalid: CSA needs a captured beacon"),
             Self::Pmkid => {
                 if ap.is_hidden() {
                     Some(hidden)
@@ -161,4 +158,11 @@ impl Campaign {
             Self::Decloak => None,
         }
     }
+}
+
+/// PMF Required or Invalid posture (baseline `ap.pmf_posture in
+/// (PmfPosture.REQUIRED, PmfPosture.INVALID)`); shared by the Deauth
+/// eligibility rule and the focus `deauth_blocked` predicate.
+pub fn pmf_required_or_invalid(ap: &AccessPoint) -> bool {
+    matches!(ap.pmf_posture(), PmfPosture::Required | PmfPosture::Invalid)
 }
