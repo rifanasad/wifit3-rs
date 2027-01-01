@@ -1548,6 +1548,16 @@ PHASE12_TOOL_PORTS = {
         "ported-phase-12 batch 12.5 (commits 17036b4 + 7e02965): cargo test -p wifit3-devtools (143) + -p wifit3-fingerprint (40) passed; 167 scan lines identical structure vs Python reference",
         "port-to-Rust executed; scan semantics use the exposed Rust fingerprint matcher (word-boundary) instead of Python regex; rules exposure is additive in wifit3-fingerprint.",
     ),
+    "id/frame.py": (
+        "crates/wifit3-fingerprint::frame",
+        "ported-phase-12 batch 12.6 (commit c1922ad): cargo test -p wifit3-fingerprint --offline (44 lib + 8 frame_contract + 35 phase3_id passed); 39/39 LIVE test_frame.py cases mirrored name-exact (test_ prefix stripped); parity oracle 62 crafted frames render diff 0 vs LIVE frame.py",
+        "port-to-Rust executed; reuses wifit3-protocol wsc::tlv::parse_tlvs + iter_information_elements and oui_index (no protocol code added); typed deltas: TooShortFrame Err vs Python None, deterministic walk-order diff, u64 int bound, rate :g exact-half emulation.",
+    ),
+    "id/test_frame.py": (
+        "crates/wifit3-fingerprint::frame::tests + tests/frame_contract.rs",
+        "replace-by-test executed phase 12.6 (commit c1922ad): 39/39 LIVE cases mirrored in frame/tests.rs + 8 contract tests; LIVE file == baseline sha 9a052ada",
+        "LIVE test_frame.py identical to baseline; extra contract tests cover TooShortFrame, silent truncation, ExtIE 255, non-mgmt/action sections, OUI lookup, duplicate IE order, render order.",
+    ),
 }
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
