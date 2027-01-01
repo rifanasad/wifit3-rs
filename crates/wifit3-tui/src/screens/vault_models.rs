@@ -1,9 +1,3 @@
-// Interim `#![allow(dead_code)]`: these items are not yet referenced by
-// non-test code (batch 11.5 wires the vault models through the Vault
-// workspace; tracked for the follow-up UI wiring lanes).
-#![allow(dead_code)]
-//! Local headless models for the Vault detail view (`persist/ap_state.py` + `pcap`).
-//!
 //! `wifit3-tui` may only depend on `wifit3-types`; these plain structs carry
 //! the same fields the baseline `ApState`, `Key`, `DatedHashline` and
 //! `FourWayHandshake` expose to the UI. Dates are UTC civil time (baseline uses

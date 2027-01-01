@@ -62,6 +62,7 @@ pub fn date_text_at(epoch: Option<i64>, now: i64) -> String {
     format!("{} {day:02} {}", MONTHS[month as usize - 1], clock_hhmm(epoch))
 }
 
+#[allow(dead_code)] // reserved for the vault UI wiring lane (P11.5 follow-up)
 pub fn date_text(epoch: Option<i64>) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
