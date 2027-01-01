@@ -1,6 +1,7 @@
 //! Focus tree and keymap tests.
 
 use super::*;
+use crate::events::Key;
 
 fn tree() -> FocusTree {
     let mut tree = FocusTree::new("root");
