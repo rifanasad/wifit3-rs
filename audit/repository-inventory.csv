@@ -118,14 +118,14 @@ scripts/ap/twin_sniffer.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-t
 scripts/baseline,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/baseline/BASELINING.md,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,2063,831abb9acd369023cb48e55d4bd6b20ccedde039352b562b86884e96a22fcee4,developer-tools.csv disposition: preserve-as-documentation
 scripts/baseline/baseline_diff.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,6713,f573aead31a460fb8a886056b0786d5b488f70ccd97c246c06c3715b8cb18fb3,developer-tools.csv disposition: port-to-Rust
-scripts/baseline/baseline_linux.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,11372,51eeecd64a4e461714adc7ff201cb8bfa69a7fb9ddde61231a2e3de611a8b1ed,developer-tools.csv disposition: port-to-Rust
-scripts/baseline/baseline_wifit3.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,4791,4f8d3add2769108d3e09afd01a3d69fc22eb277ecb4a3c54db3a5d2ab1b16ad3,developer-tools.csv disposition: port-to-Rust
+scripts/baseline/baseline_linux.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,11372,51eeecd64a4e461714adc7ff201cb8bfa69a7fb9ddde61231a2e3de611a8b1ed,developer-tools.csv disposition: keep-as-host-script
+scripts/baseline/baseline_wifit3.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,4791,4f8d3add2769108d3e09afd01a3d69fc22eb277ecb4a3c54db3a5d2ab1b16ad3,developer-tools.csv disposition: keep-as-host-script
 scripts/baseline/shared.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,6174,d15c766adb28f0157d2b9e9375ff15d28448a2fb82c6f7543b4b85fd56b36a04,developer-tools.csv disposition: port-to-Rust
 scripts/bcom,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/bcom/beacon_dump.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3936,9f2efccf083a8e1b4bc005cceed5aa9748300865e5517053d1edcd649c0bbe14,developer-tools.csv disposition: keep-as-host-script
 scripts/bcom/fingerprint.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,4687,1942eef1ea8c2111b3e47708c469865518d21b17ac99fda40094622674e7b875,developer-tools.csv disposition: keep-as-host-script
 scripts/bcom/fragment_probe.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,10470,20dc4be00d3c1b79bc223fa3dbdbb4ef634c97f93d032d772f77e73316baa7cd,developer-tools.csv disposition: keep-as-host-script
-scripts/bringup.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,5453,c9113a377fb4cd29593b503d5755083efedf6b25bcab42343a69223142a05dae,developer-tools.csv disposition: port-to-Rust
+scripts/bringup.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,5453,c9113a377fb4cd29593b503d5755083efedf6b25bcab42343a69223142a05dae,developer-tools.csv disposition: keep-as-host-script
 scripts/campaigns,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/campaigns/eviltwin,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/campaigns/eviltwin/twin.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,8844,09a1433b3051a81402939784eacca1c7f6cc85981e285e3dc5d8c48f80b445e5,developer-tools.csv disposition: keep-as-host-script
@@ -290,7 +290,7 @@ scripts/chips/rtl8922au/verify_pcap.py,file,maintainer-tool,wifit3-devtools,migr
 scripts/decloak,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/decloak/assoc_oracle_lab.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,12988,57849bff2669a8f8131dddf1b146bf63b7e2a7839212d264bb8c9a3c78f8b810,developer-tools.csv disposition: keep-as-host-script
 scripts/decloak/decloak_lab.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,17220,a0d773e5d5655a19ccf7f795e345747cebe16c2d1779c1bfb0f466440f218c2b,developer-tools.csv disposition: keep-as-host-script
-scripts/dev.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3765,4b450e196661b947d627d60ce5b1c72966e744153845bf1ce0353a0b5139caee,developer-tools.csv disposition: port-to-Rust
+scripts/dev.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3765,4b450e196661b947d627d60ce5b1c72966e744153845bf1ce0353a0b5139caee,developer-tools.csv disposition: keep-as-host-script
 scripts/generators,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/generators/gen_fingerprint_vendors.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,6645,a75c2f294b84ccccaf3d001bfbddcaccdfe53d0d713d54856dbe1d3c90f43cdb,developer-tools.csv disposition: port-to-Rust
 scripts/generators/gen_wps_pindb.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,5952,d9d7c092aecdc17037cdcb9c1532cb528e74b607f2391bfe3a083b9f1af0405f,developer-tools.csv disposition: port-to-Rust
@@ -307,10 +307,10 @@ scripts/porting/pcap_slicer.py,file,maintainer-tool,wifit3-devtools,migrate-to-d
 scripts/porting/peek_frame.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,2088,1ae3de00ab8e58230e6555065a2ee1d31ad6b87ff90b4fc72994184951074983,developer-tools.csv disposition: port-to-Rust
 scripts/porting/rt2x00_pcap_replay.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,14709,cf3aa499c9b4dd84b8e4a09ca01257a35c06a823ddc949169643daa47e4ad5e7,developer-tools.csv disposition: port-to-Rust
 scripts/porting/rtw88_pcap_replay.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,22850,a26652d5742398073a08b01cc3627c30ff45c26af9088fdffa036e9e76efa6d1,developer-tools.csv disposition: port-to-Rust
-scripts/porting/usb_capture.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,9721,c01013673da8760971f6508c78d462b5f6393d698156de9b9a2c702034211d04,developer-tools.csv disposition: port-to-Rust
-scripts/porting/usb_speed.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,1030,e0cc89861fc00effb0c833e77260d79600050df5c9e673bba0649fcd275c114b,developer-tools.csv disposition: port-to-Rust
-scripts/porting/verify_pcap.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,8200,e8e2da22378a3ad5c0a06b3713aa855a84e6cd9165aeb0a1cd9a4c726ea73c6e,developer-tools.csv disposition: port-to-Rust
-scripts/release.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,2425,7a9811bb40a23a760d83e6e908645cacf933271e213ba1a8f1de96e2d7d9a2b5,developer-tools.csv disposition: port-to-Rust
+scripts/porting/usb_capture.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,9721,c01013673da8760971f6508c78d462b5f6393d698156de9b9a2c702034211d04,developer-tools.csv disposition: keep-as-host-script
+scripts/porting/usb_speed.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,1030,e0cc89861fc00effb0c833e77260d79600050df5c9e673bba0649fcd275c114b,developer-tools.csv disposition: keep-as-host-script
+scripts/porting/verify_pcap.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,8200,e8e2da22378a3ad5c0a06b3713aa855a84e6cd9165aeb0a1cd9a4c726ea73c6e,developer-tools.csv disposition: keep-as-host-script
+scripts/release.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,2425,7a9811bb40a23a760d83e6e908645cacf933271e213ba1a8f1de96e2d7d9a2b5,developer-tools.csv disposition: keep-as-host-script
 scripts/rx,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/rx/README.md,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,1206,a992224efb6422d90a47f8059a6967b9c5443e9d0766bdbc3cd9e3640df3761d,developer-tools.csv disposition: preserve-as-documentation
 scripts/rx/beacon_trend.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,15861,7f6173660028fd82c46fa764ac0bd05661114508bad03782cc9927b393b0f00d,developer-tools.csv disposition: keep-as-host-script
@@ -343,7 +343,7 @@ scripts/station,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Dev
 scripts/station/assoc.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,11375,deb271635e6419339599c6226386173993b106221db9683313b218c69b7e836a,developer-tools.csv disposition: keep-as-host-script
 scripts/termux,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/termux/install.sh,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,742,df0d3034b7d0a8b986f0c599463c4d665cb15277834be761f2026d237723f21b,developer-tools.csv disposition: keep-as-host-script
-scripts/termux/release.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3421,4b9fdc12d3c4bf294d48b566f76c734ceea4520e606e34f978435c91f09dbfbf,developer-tools.csv disposition: port-to-Rust
+scripts/termux/release.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3421,4b9fdc12d3c4bf294d48b566f76c734ceea4520e606e34f978435c91f09dbfbf,developer-tools.csv disposition: keep-as-host-script
 scripts/tx,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
 scripts/tx/tx_lab.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,18578,ae01dccc6f0f15c659ce51998994fcfb901f185b09f72bb092bf7e297ae3d7f5,developer-tools.csv disposition: keep-as-host-script
 scripts/ui,dir,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,,,Developer tooling stays outside the production binary.
@@ -353,7 +353,7 @@ scripts/ui/bench_vault_handshake.py,file,maintainer-tool,wifit3-devtools,migrate
 scripts/ui/bench_vault_job_end.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3315,4627485f3af96f171ace79a3383b32dd433aa26fa8193c68dee0bede3371f73c,developer-tools.csv disposition: replace-by-test
 scripts/ui/bench_vault_open.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,804,1e3a8f83758277fa3f9632355a9b96f9c8766df892ea395f819567a0ffe9c0c2,developer-tools.csv disposition: replace-by-test
 scripts/ui/bench_vault_scroll.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,1604,1b0c22077f4be0def8dcb729805641e984fd55d8ec450e2b505447c2c801d1d2,developer-tools.csv disposition: replace-by-test
-scripts/ui/make_vault_fixture.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,9932,319479dc693f3634c97b04a4231657d7ee5482d7e9eb72fb67c93a1f663d3073,developer-tools.csv disposition: port-to-Rust
+scripts/ui/make_vault_fixture.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,9932,319479dc693f3634c97b04a4231657d7ee5482d7e9eb72fb67c93a1f663d3073,developer-tools.csv disposition: keep-as-host-script
 scripts/ui/render_cardart.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,13007,d30de88f63e40fb9ab797298ada45399a539d0ab1606fba7efd00ce24eeb2c4e,developer-tools.csv disposition: keep-as-host-script
 scripts/ui/vault_bench.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,3982,966e4f104a88370ee41d578590fbaa1042b63951bee9d1f782c10c1cb8edf6df,developer-tools.csv disposition: replace-by-test
 scripts/ui/wiffy_preview.py,file,maintainer-tool,wifit3-devtools,migrate-to-dev-tooling,4022,c048b8aaccafdbb1cb7e34dd20a99e88d0143b583bf8691d22785dc23c59c432,developer-tools.csv disposition: keep-as-host-script

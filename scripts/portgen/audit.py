@@ -1341,6 +1341,7 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
 
     # ---- audit/maintainer-tools.csv
     tool_rows = []
+    applied_dispositions: set[str] = set()
     for path, kind, size, sha in scripts:
         rel = path[len("scripts/"):]
         parts = rel.split("/")
@@ -1391,6 +1392,11 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
                 equiv, evidence, notes = C.PHASE12_TOOL_PORTS[rel]
             if rel in C.BASELINE_ONLY_CHIP_TOOLS and "baseline-only" not in notes:
                 notes = "baseline-only (absent in LIVE 9f018fe2); " + notes
+        if "inventory-only" in evidence:
+            entry = C.PHASE12_DISPOSITIONS.get(rel)
+            assert entry is not None, f"untriaged inventory-only tool row: {path}"
+            disp, equiv, evidence, notes = entry
+            applied_dispositions.add(rel)
         tool_rows.append([path, kind, family, disp, equiv, evidence, size, sha, notes])
     # Append the pinned LIVE-only overlay (scripts that exist in LIVE 9f018fe2 but
     # not in the baseline inventory) so no LIVE script is silently omitted. The
@@ -1400,6 +1406,12 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
         family = f"chips/{parts[1]}" if parts[0] == "chips" and len(parts) > 2 else (parts[0] if len(parts) > 1 else "root")
         tool_rows.append([rel, "file", family, disp, equiv, C.live_overlay_evidence(disp), size, sha, notes])
     assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES + len(C.LIVE_TOOL_OVERLAY)
+    assert applied_dispositions == set(C.PHASE12_DISPOSITIONS), (
+        "PHASE12_DISPOSITIONS mismatch:",
+        sorted(set(C.PHASE12_DISPOSITIONS) - applied_dispositions),
+        sorted(applied_dispositions - set(C.PHASE12_DISPOSITIONS)),
+    )
+    assert all("inventory-only" not in row[5] for row in tool_rows), "inventory-only row remains"
     tool_csv = C.csv_bytes(
         ["path", "kind", "family", "disposition", "rust_equivalent", "evidence", "size_bytes", "sha256", "notes"], tool_rows
     )

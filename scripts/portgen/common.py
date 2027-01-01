@@ -16,6 +16,8 @@ import re
 import sys
 import types
 
+from .phase12_dispositions import PHASE12_DISPOSITIONS
+
 PINNED_COMMIT = "64be4a3eb8762434f60c7aa3d65e4a51cb464a80"
 SOURCE_URL = "https://github.com/OliverRhyme/wifit3-termux"
 BASELINE_VERSION = "0.9.0+termux.1"
@@ -877,6 +879,8 @@ def live_overlay_evidence(disp: str) -> str:
 
 def tool_disposition(path: str) -> str:
     rel = path[len("scripts/"):]
+    if rel in PHASE12_DISPOSITIONS:
+        return PHASE12_DISPOSITIONS[rel][0]
     if rel in CHIP_TOOL_OVERRIDES:
         return CHIP_TOOL_OVERRIDES[rel][0]
     fn = rel.rsplit("/", 1)[-1]
