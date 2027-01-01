@@ -131,10 +131,10 @@ impl ScannerScreen {
                 self.filter.matches(ap, self.silenced.contains(&ap.bssid), nickname, None)
             })
             .collect();
-        rows.sort_by(|a, b| {
-            let order = compare(a, b, self.sort_column);
-            if self.sort_reverse { order.reverse() } else { order }
-        });
+        // The comparator bakes the direction into its keys (baseline
+        // `resort`: `sorted(key=sort_key(row, reverse), reverse=reverse)`),
+        // so blanks sink and the stronger signal wins ties in both directions.
+        rows.sort_by(|a, b| compare(a, b, self.sort_column, self.sort_reverse));
         rows
     }
 
