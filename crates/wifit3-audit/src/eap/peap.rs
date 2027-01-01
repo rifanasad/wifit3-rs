@@ -1109,9 +1109,12 @@ mod tests {
     fn shutdown_rejects_a_mismatched_echo_identifier() {
         let (mut handler, state) = scripted();
         capture_round(&mut handler, &state);
+        // wrapping_add: the inner identifier allocator seeds from the wall clock
+        // (IdAllocator::from_time), so the outstanding id can be 255 and a plain
+        // `+ 1` would panic with an arithmetic overflow (~1 run in 256).
         let bad_echo = build_eap(
             EAP_RESPONSE,
-            handler.inner_outstanding.unwrap() + 1,
+            handler.inner_outstanding.unwrap().wrapping_add(1),
             EAP_TYPE_MSCHAPV2,
             &[MSCHAPV2_OP_SUCCESS],
         )

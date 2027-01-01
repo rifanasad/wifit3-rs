@@ -16,6 +16,8 @@ import re
 import sys
 import types
 
+from .phase12_dispositions import PHASE12_DISPOSITIONS
+
 PINNED_COMMIT = "64be4a3eb8762434f60c7aa3d65e4a51cb464a80"
 SOURCE_URL = "https://github.com/OliverRhyme/wifit3-termux"
 BASELINE_VERSION = "0.9.0+termux.1"
@@ -585,8 +587,302 @@ def classify_chips(path: str, rel: str, is_dir: bool) -> tuple[str, str, str, st
     return "chip-root-file", "wifit3-drivers", "keep-in-app", "Shared chips/ root module."
 
 
+# Phase 12.4 chips triage (read-only audit, 2026-12-31). Keyed by rel path under
+# scripts/. Each entry is (disposition, rust_equivalent, notes). Applied before
+# the prefix regex rules; evidence stays "triaged-phase-12.4 ... pending" until a
+# real implementation/test lands.
+BASELINE_ONLY_CHIP_TOOLS = {
+    "chips/rt2870/gen_regs.py",
+    "chips/rt2870/test_hw.py",
+    "chips/rt2870/verify_pcap.py",
+    "chips/rtl8821au_dkms/extract_txpowertrack_usb_tbl.py",
+    "chips/rtl8852au/gen_constants.py",
+    "chips/rtl8852au/gen_rfk_tables.py",
+    "chips/rtl8852au/gen_tables.py",
+    "chips/rtl8852au/test_hw.py",
+    "chips/rtl8852au/verify_pcap.py",
+}
+
+CHIP_TOOL_OVERRIDES = {
+    # --- pure offline table extractors (port-to-Rust, implemented in devtools::tables)
+    "chips/ar9271_v2/gen_initvals.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::ar9271 (planned)",
+        "hex initvals arrays from ar9002_initvals.h (58L, no regex); vendor header fixture needed",
+    ),
+    "chips/mt7601u/gen_initvals.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::mt7601u (planned)",
+        "RF/MAC initvals rows from v7.2 headers (235L); medium effort; vendor header fixture needed",
+    ),
+    "chips/rtl8188eus_dkms/extract_powertrack_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8188eus (planned)",
+        "powertrack u32/u8 tables from halrf_powertracking_ce + halhwimg8188e_rf (201L)",
+    ),
+    "chips/rtl8188eus_dkms/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8188eus (planned)",
+        "5 flat u32 tables from halhwimg8188e_{mac,bb,rf}.c (69L)",
+    ),
+    "chips/rtl8188ftv_dkms/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8188ftv (planned)",
+        "7 tables from phydm rtl8188f C sources (141L); swing/track structs",
+    ),
+    "chips/rtl8192eu/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8192eu (planned)",
+        "6 init arrays from rtl8xxxu_8192e.c (94L); explicit EXT_PA_8192EU branch; sha2 source digest",
+    ),
+    "chips/rtl8812au_dkms/extract_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8812au (planned)",
+        "5 hex table arrays from rtl8812a C; fw blob already embedded and tested by manifest",
+    ),
+    "chips/rtl8814au_dkms/extract_bb_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8814au (planned)",
+        "2 hex table arrays from halhwimg8814a_bb.c (64L)",
+    ),
+    "chips/rtl8814au_dkms/extract_rf_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8814au (planned)",
+        "4 radio A-D hex tables from halhwimg8814a_rf.c (63L)",
+    ),
+    "chips/rtl8821au_dkms/extract_bb_rf_tables.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8821au (planned)",
+        "3 hex tables from halhwimg8821a_{bb,rf}.c (55L)",
+    ),
+    "chips/rtl8821au_dkms/extract_mac_tbl.py": (
+        "port-to-Rust",
+        "crates/wifit3-devtools::tables::rtl8821au (planned)",
+        "mac_reg_tbl (addr,val8) pairs from halhwimg8821a_mac.c (51L)",
+    ),
+    # --- parity vectors / embedded blob SHA tests (replace-by-test)
+    "chips/mt7601u/gen_constants.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/mt7601u (constants parity, planned)",
+        "parity vector of Rust constants vs constants.py + golden HAND_WRITTEN; C macro parser not ported",
+    ),
+    "chips/mt76x2u/extract_mt7662_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (slice offsets, planned)",
+        "LIVE split blobs are byte slices of embedded mt7662.bin/mt7662_rom_patch.bin "
+        "(ilm 0x20..0xfbe0, dlm 0xfbe0.., rom_patch_body 0x1e..); no extra embed",
+    ),
+    "chips/rtl8188eus_dkms/extract_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (rtl8188eufw.bin sha, planned)",
+        "blob already embedded (sha256 2ff74315...); golden array-C fixture test only",
+    ),
+    "chips/rtl8188ftv_dkms/extract_regdomain.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8188ftv (parity vector, planned)",
+        "country/chplan parity vector + hash of C source; brittle #ifdef assumptions not ported",
+    ),
+    "chips/rtl8192eu/extract_constants.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8192eu (constants parity, planned)",
+        "parity set/values vs constants.py + header fixture; no Python package scan in Rust",
+    ),
+    "chips/rtl8192fu/extract_source.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8192fu (tables/constants parity, planned)",
+        "parity vector for 6 init tables + constants + hash of 3 C files; no .py scan",
+    ),
+    "chips/rtl8814au_dkms/extract_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (rtl8814au_fw.bin sha, planned)",
+        "blob already embedded (sha256 aa6bf9d6...); golden array-C fixture test only",
+    ),
+    "chips/rtl8821au_dkms/extract_fw.py": (
+        "replace-by-test",
+        "crates/wifit3-firmware tests (rtl8821au_fw.bin sha, planned)",
+        "blob already embedded (sha256 9fe1dc33...); golden array-C fixture test only",
+    ),
+    "chips/rtl8822cu/extract_phy_reg_pg.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8822cu (PHY_REG_PG parity, planned)",
+        "46 rows x 6 cols + hex sum parity vs small committed array fixture (28L script)",
+    ),
+    # --- hardware / live-lab host tools (keep-as-host-script)
+    "chips/mt7921au/analyze_usb_traffic.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "parameterized usbmon capture analysis referenced by MT7921AU.md; stays host tool",
+    ),
+    "chips/mt7921au/probe_pau0f.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "physical USB probe via libusb (0x0E8D:0x7961); hardware-bound",
+    ),
+    "chips/mt7921au/warm_c_attach.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "warm-boot attach against physical card; hardware-bound",
+    ),
+    "chips/rtl8814au_dkms/dump_tune_regs.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "reads back tune registers from physical RTL8814AU; hardware-bound",
+    ),
+    "chips/rtl8822cu/warm_connect_rx.py": (
+        "keep-as-host-script",
+        "host lab recipe (no Rust replacement planned)",
+        "two-card lab connect/RX test against authorized AP; hardware-bound",
+    ),
+    # --- one-off capture forensics and retired baseline-only generators
+    "chips/ar9271_v2/dump_tx.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/ar9271_v2.md (planned)",
+        "forensic decode of a named capture (capture-1); recipe only",
+    ),
+    "chips/mt7601u/find_tunes.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt7601u.md (planned)",
+        "one-off TX_ALC_CFG_0 tuning analysis over a capture; recipe only",
+    ),
+    "chips/mt76x0u/dump_bringup.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt76x0u.md (planned)",
+        "hardcoded capture-2 bring-up transcript; recipe only",
+    ),
+    "chips/mt76x0u/find_fw_window.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt76x0u.md (planned)",
+        "one-off FW reset window scan over capture-*.pcap; recipe only",
+    ),
+    "chips/mt76x2u/find_mcu_cmds.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt76x2u.md (planned)",
+        "one-off TXINFO/MCU command scan over a capture; recipe only",
+    ),
+    "chips/mt7921au/decode_fw_handoff.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/mt7921au.md (planned)",
+        "forensic FW handoff timeline over a capture; recipe only",
+    ),
+    "chips/rt2870/gen_regs.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rt2870.md (planned)",
+        "baseline-only; rt2870 removed in LIVE 9f018fe2; provenance record only",
+    ),
+    "chips/rtl8821au_dkms/extract_txpowertrack_usb_tbl.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8821au.md (planned)",
+        "baseline-only; script and output retired in LIVE (TXPWR_BY_RATE_EN=0); provenance only",
+    ),
+    "chips/rtl8852au/gen_constants.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8852au.md (planned)",
+        "baseline-only; chip retired in LIVE 9f018fe2; provenance record only",
+    ),
+    "chips/rtl8852au/gen_rfk_tables.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8852au.md (planned)",
+        "baseline-only; chip retired in LIVE 9f018fe2; provenance record only",
+    ),
+    "chips/rtl8852au/gen_tables.py": (
+        "preserve-as-documentation",
+        "docs/driver-recipes/rtl8852au.md (planned)",
+        "baseline-only; chip retired in LIVE 9f018fe2; provenance record only",
+    ),
+    # --- verify_pcap.py chips: retarget only those that need a new replay decoder
+    "chips/ar9271_v2/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::ath9k engine exists",
+        "blocked: needs new replay decoder (ath9k_htc, 5-pipe) + Rust chip driver",
+    ),
+    "chips/mt7921au/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::connac engine exists",
+        "blocked: needs new replay decoder (connac2 unified bus) + Rust chip driver",
+    ),
+    "chips/rtl8192eu/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::rtl8xxxu engine exists",
+        "blocked: needs new replay decoder (rtl8xxxu) + Rust chip driver",
+    ),
+    "chips/rtl8922au/verify_pcap.py": (
+        "keep-as-host-script",
+        "host recipe until porting::rtw89 engine exists",
+        "blocked: needs new replay decoder (rtw89/8922au) + Rust chip driver",
+    ),
+    "chips/rt2870/verify_pcap.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rt2870 (retired)",
+        "baseline-only; rt2870 removed in LIVE 9f018fe2; also needs RxReaderStub shim",
+    ),
+    "chips/rtl8852au/verify_pcap.py": (
+        "replace-by-test",
+        "crates/wifit3-drivers/tests/rtl8852au (retired)",
+        "baseline-only; rtl8852au removed in LIVE 9f018fe2; needs usb_capture/replay patch port",
+    ),
+}
+
+
+# LIVE-only chips scripts pinned to LIVE commit 9f018fe2 (read-only triage audit,
+# 2027-01-01). These exist in LIVE but not in the baseline-pinned inventory; they
+# are appended to the tool ledger as an additive overlay so no LIVE script is
+# silently omitted. Entries are (rel_path, disposition, rust_equivalent, notes,
+# size_bytes, sha256); sizes/hashes come from `git show HEAD:<path>` at the pinned
+# commit, never from a dirty working tree.
+LIVE_TOOL_OVERLAY = [
+    ("scripts/chips/mt7601u/capture_mt7601u.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live USB cold-boot capture via tshark/airmon-ng/sudo; interactive hardware bring-up", 7433, "62ac4cf6dfb501754c889167e2c73da30acf26f1d3f228c45b08625328db8bee"),
+    ("scripts/chips/mt76x0u/capture_our_hops.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live driver connect + tshark side-by-side capture; requires hardware dongle", 8154, "3077760b2a443f12b10ecf29019ab87a9e88628e7016d5af0db6668901fd7359"),
+    ("scripts/chips/mt76x0u/extract_mt7610u_fw.py", "port-to-Rust", "crates/wifit3-devtools::extract::mt7610u (planned)", "Offline pcap parser: extracts ILM/DLM/IVB chunks to deterministic FW body .bin", 10712, "af4f2e3b2f201c1aed096ac90c4665bb472dfefaab038d4f01e732c444b78d3b"),
+    ("scripts/chips/mt76x0u/mt76x0u_wire_dump.py", "port-to-Rust", "crates/wifit3-devtools::wire::mt76x0u (planned)", "Offline USB transaction extractor/formatter from pcap (vendor ctrl + bulk MCU)", 9074, "8f220db938e195d91db21ad638098a25175e6d48e08209f979f9a2428109c6e6"),
+    ("scripts/chips/mt76x0u/pair_mcu_io.py", "port-to-Rust", "crates/wifit3-devtools::wire::mt76x0u (planned)", "Offline MCU OUT/IN sequence pairing by seqnum from pcap; anomaly reporter", 4945, "ce8d43f3a23fa5262f1c3385f59682f881842b1493e983551e1f3b6462d5609c"),
+    ("scripts/chips/rt3572/efuse_delta.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live EFUSE read (byte vs word address) via libusb; hardware diagnostic probe", 7871, "4c535a3fdf6d5b8f29c0121c316951609105993888a84305e6dbfa3b6f5a8b4f"),
+    ("scripts/chips/rt3572/rt2800_ctrl_diff.py", "port-to-Rust", "crates/wifit3-devtools::verify::rt3572 (planned)", "Offline pcap vendor ctrl diff (kernel vs our bring-up); register write comparator", 12319, "6603cb40294f425f17453777845663cce909b50d0f62cde8b2c1ff200c147895"),
+    ("scripts/chips/rt3572/test_hw_rt3572.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Phased live hardware test (open/fw/usbinit/macinit/bbpinit/rfinit/rx)", 39535, "ceafdc741d2214f760e3757b19951f703da82e1bfed7dd9dd7681246297baa8e"),
+    ("scripts/chips/rt5572/extract_init_seq.py", "port-to-Rust", "crates/wifit3-devtools::tables::rt5572 (planned)", "Offline tshark extractor to INIT_SEQ table (register write sequence)", 1379, "bad0a79d09c7d53e876e0b9538623032b2269377818ee9f930ea0640e8dd4836"),
+    ("scripts/chips/rt5572/extract_rt5572_direct.py", "port-to-Rust", "crates/wifit3-devtools::extract::rt5572 (planned)", "Offline FW reassembler from vendor pcap (addr-sorted bulk chunks) to rt5572.bin", 1374, "d0aa7b721c1bc83ca547a84e444f35331b8408abaeeaad037fde5c66335b5edf"),
+    ("scripts/chips/rt5572/extract_rt5572_fw.py", "port-to-Rust", "crates/wifit3-devtools::extract::rt5572 (planned)", "Offline pyshark FW extractor (alt implementation) to firmware .bin", 1586, "f4a4fdeb2021bae07ea901a7bd3fc4f051245267211ff3cc4bf43300a3bfb6cf"),
+    ("scripts/chips/rt5572/extract_rt5572_seq.py", "port-to-Rust", "crates/wifit3-devtools::verify::rt5572 (planned)", "Offline vendor ctrl sequence extractor to trace text", 1855, "fd3366b6c2306b9c7042000e8552d64673e51e7e002f503cfc25cf41a934a909"),
+    ("scripts/chips/rt5572/fw_chunks.txt", "preserve-as-documentation", "docs/driver-recipes/rt5572.md (planned)", "Forensic register-chunk dump (addr hex); one-off analysis artifact", 8640, "2b01ee38fa832d04883203874a24d05833c5ae7c69283209e25aff1444810342"),
+    ("scripts/chips/rt5572/generate_tuning.py", "port-to-Rust", "crates/wifit3-devtools::tables::rt5572 (planned)", "Offline tuning sequence compactor (BASE_2G/BASE_5G + per-channel deltas)", 4164, "75df59fd27e27d49014fb491a8dda0f6a63827752f153815a3b521d9133cef0d"),
+    ("scripts/chips/rtl8187/analyze_native.py", "preserve-as-documentation", "docs/driver-recipes/rtl8187.md (planned)", "Hardcoded Windows-path capture state machine analysis; one-off diagnostic", 4692, "ec083641349bb5f58eda3895a855b11ed59a37ec60eaa35da66eec20c9079879"),
+    ("scripts/chips/rtl8187/diff_caps.py", "preserve-as-documentation", "docs/driver-recipes/rtl8187.md (planned)", "One-off 3-pcap vendor write diff (fixed trigger 0xff40 ea98); hardcoded paths", 3265, "31ce98c8a9fda301029377459befc54fd4b0205fd26777e9ca8792665eb134e8"),
+    ("scripts/chips/rtl8187/diff_everything.py", "preserve-as-documentation", "docs/driver-recipes/rtl8187.md (planned)", "One-off unfiltered diff across all host-to-device ctrl transfers; hardcoded paths", 3313, "4bf1ba6141207358190b279726236bc5d625f051dbc70f42832f2ce19df1b991"),
+    ("scripts/chips/rtl8188ftv_dkms/verify_rx.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8188ftv_dkms (planned)", "Offline RX decode verification (iter_rx + WlanFrameParser vs tshark 802.11 dissector)", 6660, "563f764faf79d48dc6533088346f2ee4f26a8d44f7fb368268bf0696cbfdced0"),
+    ("scripts/chips/rtl8821au_dkms/verify_channels.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8821au_dkms (planned)", "Offline per-channel RF retune byte-diff (iw.log to pcap slice to replay set_channel_bw)", 4541, "a4de7b64ea247175c876eb87206989b4efda1bc0d3489e160c9e848f4171fb7e"),
+    ("scripts/chips/rtl8821au_dkms/verify_efuse_pcap.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8821au_dkms (planned)", "Offline EFUSE probe replay (chip-version + autoload + byte loop)", 2110, "0477b8840650c853ec70889e47d4869d7a8a68c429f8a674653338b035137bc2"),
+    ("scripts/chips/rtl8821cu_dkms/dc_ab.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live A/B: N interleaved boots with DC cancellation RUN vs NO-OP (monkeypatched)", 4178, "a6ed61cd6987710b82fc2c4ca1f7b3f54e66ea1667fbfcfb1b27912d30764648"),
+    ("scripts/chips/rtl8821cu_dkms/dc_steps.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live subtractive A/B: which analog step (LNA/3-wire/ck320) destabilizes RX", 3950, "4a4938b9839fb4d0f041cb59263630b9369093fe8e6cd004acc6c8306f2307a7"),
+    ("scripts/chips/rtl8821cu_dkms/prime_ablation.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live cold-boot ablation: prime off / reband / stock modes in separate processes", 5241, "12773172da13262285b411d96e5381cf8d4728c5486a00912e8a1608e6965bad"),
+    ("scripts/chips/rtl8821cu_dkms/warm_reattach_repro.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live reconnect deafness repro: runtime 5G-to-2.4G hops + warm-reattach park/measure", 10975, "35f1f57d440c8189c81356c31fdba6c7a5ee7043c8f5ae508c1edf042695ab2d"),
+    ("scripts/chips/rtl8822bu_dkms/cck_capref.py", "port-to-Rust", "crates/wifit3-devtools::verify::rtl8822bu (planned)", "Offline vendor CCK capture reference: tshark bulk-IN to Tally walk to per-AP CCK%", 2956, "6f3c60b389f6ac6f40c26a331a77b16e12f53018d9d5dcd63be2a1e953d352ea"),
+    ("scripts/chips/rtl8822bu_dkms/cck_diag.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live CCK vs OFDM diagnostic: connect + monitor + RX rate split (CCK<4) + register overrides", 16774, "a0993d474bc838d634a3f287bffa7130ad9906f000fb4f51c6d81ddea5e36ecc"),
+    ("scripts/chips/rtl8822bu_dkms/driver_rx_probe.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live passive driver RX path probe (connect + reader thread + watchdog; no TX)", 3530, "a37a3f7578706dced26d1ef9ed6012785312ba24e3c6c822556a3c4d3abe7b7c"),
+    ("scripts/chips/rtl8822bu_dkms/hop_timing.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live hop timing + per-channel beacon attribution under real scanner cadence", 5846, "d56cca1019ade1131d3a3eb57e63bdabfc2989adb80235f8f343edec8ad2c6ca"),
+    ("scripts/chips/rtl8822bu_dkms/soak_2g.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live cold-boot soak: repeated connect-ch1 listen-close; quantifies intermittent deaf rate", 3025, "b06c8bccf9e7679ee052fb2955a15fac32ba68568b6d7bf1219e758e37ecbfbf"),
+    ("scripts/chips/rtl8822bu_dkms/synth_lock_probe.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live synth lock recovery probe: cold boots + sequential recovery attempts (RF18 bit15)", 4261, "b102422268a7fdba2759545b19d175a42e808148ab67a80450c9e7d76982a1df"),
+    ("scripts/chips/rtl8822bu_dkms/test_hw.py", "keep-as-host-script", "host lab recipe (kept as Python until hardware harness is ported)", "Live hardware smoke test: phases open/init/beacon with beacon counting per channel", 18262, "6c796a9a87b2b145425d5d1c11aaa81dfa24e13ed84d185adf500b7c3f9d3cf1"),
+    ("scripts/chips/rtl8822bu_dkms/verify_abg_hop.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8822bu_dkms (planned)", "Offline airodump abg scan replay: channel seq from RF18 reads to set_channel_bw diff", 5820, "3b9acf595f3b7f8f6fb8eacbdabe31bf46c46433e7b0e3396b269f65095d3c8f"),
+    ("scripts/chips/rtl8822bu_dkms/verify_channels.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8822bu_dkms (planned)", "Offline per-channel RF retune byte-diff (iw.log to pcap slice to chan.switch_channel)", 6376, "1f2115c187a20f18a809cff8d4c1283a9cd8f8de1d8626da072b2c29a1bd1bcb"),
+    ("scripts/chips/rtl8822bu_dkms/verify_full_audit.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8822bu_dkms (planned)", "Offline severe audit: single-cursor whole cap-1 wire (MATCHED/DARK/DIVERGENT census)", 7850, "b6a2bbc406e36e3df753e4b89fbe29713cbd6d3670fe3c4a3928a929e2c0bbaf"),
+    ("scripts/chips/rtl8822bu_dkms/verify_initial_tune.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8822bu_dkms (planned)", "Offline initial 2.4 GHz tune (band switch + CCK-enable + RFE mux) byte-diff", 4151, "3d90bf267b2fc6a5e826db2d0fd03c60f96870d9a95ea5728dbea2cb4467b88e"),
+    ("scripts/chips/rtl8822bu_dkms/verify_strict_audit.py", "replace-by-test", "crates/wifit3-drivers/tests/rtl8822bu_dkms (planned)", "Offline strict per-phase audit: keeps strict replay + enumerates DARK tail registers", 8135, "2cf66fba400a4f8924d8dcb0452db841bad5381953554fe4a5e841d53b0c3458"),
+]
+
+
+def live_overlay_evidence(disp: str) -> str:
+    if disp in ("port-to-Rust", "replace-by-test"):
+        return "triaged-live-overlay (read-only audit, pinned LIVE 9f018fe2); implementation/test pending"
+    if disp == "keep-as-host-script":
+        return "triaged-live-overlay (read-only audit, pinned LIVE 9f018fe2); kept as host recipe"
+    return "triaged-live-overlay (read-only audit, pinned LIVE 9f018fe2); documentation artifact"
+
+
 def tool_disposition(path: str) -> str:
     rel = path[len("scripts/"):]
+    if rel in PHASE12_DISPOSITIONS:
+        return PHASE12_DISPOSITIONS[rel][0]
+    if rel in CHIP_TOOL_OVERRIDES:
+        return CHIP_TOOL_OVERRIDES[rel][0]
     fn = rel.rsplit("/", 1)[-1]
     if rel.startswith("chips/"):
         if fn == "verify_pcap.py":
@@ -1205,6 +1501,76 @@ PHASE9_PORTED = {
         "crates/wifit3-audit/src/wps/enrollee.rs",
         "ported",
         "Ported WpsEnrollee from the live project HEAD (9f018fe2): PBC enrollee side of WSC — process-global UUID_E (OnceLock) + uuid_e(), EAPOL-Start/Identity response to WSC_Start, M1/M3/M5/M7 from the AP's M2/M4/M6/M8 (DH key derivation, E-hash proofs, M8 credential decryption with binary-safe SSID/PSK handling), M2D refusal + NACK, M1 retransmission variant, teardown NACK then wait for EAP-Failure, message/overall/max-resend timeout and cooperative stop; plain `[WPS] ...` live trace strings; tests/campaigns/test_wps_enrollee.py mirrored 8/8 (includes the upstream-dropped M6/M8-before-M2 guard as a documented extra).",
+    ),
+}
+
+# Phase 12 maintainer-tool ports keyed by script path under scripts/.
+# Each entry is (rust_equivalent, evidence, notes).
+PHASE12_TOOL_PORTS = {
+    "porting/peek_frame.py": (
+        "crates/wifit3-devtools::porting::peek",
+        "ported-phase-12 batch 12.1 (commit 2e03752): cargo test -p wifit3-devtools --offline (22 passed); synthetic pcapng LE/BE parity vs peek_frame.py",
+        "port-to-Rust executed; typed errors for malformed input (baseline assert/IndexError).",
+    ),
+    "porting/pcap_slicer.py": (
+        "crates/wifit3-devtools::porting::slicer",
+        "ported-phase-12 batch 12.1 (commit 2e03752): cargo test -p wifit3-devtools --offline (22 passed); native pcap/pcapng reader replaces tshark subprocess",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
+    "porting/rtw88_pcap_replay.py": (
+        "crates/wifit3-devtools::porting::rtw88",
+        "ported-phase-12 batch 12.2 (commit 057c96e): cargo test -p wifit3-devtools --offline (63 passed); native usbmon parser + extraction + ReplayDevice (no tshark)",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
+    "porting/rt2x00_pcap_replay.py": (
+        "crates/wifit3-devtools::porting::rt2x00",
+        "ported-phase-12 batch 12.3 (commit d5d6cc5): cargo test -p wifit3-devtools --offline (80 passed); shared native usbmon module + rt2x00 extraction/ReplayDevice (no tshark)",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
+    "porting/mt76usb_pcap_replay.py": (
+        "crates/wifit3-devtools::porting::mt76::mt76usb",
+        "ported-phase-12 batch 12.4 (commit 564fa63): cargo test -p wifit3-devtools --offline (135 passed); extract/fmt_op/ReplayDevice (no tshark); LIVE size 11021 sha256 501369f9…",
+        "port-to-Rust executed; shares native usbmon capture reader.",
+    ),
+    "porting/mt76_verify_replay.py": (
+        "crates/wifit3-devtools::porting::mt76::verify",
+        "ported-phase-12 batch 12.4 (commit 564fa63): cargo test -p wifit3-devtools --offline (135 passed); Op/Capture/extract/Waiver/Ledger/Walk/ReplayDevice/report; LIVE size 24289 sha256 47da3111…",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (script differs from this baseline row).",
+    ),
+    "generators/gen_fingerprint_vendors.py": (
+        "crates/wifit3-devtools::generators::fingerprint_vendors",
+        "ported-phase-12 batch 12.5 (commit 7e02965): cargo test -p wifit3-devtools --offline (143 passed); full-feed parity vs Python: 59037 vendor entries diff 0 (re-verified after suffix_strip split)",
+        "port-to-Rust executed; library API takes feed text and returns sorted entries; network download + Python source emit intentionally not ported.",
+    ),
+    "generators/gen_wps_pindb.py": (
+        "crates/wifit3-devtools::generators::wps_pindb",
+        "ported-phase-12 batch 12.5 (commit 7e02965): cargo test -p wifit3-devtools --offline (143 passed); full-feed parity: 605 OUI pins + 235 OUI algos diff 0; pin checksum parity via wifit3-crypto",
+        "port-to-Rust executed; library API takes feed text; network download + Python source emit intentionally not ported.",
+    ),
+    "generators/scan_fingerprint_rules.py": (
+        "crates/wifit3-devtools::generators::scan_rules",
+        "ported-phase-12 batch 12.5 (commits 17036b4 + 7e02965): cargo test -p wifit3-devtools (143) + -p wifit3-fingerprint (40) passed; 167 scan lines identical structure vs Python reference",
+        "port-to-Rust executed; scan semantics use the exposed Rust fingerprint matcher (word-boundary) instead of Python regex; rules exposure is additive in wifit3-fingerprint.",
+    ),
+    "id/frame.py": (
+        "crates/wifit3-fingerprint::frame",
+        "ported-phase-12 batch 12.6 (commit c1922ad): cargo test -p wifit3-fingerprint --offline (44 lib + 8 frame_contract + 35 phase3_id passed); 39/39 LIVE test_frame.py cases mirrored name-exact (test_ prefix stripped); parity oracle 62 crafted frames render diff 0 vs LIVE frame.py",
+        "port-to-Rust executed; reuses wifit3-protocol wsc::tlv::parse_tlvs + iter_information_elements and oui_index (no protocol code added); typed deltas: TooShortFrame Err vs Python None, deterministic walk-order diff, u64 int bound, rate :g exact-half emulation.",
+    ),
+    "id/test_frame.py": (
+        "crates/wifit3-fingerprint::frame::tests + tests/frame_contract.rs",
+        "replace-by-test executed phase 12.6 (commit c1922ad): 39/39 LIVE cases mirrored in frame/tests.rs + 8 contract tests; LIVE file == baseline sha 9a052ada",
+        "LIVE test_frame.py identical to baseline; extra contract tests cover TooShortFrame, silent truncation, ExtIE 255, non-mgmt/action sections, OUI lookup, duplicate IE order, render order.",
+    ),
+    "id/scan.py": (
+        "crates/wifit3-fingerprint::scan",
+        "ported-phase-12 batch 12.7 (commit 0afae89): cargo test -p wifit3-fingerprint --offline (64 lib + 8 frame_contract + 35 phase3_id + 9 scan_contract passed); 20/20 LIVE test_scan.py cases mirrored name-exact (test_ prefix stripped); parity oracle 30 fixture lines diff 0 vs LIVE scan.py (11 frames + stats + 4 ssid_for + 6 wsc_val + 2 format_wps_m1 + 6 harvest_m1 incl. sent frames)",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (scan.py differs from baseline sha 2c073230; LIVE sha 71e77d04); live hardware pieces stay host-only in scripts/id/scan.py (Scanner wiring, Association, WlanTransport, wps_probe_m1, main); typed deltas: Record enum New/Diff replaces kind+default dicts, ordered Vec diff entries preserve Python dict order, Option<&Frame> observe, sync blocking WscRxTx + Duration replaces async transport.",
+    ),
+    "id/test_scan.py": (
+        "crates/wifit3-fingerprint::scan::tests + tests/scan_contract.rs",
+        "replace-by-test executed phase 12.7 (commit 0afae89): 20/20 LIVE cases mirrored in scan/tests.rs + 9 contract tests; LIVE file == baseline sha 9f121b97",
+        "LIVE test_scan.py identical to baseline; extra contract tests cover Python defaults, no-trim MAC filter lowering, record/diff accessors and frame ordering, accumulated-state retention, wsc_val boundaries, M1 field order, harvest resends/identity response/tries=0, ssid_for beacon-over-probe_resp.",
     ),
 }
 

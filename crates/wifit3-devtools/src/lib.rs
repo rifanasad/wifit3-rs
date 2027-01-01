@@ -1,9 +1,10 @@
 //! Build and provenance reporting used by maintainer commands and `--smoke`.
 //!
-//! The baseline's 205 maintainer scripts are inventoried in
-//! `migration/developer-tools.csv`; this crate is where their Rust replacements
-//! land from Phase 12 onward. Phase 1 exposes the build identity that release
-//! provenance and the smoke self-test report.
+//! The baseline's 205 maintainer scripts plus the 36 LIVE-only scripts tracked by
+//! the pinned overlay are inventoried in `migration/developer-tools.csv`; this
+//! crate is where their Rust replacements land from Phase 12 onward. Phase 1
+//! exposes the build identity that release provenance and the smoke self-test
+//! report.
 
 pub mod porting;
 
