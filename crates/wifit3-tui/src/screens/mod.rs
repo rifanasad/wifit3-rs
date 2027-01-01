@@ -4,6 +4,7 @@
 //! keybindings on mount, handles actions/events against the shared [`crate::ctx::Ctx`]
 //! and returns plain-text snapshots for parity assertions.
 
+mod beacon_rate;
 mod campaign;
 mod campaign_controls;
 mod campaign_inputs;
@@ -21,6 +22,7 @@ mod endpoint_cards;
 mod enterprise_modal;
 mod eviltwin_modal;
 mod focus;
+mod focus_model;
 mod focus_view;
 mod focus_workspace;
 mod host_form;
@@ -51,6 +53,7 @@ mod tests;
 #[cfg(test)]
 mod tests_support;
 
+pub use beacon_rate::beacon_rate;
 pub use campaign::Campaign;
 pub use campaign_controls::CampaignControls;
 pub use campaign_inputs::{
@@ -76,6 +79,9 @@ pub use endpoint_cards::{
 pub use enterprise_modal::EnterpriseModal;
 pub use eviltwin_modal::EvilTwinModal;
 pub use focus::FocusScreen;
+pub use focus_model::{
+    HandshakeCounts, count_handshakes, deauth_blocked, is_wep, other_long_running_tx,
+};
 pub use focus_workspace::FocusWorkspace;
 pub use host_form::HostForm;
 pub use iface::{FakeMacSupport, HostIface};

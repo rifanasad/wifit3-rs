@@ -20,6 +20,9 @@ pub struct FocusScreen {
     pub(crate) pending: Option<Campaign>,
     pub(crate) status: String,
     pub(crate) workspace: FocusWorkspace,
+    /// Injected clock for time-derived guards (baseline `time.time()`);
+    /// models never read the wall clock themselves.
+    now: f64,
 }
 
 impl FocusScreen {
@@ -41,6 +44,12 @@ impl FocusScreen {
 
     pub fn set_device_channel(&mut self, channel: Option<u8>) {
         self.device_channel = channel;
+    }
+
+    /// Inject the current clock reading (epoch seconds) for the DFS-silence
+    /// guard in `blocked_reason`.
+    pub fn set_now(&mut self, now: f64) {
+        self.now = now;
     }
 
     pub fn set_silenced(&mut self, silenced: bool) {
@@ -86,6 +95,7 @@ impl FocusScreen {
             self.active,
             self.device_channel,
             campaign,
+            self.now,
         )
     }
 }
