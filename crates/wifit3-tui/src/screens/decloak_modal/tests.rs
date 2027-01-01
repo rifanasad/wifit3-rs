@@ -1,4 +1,5 @@
 use super::*;
+use crate::screens::decloak::{line_count_bytes, wordlist_head_bytes};
 
 struct FakeIo {
     files: Vec<(&'static str, Vec<u8>)>,
