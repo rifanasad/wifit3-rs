@@ -61,12 +61,18 @@ top-level screens additionally have runtime integration tests under
 - **Parity:** 9-column sort, sort direction, encryption/power/hide-silenced
   filters, channel filter, nickname text search, selection clamp, Focus entry on
   a selected AP, AP eviction with baseline timings (`STALE_DURATION_S=10`,
-  `EVICT_DURATION_S=30`, focused BSSID protected), bounded nickname map.
+  `EVICT_DURATION_S=30`, focused BSSID protected), bounded nickname map, and the
+  ENCRYPT-cell model (`encryption_format.rs`: summary facts, `psk_capture_supported`
+  evidence rules, compact AKM tokens + IV counts, SAE commit/PWE labels, plain-text
+  cells with a semantic `Actionability` signal replacing the Rich colour palette).
 - **Typed differences:** eviction clock is injected (`refresh(now)` /
   `evict_expired(now, …)`) instead of a wall-clock timer; stale dimming is a
-  predicate (`is_stale`) consumed by the render lane, not painted here.
+  predicate (`is_stale`) consumed by the render lane, not painted here; the
+  ENCRYPT cell's colour palette is a semantic `Actionability` enum the render
+  lane maps to theme roles, and the baseline's `muted` parameter is dropped.
 - **Evidence:** `screens::tests::scanner::*` (3), `screens::scanner::tests::*`
-  (5: ap_age/is_stale, evict keep/drop, refresh protection, nickname cap).
+  (5: ap_age/is_stale, evict keep/drop, refresh protection, nickname cap),
+  `screens::encryption_format::tests::*` (8).
 
 ## 3. focus — FocusScreen
 

@@ -16,6 +16,7 @@ mod decloak_modal;
 mod detail_format;
 mod device_dialogs;
 mod eapol_aggregate;
+mod encryption_format;
 mod endpoint_cards;
 mod enterprise_modal;
 mod eviltwin_modal;
@@ -64,6 +65,10 @@ pub use device_dialogs::{
 pub use eapol_aggregate::{
     DEFAULT_SETTLE_S, EapolAggregator, EapolFrameSeen, HandshakeCaptured, eapol_fields,
     saved_psk_badge, saved_psk_note, short_sta, tick_mark,
+};
+pub use encryption_format::{
+    Actionability, EncryptionSummary, format_encryption, format_iv_count, psk_capture_supported,
+    sae_commit_status_label, sae_pwe_label, simplified_akms,
 };
 pub use endpoint_cards::{
     CardEndpoint, RouterAction, RouterEndpoint, RouterUpdate, RouterUpdateResult, render_signal_bar,
