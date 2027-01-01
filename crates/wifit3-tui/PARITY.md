@@ -1,0 +1,257 @@
+# wifit3-tui screen & widget parity checklist
+
+Evidence for plan §28.3 (Phase 11 parity gates) and §42.2 rows 11.3/11.4/11.6.
+Each of the 18 registered `SCREENS` entries (`src/lib.rs`) is listed with its
+Rust component, the baseline component(s) it mirrors, the parity status, any
+typed differences, and the tests that prove it.
+
+Status legend:
+
+- **ported** — headless model mirrors baseline behaviour and is covered by tests.
+- **partial** — core behaviour ported; some affordances or modals deferred.
+- **blocked** — waiting on the render backend (11.2) or an owner decision.
+
+Typed differences are deviations introduced deliberately by the port (plain-text
+snapshots instead of Rich/ANSI markup, injected clocks/filesystem seams, UTC
+civil time, deterministic generators). They are documented per screen and are
+not parity regressions.
+
+Test counts below are from `cargo test -p wifit3-tui --offline` (192 tests at
+the time of writing). Component unit tests live next to each module; the four
+top-level screens additionally have runtime integration tests under
+`src/screens/tests/`.
+
+## Summary
+
+| # | Screen id | Rust component | Baseline | Status |
+|---|-----------|----------------|----------|--------|
+| 1 | splash | SplashScreen | SplashView | ported |
+| 2 | scanner | ScannerScreen | ScannerView | ported |
+| 3 | focus | FocusScreen | FocusViewV2, screen.py | ported |
+| 4 | campaign-controls | CampaignControlPanel | campaign_controls.py | ported |
+| 5 | clients | ClientList | clients_list.py | ported |
+| 6 | packet-dashboard | PacketDashboard | packet_dashboard.py | ported |
+| 7 | endpoint-cards | EndpointCards | card_endpoint.py, router_endpoint.py | ported |
+| 8 | target-dialogs | TargetDialogs | decloak_modal.py, eviltwin_modal.py | ported |
+| 9 | action-dialogs | ActionDialogs | tx_picker.py, verify_menu.py | ported |
+| 10 | vault | VaultScreen | VaultDrawer | ported |
+| 11 | table-components | TableComponents | table.py, rows.py, item.py, key_row.py | ported |
+| 12 | capture-detail | CaptureDetailView | handshakes.py, hashlines.py, sae_commits.py | ported |
+| 13 | job-monitor | JobMonitor | job_pane.py, global_tracker.py | ported |
+| 14 | credential-modals | CredentialModals | add_credential.py, import_results.py, confirm.py | ported |
+| 15 | settings-modals | SettingsModals | pref.py, nickname.py, path_picker.py | ported |
+| 16 | device-dialogs | DeviceDialogs | bringup_progress.py, setup_error.py, replug.py, confirm_install.py, confirm_uninstall.py, new_device.py | partial |
+| 17 | theme-widgets | ThemeWidgets | themes.py, colors.py, ansi_art.py, signal_bar.py, wiffy.py, toasts.py | ported |
+| 18 | log-widgets | LogWidgets | clipboard.py, selectable_rich_log.py, capture_log.py, pmkid_log.py, eapol_aggregate.py | partial |
+
+## 1. splash — SplashScreen
+
+- **Baseline:** `SplashView` (device list, selection, setup actions).
+- **Parity:** device rows with `Ready`/`NeedsSetup`/`Busy`/`Error` states, single
+  and multi selection, busy guard, start→scanner transition gated on `Ready`,
+  uninstall/replug state transitions.
+- **Typed differences:** plain-text `DeviceRow::status()` instead of Rich badges.
+- **Evidence:** `screens::tests::splash::splash_selection_multi_select_and_busy_guard`,
+  `screens::tests::splash::splash_enter_starts_scanner_only_for_ready_device`.
+
+## 2. scanner — ScannerScreen
+
+- **Baseline:** `ScannerView` (live AP table, sort, filters, selection, Focus/Vault
+  transitions, AP eviction).
+- **Parity:** 9-column sort, sort direction, encryption/power/hide-silenced
+  filters, channel filter, nickname text search, selection clamp, Focus entry on
+  a selected AP, AP eviction with baseline timings (`STALE_DURATION_S=10`,
+  `EVICT_DURATION_S=30`, focused BSSID protected), bounded nickname map.
+- **Typed differences:** eviction clock is injected (`refresh(now)` /
+  `evict_expired(now, …)`) instead of a wall-clock timer; stale dimming is a
+  predicate (`is_stale`) consumed by the render lane, not painted here.
+- **Evidence:** `screens::tests::scanner::*` (3), `screens::scanner::tests::*`
+  (5: ap_age/is_stale, evict keep/drop, refresh protection, nickname cap).
+
+## 3. focus — FocusScreen
+
+- **Baseline:** `FocusViewV2` + `screen.py` (target model, endpoint info, campaign
+  eligibility, logs, back-to-Scanner).
+- **Parity:** target/bssid/silence/channel state, campaign eligibility blocking
+  with reasons, campaign confirm→run→stop lifecycle, workspace wiring of router/
+  card/clients/dashboard/picker, hidden-SSID and nickname ESSID rendering.
+- **Typed differences:** dashboard samples are deterministic (no RNG); logs are a
+  bounded plain-text band.
+- **Evidence:** `screens::tests::focus::*` (2), `screens::focus_workspace::tests::*`
+  (2).
+
+## 4. campaign-controls — CampaignControlPanel
+
+- **Baseline:** `campaign_controls.py` (start/stop/maintain the active campaign).
+- **Parity:** single-campaign ownership, constructor input-shape enforcement,
+  global-active guard, `request_stop` keeps the handle until reaped, `stop`
+  forgets immediately.
+- **Evidence:** `screens::campaign_controls::tests::*` (5).
+
+## 5. clients — ClientList
+
+- **Baseline:** `clients_list.py` (associated-client rows, deauth toggle,
+  fingerprint popup).
+- **Parity:** snapshot reconcile (skip identical / remove missing / add new /
+  update in place), `CLIENTS (n)` title, idempotent deauth toggle, fingerprint
+  popup line clamp + cancel.
+- **Typed differences:** rows are bounded by the live client set (sync removes
+  stale rows); no artificial cap.
+- **Evidence:** `screens::clients::tests::*` (3).
+
+## 6. packet-dashboard — PacketDashboard
+
+- **Baseline:** `packet_dashboard.py` (per-family packet counters, ring history).
+- **Parity:** encryption-family rows, one/two-row render + footer padding, live
+  sampling diffs vs snapshot and drops negatives, deterministic fake samples.
+- **Typed differences:** history is a fixed 256-entry ring (`HISTORY`); fake
+  samples are deterministic instead of random.
+- **Evidence:** `screens::packet_dashboard::tests::*` (4), including the ring-cap
+  assertion `history(...).len() == HISTORY`.
+
+## 7. endpoint-cards — EndpointCards
+
+- **Baseline:** `card_endpoint.py`, `router_endpoint.py` (card + router endpoint
+  panels, signal bar).
+- **Parity:** card change guards + art, router identity probe + ESSID markup,
+  router power line + update flags, signal bar warming/dead/live/fraction states.
+- **Evidence:** `screens::endpoint_cards::tests::*` (4).
+
+## 8. target-dialogs — TargetDialogs
+
+- **Baseline:** `decloak_modal.py`, `eviltwin_modal.py` (plus the Enterprise,
+  Portal and WPS-PIN launch modals that share the host/channel/BSSID form).
+- **Parity:** Decloak defaults/guesses/estimate, candidate drop + base edit,
+  method/candidate errors, truncate rounding, wordlist IO errors; EvilTwin CSA
+  decoy default, single-card cycles, BSSID collision errors, PMF blocking;
+  Enterprise/Portal/WPS modal validation; shared host form (DFS filter, CSA
+  preference, non-spoofable BSSID, punter defaults); decloak candidate/timing/
+  wordlist helpers.
+- **Typed differences:** wordlist IO is behind the `WordlistIo` seam (default
+  `RealFs`), filesystem checks injected for headless tests.
+- **Evidence:** `screens::decloak_modal::tests::*` (5),
+  `screens::eviltwin_modal::tests::*` (4), `screens::enterprise_modal::tests::*`
+  (4), `screens::portal_modal::tests::*` (5), `screens::wps_modal::tests::*` (4),
+  `screens::decloak::tests::*` (5), `screens::host_form::tests::*` (5).
+
+## 9. action-dialogs — ActionDialogs
+
+- **Baseline:** `tx_picker.py`, `verify_menu.py` (TX device picker, verify menu).
+- **Parity:** picker row build with disabled/warn/current, sync/open/highlight/
+  select/close, single-card + lock prevent open, name trim; verify menu date
+  text (today/this-year/other/none), key text (WEP ASCII / empty PIN), offset
+  clamp, prompt padding + right-aligned date.
+- **Typed differences:** verify-menu dates use UTC civil time (baseline
+  `time.localtime` is local; documented typed difference), `now` injected.
+- **Evidence:** `screens::tx_picker::tests::*` (4), `screens::verify_menu::tests::*`
+  (4).
+
+## 10. vault — VaultScreen
+
+- **Baseline:** `VaultDrawer` (capture grouping, tabs, text filter, selection).
+- **Parity:** AP grouping, tab cycling + invalid tab ignored, text filter,
+  selection, close→scanner, full workspace mount→input→state→unmount round-trip.
+- **Evidence:** `screens::tests::vault::*` (2), including
+  `vault_workspace_table_model_mount_input_state_unmount`.
+
+## 11. table-components — TableComponents
+
+- **Baseline:** `table.py`, `rows.py`, `item.py`, `key_row.py`.
+- **Parity:** SSID-order grouping + title, tab/filter, nickname + stale badge,
+  selection next/top/bottom, no-match filter state; row predicates (capture
+  name, PSK/WEP/PIN, tab match, vault badges).
+- **Evidence:** `screens::table_components::tests::*` (5),
+  `screens::table_rows::tests::*` (4).
+
+## 12. capture-detail — CaptureDetailView
+
+- **Baseline:** `handshakes.py`, `hashlines.py`, `sae_commits.py`.
+- **Parity:** load state, key rows, toggle/copy/delete; hashline grouping by
+  pair + epoch bucket, key badge/text/summary/details, verdict column + tooltip,
+  last-five tail, ljust padding.
+- **Evidence:** `screens::capture_detail::tests::*` (1),
+  `screens::detail_format::tests::*` (6).
+
+## 13. job-monitor — JobMonitor
+
+- **Baseline:** `job_pane.py`, `global_tracker.py`.
+- **Parity:** job rows + press commands, status labels, action buttons, percent
+  text + name truncation, detail text for success-with-key, global tracker
+  follows jobs + vault open.
+- **Evidence:** `screens::job_monitor::tests::*` (6).
+
+## 14. credential-modals — CredentialModals
+
+- **Baseline:** `add_credential.py`, `import_results.py`, `confirm.py`.
+- **Parity:** add-credential locked SSID + submit/cancel, BSSID format validation,
+  confirm modal markup strip + choices, import-results summary + ok, PSK/WEP/PIN
+  rules.
+- **Evidence:** `screens::credential_modals::tests::*` (7).
+
+## 15. settings-modals — SettingsModals
+
+- **Baseline:** `pref.py`, `nickname.py`, `path_picker.py`.
+- **Parity:** preferences save persists, nickname save/cancel, auto-crack options
+  + tool checks, sorted themes (wifit3 first); config default/missing-file/
+  store+toml roundtrip; path picker browse/glob/checked/open/expand-user.
+- **Typed differences:** glob is non-recursive (documented typed difference).
+- **Evidence:** `screens::settings_modals::tests::*` (4),
+  `screens::settings_config::tests::*` (4), `screens::path_picker::tests::*` (6).
+
+## 16. device-dialogs — DeviceDialogs (partial)
+
+- **Baseline:** `bringup_progress.py`, `setup_error.py`, `replug.py`,
+  `confirm_install.py`, `confirm_uninstall.py`, `new_device.py`.
+- **Parity (present):** device lifecycle states and the replug/uninstall state
+  transitions are modelled in `SplashScreen` (`DeviceState`, `splash:uninstall`,
+  `splash:replug`) and covered by the splash tests.
+- **Gap (deferred):** the six dedicated visual modals (bring-up progress, setup
+  error, replug watcher, WinUSB install confirm, uninstall confirm with sibling
+  radii, new-device prompt) have no Rust component yet. They are presentation
+  modals tied to the render backend (11.2) and to the WinUSB/udev setup path, so
+  they are deferred rather than stubbed. `DeviceDialogs` remains a reserved
+  registry id so the inventory stays honest.
+- **Evidence:** `screens::tests::splash::*` cover the replug/uninstall state
+  machine; no dedicated device-modal tests yet (see gap).
+
+## 17. theme-widgets — ThemeWidgets
+
+- **Baseline:** `themes.py`, `colors.py`, `ansi_art.py`, `signal_bar.py`,
+  `wiffy.py`, `toasts.py`.
+- **Parity:** default app palette, plain colorless theme, RGB→ANSI16/256
+  quantisation, colorless + 16-color terminal usability with status conveyed by
+  text not color alone, theme switch + unknown-theme error; scan/encryption
+  filters, single-char text matching, bounded toast queue (priority + expiry).
+- **Typed differences:** ANSI art and the WiFFy assistant are embedded assets /
+  render-lane concerns; the headless layer exposes the semantic `Role` palette.
+- **Evidence:** `theme::tests::*` (9), `widgets::tests::*` (5).
+
+## 18. log-widgets — LogWidgets (partial)
+
+- **Baseline:** `clipboard.py`, `selectable_rich_log.py`, `capture_log.py`,
+  `pmkid_log.py`, `eapol_aggregate.py`.
+- **Parity (present):** the bounded focus log band (500-line cap, seed/write/
+  clear) and the detail/log formatting helpers (civil date, dated hashline, key
+  id, password status, SAE method label).
+- **Gap (deferred):** clipboard integration and the selectable Rich-log widget are
+  render/terminal concerns deferred to 11.2; `LogWidgets` remains a reserved
+  registry id.
+- **Evidence:** `screens::log_band::tests::*` (2),
+  `screens::vault_models::tests::*` (5).
+
+## Binding coverage (plan §28.3)
+
+Every screen-scoped keybinding is covered by `src/screens/tests/bindings.rs`:
+each action is non-empty, namespaced under its screen id, key-unique, and
+resolves through the keymap back to its action (splash/scanner/focus/vault).
+The transient focus confirm/cancel modal bindings are exercised functionally by
+the runtime modal tests. Handler-side coverage per binding is this document plus
+the per-screen tests above.
+
+## Deferred to the render backend (11.2)
+
+- Resize/reflow sizes (narrow phone, 80×24, 120×40, very small).
+- Terminal-restore failure injection (panic/exit restores the terminal).
+- ANSI/screenshot fixture rendering and the WiFFy assistant animation.
+- Clipboard and selectable Rich-log widget (log-widgets gap).
+- The six device setup modals (device-dialogs gap).

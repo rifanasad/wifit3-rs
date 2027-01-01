@@ -318,6 +318,17 @@ mod tests {
     }
 
     #[test]
+    fn parity_document_covers_every_registered_screen() {
+        // Ties the frozen SCREENS registry to the parity checklist so a new or
+        // renamed screen cannot land without a PARITY.md entry.
+        let parity = include_str!("../PARITY.md");
+        assert_eq!(SCREENS.len(), SCREEN_COUNT);
+        for spec in SCREENS {
+            assert!(parity.contains(spec.id), "PARITY.md is missing the screen id {:?}", spec.id);
+        }
+    }
+
+    #[test]
     fn every_screen_mounts_headlessly() {
         let mounts = mount_all_headless().expect("headless mounts");
         assert_eq!(mounts.len(), 18);
