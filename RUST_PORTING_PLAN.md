@@ -1794,7 +1794,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2027-01-01 (Phases 0–3 and 7–10 merged to `main` through `5b547f5`; Phase 11 on branch `phase11-tui` @ `988a60b` (PR #5), Phase 12 on branch `phase12-tooling` @ `63276ba` (PR #6) with batches 12.1–12.7 and P12.5 docs complete; Phases 4–6 blocked on G2)._
+_Last updated: 2027-01-01 (Phases 0–3 and 7–10 merged to `main` through `5b547f5`; Phase 11 on branch `phase11-tui` @ `68b0d9b` (PR #5) with batch 11.6 parity gates complete; Phase 12 on branch `phase12-tooling` @ `63276ba` (PR #6) with batches 12.1–12.7 and P12.5 docs complete; Phases 4–6 blocked on G2)._
 
 ### 41.1 Phase status
 
@@ -1808,7 +1808,7 @@ _Last updated: 2027-01-01 (Phases 0–3 and 7–10 merged to `main` through `5b5
 | Phase 8 — Vault, jobs and external-tool adapters | **Complete** | Branch `phase8-vault` (PR #3), batches 1–4 (§41.8). Batch 1: the offline `crack/` surface (native PTW WEP cracker, default PSKs, SSID variants/wordlist reading) + the 63-test handshake-crackability oracle suite. Batch 2: `wifit3-vault` core — `VaultTool` contract, shared cracking queue/state machine, built-in CPU + SAE crackers, `JobManager` over the `VaultAccess` trait (jobs.json with legacy fields, reconcile, submit/poll/actions, cracked-key persistence). Batch 3a/3b: external adapters — Hashcat (explicit-argument-vector process, status-json log, potfile keys, named-pipe keypresses, quit-grace kill escalation) and Hashtopolis (User API + JSON:API v2 client over an injectable transport, hand-rolled HTTP/1.1, background worker, ADOPTABLE re-attach). Batch 4: auto-crack wiring — the `_auto_crack`/`_auto_crack_sae` triggers cross the crate boundary as `AutoCrackRequest`s over an mpsc channel (manager owns the Vault; the reverse edge would cycle), drained at the top of `poll_jobs` with the tool-side gates. Exit criteria met: known vectors pass; cancellation/cleanup passes (stop/skip/pause, quit escalation, zombie reaping, stop-archives, jobs-dir file cleanup); absent optional tools degrade to precise errors; no external tool is misrepresented as embedded. Final CI run 52147758445 (commit `498c1cc`) green on all 7 jobs; vault 180 + storage 346 tests. |
 | Phase 9 — Audit workflow orchestration | **Complete** | PR #4 merged to `main` as merge commit `ed32ff9` (2026-12-30); branch `phase9-campaigns` (80 commits). All campaign families ported in batches 1–19 (§41.9): EvilTwin (`eviltwin::{punter,fake_ap,campaign}`), Enterprise/EAP (`eap::*` 13 modules + `enterprise::{responder,campaign}`, TLS as injectable `TlsBridge` seam with typed gap `CertError::NoTlsStack`), Captive Portal (`portal::*` incl. `netstack` 9 modules), WPS PIN/PBC/lock/pixie, WEP/SAE/PMKID workflows, reporting. Audit registers regenerated (67 audit + 95 asset + 1 registry files, `--check` pass); `migration/feature-parity.csv` records the new families. Local `wifit3-audit` 452 tests green (443 unit + 9 evil twin integration). CI run 52833907033 on commit `e3c9dec` green on all 7 jobs; post-merge CI run on `ed32ff9` green. Two-lineage composite decision record added to §34.2. |
 | Phase 10 — Platform setup | **Complete** (merged `cbac691`, PR #7) | Batches 10.1–10.5 (§42.1): typed `DeviceManager`/`DeviceWatch`/bringup over injectable `UsbBackend` (sysfs + Termux, 49 fault-injection tests); per-OS `Setup` capability seams (`SetupTermux` supported, `SetupLinux` udev+blacklist via pkexec/sudo, `SetupWindows`/`SetupMacOS`/ZeroCD/PnP typed gaps with `CapabilityReport` reasons); capability matrix `migration/platform-matrix.md` §5 + `docs/USB-ANDROID.md` §5–6; `PHASE10_FEATURES` register (8 `partial-phase-10`, ZeroCD/PnP `not-started` typed gaps); CI 7/7 green (run `53047123957`); two CI findings fixed in-lane (`a142a56` needless_return, `3740ef7` platform override flaky) + peap flake on main (`3b01c09`). |
-| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation + batch 11.5 vault integration (worktree `phase11-tui` tip `988a60b`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals + `VaultWorkspace`, 175 tests, PR #5 CI 7/7 green run `53083859414`; render backend 11.2 blocked on dependency/vendor decision, 11.3/11.4 partial, parity gates §28.3 open); Phase 12 dev-tools (worktree `phase12-tooling` tip `63276ba`, PR #6: merged `main` as `e9602d7`; `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` (39/39 mirrored + 8 contract) + batch 12.7 `id/scan.py` offline tracker/WPS M1 harvest → `wifit3-fingerprint::scan` (20/20 mirrored + 9 contract, parity oracle 30 fixture lines diff 0 vs LIVE) + batch 12.5 docs (`63276ba`: README/CONTRIBUTING/architecture/RELEASE/GRADING/DRIVER-PORTING/USB-ANDROID refreshed, new `docs/SUPPORTED-HARDWARE.md` + `docs/FIRMWARE.md`), 1,811 workspace tests passed/0 failed, 116 fingerprint + 143 devtools tests; ledger `7ac982d` + `f4099bb`; batch 12.4 disposition table done on `main` `df98aa2`: all 152 inventory-only rows now carry rationale + I/O contract or Rust test target, 10 reclassified to `keep-as-host-script`, ledger 136 keep / 49 replace-by-test / 34 port-to-Rust / 22 preserve); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
+| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation + batches 11.5/11.6 (worktree `phase11-tui` tip `68b0d9b`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals + `VaultWorkspace` + batch 11.6 parity gates — modal focus trap/invoker restore, bounded event drain, shutdown cancel seam, colorless/16-color theme, scanner AP eviction, binding-action coverage, 18-screen `PARITY.md` tied to the registry; 193 tests, PR #5 draft; render backend 11.2 still blocked on dependency/vendor decision, resize/reflow + ANSI fixtures + device-modal/clipboard gaps open); Phase 12 dev-tools (worktree `phase12-tooling` tip `63276ba`, PR #6: merged `main` as `e9602d7`; `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` (39/39 mirrored + 8 contract) + batch 12.7 `id/scan.py` offline tracker/WPS M1 harvest → `wifit3-fingerprint::scan` (20/20 mirrored + 9 contract, parity oracle 30 fixture lines diff 0 vs LIVE) + batch 12.5 docs (`63276ba`: README/CONTRIBUTING/architecture/RELEASE/GRADING/DRIVER-PORTING/USB-ANDROID refreshed, new `docs/SUPPORTED-HARDWARE.md` + `docs/FIRMWARE.md`), 1,811 workspace tests passed/0 failed, 116 fingerprint + 143 devtools tests; ledger `7ac982d` + `f4099bb`; batch 12.4 disposition table done on `main` `df98aa2`: all 152 inventory-only rows now carry rationale + I/O contract or Rust test target, 10 reclassified to `keep-as-host-script`, ledger 136 keep / 49 replace-by-test / 34 port-to-Rust / 22 preserve); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
 | Phases 4–6 | **Blocked on G2 hardware** | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. Driver bring-up waits for G2 hardware sign-off (real USB adapter in Termux, plan §40). With Phases 0–3, 7, 8, 9 complete, only the G2-independent queue (10–13) plus Phase 14 cutover planning remains. |
 | Phase 14 | Pending (after 10–13 + drift resolution) | Cutover cannot start until the two-lineage drift (§34.2 decision record) has a chosen canonical reference, the feature ledger is fully accounted for, hardware evidence exists, and migration owners approve. |
 
@@ -3196,18 +3196,36 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   state_unmount` full mount→input→state→unmount headless round-trip). Verified:
   `cargo test -p wifit3-tui --offline` 175 passed, clippy `-D warnings`, fmt,
   policy/MSRV greps clean; PR #5 CI 7/7 green (`53083859414` @ `988a60b`).
+- `20da077`, `740b0c1`, `20bb2c1`, `68b0d9b` — batch 11.6 parity gates: modal
+  focus trap + invoker restore (`FocusTree` owner tracking, `FocusError::Trapped`,
+  `ModalDelivery`), bounded event drain (`MAX_EVENTS_PER_STEP = 32`) with flood +
+  quit-not-starved tests, shutdown cancel seam (`on_shutdown` + `cancel_in_flight`
+  closing modals and restoring traps before unmount), colorless/ANSI-16 theme
+  usability (`Role::ALL`, status-not-color-only), scanner AP eviction with
+  baseline timings (`STALE_DURATION_S=10` / `EVICT_DURATION_S=30`, focused BSSID
+  protected, bounded nickname map), a binding-action coverage gate
+  (`screens/tests/bindings.rs`), and the 18-screen `PARITY.md` checklist tied to
+  the registry by `parity_document_covers_every_registered_screen`. Verified:
+  `cargo test -p wifit3-tui --offline` 193 passed, clippy `-D warnings`, fmt,
+  policy grep clean; isolated detached-checkout verify at `740b0c1` (190 passed,
+  clean tree, no untracked-file dependency). Resize/reflow, terminal-restore
+  failure injection, ANSI/screenshot fixtures, the six device-setup modals and
+  the clipboard/log-widget gaps remain with the 11.2 render backend.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
-  offline cache); 11.3/11.4 parity checklist entries and ANSI fixture tests are
-  incomplete; 11 screens still exceed the 250 LOC guideline (`decloak_modal`
-  488, `endpoint_cards` 442, `portal_modal` 373, `packet_dashboard` 368,
-  `host_form` 324, `eviltwin_modal` 311, `decloak` 296, `tx_picker` 286,
-  `focus` 275, `scanner` 268, `clients` 258); §28.3 gates for resize/reflow,
-  colorless/16-color terminal usability, shutdown-during-operation, and
-  explicit synthetic event-flood test (partially covered by
-  `runtime_drains_full_channel_without_blocking`) await the render backend.
-  Phase 11.5's terminal-restore failure-injection tests depend on the 11.2
-  terminal guard.
+  offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
+  usability, shutdown-during-operation (cancel seam), and explicit synthetic
+  event-flood gates, plus the 18-screen parity checklist (`PARITY.md`) and
+  binding-action coverage. Still open: resize/reflow sizes and ANSI/screenshot
+  fixture tests (render backend), the six device-setup modals and the
+  clipboard/selectable-log widgets (reserved `device-dialogs`/`log-widgets`
+  registry ids, partial in `PARITY.md`), Phase 11.5's terminal-restore
+  failure-injection tests (depend on the 11.2 terminal guard), and the module
+  split — 15 files still exceed the 250 LOC guideline (`decloak_modal` 488,
+  `endpoint_cards` 442, `portal_modal` 373, `packet_dashboard` 368, `lib` 344,
+  `scanner` 331, `host_form` 324, `eviltwin_modal` 311, `runtime/mod` 305,
+  `focus/mod` 298, `decloak` 296, `tx_picker` 286, `focus` 275, `clients` 258,
+  `modal` 253); most are inline-test extractions or render-lane seams.
 
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
