@@ -91,12 +91,23 @@ top-level screens additionally have runtime integration tests under
 - **Baseline:** `FocusViewV2` + `screen.py` (target model, endpoint info, campaign
   eligibility, logs, back-to-Scanner).
 - **Parity:** target/bssid/silence/channel state, campaign eligibility blocking
-  with reasons, campaign confirm→run→stop lifecycle, workspace wiring of router/
-  card/clients/dashboard/picker, hidden-SSID and nickname ESSID rendering.
+  with reasons — now including the baseline's ordered guard chain
+  (`blocked_reason`: target → silenced → DFS-channel-silent >60s → other
+  campaign active → no device on channel → ineligible) — the headless
+  `focus_model` helpers (`is_wep`, `other_long_running_tx` with exclude
+  semantics, `count_handshakes` complete/partial/per-message-number counts
+  over the Rust handshake API, `deauth_blocked` = channel + TX-busy + PMF
+  required/invalid), the windowed `beacon_rate` sampler (5s window, span ≥1.0
+  gate, cumulative count), campaign confirm→run→stop lifecycle, workspace
+  wiring of router/card/clients/dashboard/picker, hidden-SSID and nickname
+  ESSID rendering.
 - **Typed differences:** dashboard samples are deterministic (no RNG); logs are a
-  bounded plain-text band.
+  bounded plain-text band; every clock is injected (`FocusScreen::set_now`,
+  `now` params — models never read the wall clock) and the `beacon_rate`
+  sample deque is caller-owned.
 - **Evidence:** `screens::tests::focus::*` (2), `screens::focus_workspace::tests::*`
-  (2).
+  (2), `screens::focus_view::tests::*` (6: guard order/boundaries),
+  `screens::focus_model::tests::*` (4), `screens::beacon_rate::tests::*` (3).
 
 ## 4. campaign-controls — CampaignControlPanel
 
