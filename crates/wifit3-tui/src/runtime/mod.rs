@@ -5,10 +5,15 @@
 //! registry and bounded event channel. The app handler owns domain state and
 //! receives a [`Ctx`] for framework mutations. Events are drained and applied
 //! without blocking; the backend presents one derived view per step.
+//!
+//! The screen lifecycle hooks live in `lifecycle`, the quit/modal-result/
+//! presentation seam in `quit`.
 
 mod contract;
+mod lifecycle;
 #[cfg(test)]
 mod lifecycle_tests;
+mod quit;
 #[cfg(test)]
 mod tests;
 
@@ -22,7 +27,6 @@ use crate::events::{Event, Tick};
 use crate::focus::{FocusTree, KeyMap};
 use crate::modal::ModalStack;
 use crate::router::ScreenRouter;
-use crate::screen::ScreenTransition;
 use crate::theme::ThemeRegistry;
 
 /// Maximum number of application events drained per step. Bounding the drain
@@ -224,82 +228,5 @@ impl<H: EventHandler> AppRuntime<H> {
         };
         self.reconcile_screens()?;
         Ok(flow)
-    }
-
-    /// Mount/unmount screens so `mounted` catches up with the router stack.
-    fn reconcile_screens(&mut self) -> Result<(), RuntimeError> {
-        let next = self.router.stack().to_vec();
-        let transition = ScreenTransition::between(&self.mounted, &next);
-        if transition.is_empty() {
-            return Ok(());
-        }
-        for screen in transition.unmount {
-            let Self { handler, router, modals, focus, keys, theme, .. } = self;
-            let mut ctx = Ctx { router, modals, focus, keys, theme };
-            handler.on_screen_unmount(&mut ctx, screen)?;
-        }
-        for screen in transition.mount {
-            let Self { handler, router, modals, focus, keys, theme, .. } = self;
-            let mut ctx = Ctx { router, modals, focus, keys, theme };
-            handler.on_screen_mount(&mut ctx, screen)?;
-        }
-        self.mounted = next;
-        Ok(())
-    }
-
-    /// Unmount every mounted screen top-down (runtime shutdown).
-    fn shutdown_screens(&mut self) -> Result<(), RuntimeError> {
-        let mounted = std::mem::take(&mut self.mounted);
-        for screen in mounted.into_iter().rev() {
-            let Self { handler, router, modals, focus, keys, theme, .. } = self;
-            let mut ctx = Ctx { router, modals, focus, keys, theme };
-            handler.on_screen_unmount(&mut ctx, screen)?;
-        }
-        Ok(())
-    }
-
-    fn quit_frame(&mut self, backend: &mut dyn Backend) -> Result<StepStatus, RuntimeError> {
-        self.cancel_in_flight()?;
-        self.shutdown_screens()?;
-        self.present(backend)?;
-        Ok(StepStatus::Quit)
-    }
-
-    /// Notify the handler to cancel in-flight work, then close any open modals
-    /// and restore the focus trap for whatever remains.
-    fn cancel_in_flight(&mut self) -> Result<(), RuntimeError> {
-        {
-            let Self { handler, router, modals, focus, keys, theme, .. } = self;
-            let mut ctx = Ctx { router, modals, focus, keys, theme };
-            handler.on_shutdown(&mut ctx)?;
-        }
-        while let Some((_, invoker)) = self.modals.pop_with_invoker() {
-            self.focus.end_modal(invoker.as_deref(), self.modals.top());
-        }
-        Ok(())
-    }
-
-    /// Deliver all queued modal results; each becomes a `ModalResult` event and
-    /// removes its modal, restoring focus to the modal's invoker.
-    fn poll_modals(&mut self) -> Result<ControlFlow, RuntimeError> {
-        let mut flow = ControlFlow::Continue;
-        while let Some(delivery) = self.modals.poll_results() {
-            self.focus.end_modal(delivery.invoker.as_deref(), self.modals.top());
-            if self
-                .dispatch(Event::ModalResult { modal: delivery.modal, outcome: delivery.outcome })?
-                == ControlFlow::Quit
-            {
-                flow = ControlFlow::Quit;
-                break;
-            }
-        }
-        Ok(flow)
-    }
-
-    fn present(&mut self, backend: &mut dyn Backend) -> Result<(), RuntimeError> {
-        let view = self.view();
-        backend.present(&view)?;
-        self.present_count += 1;
-        Ok(())
     }
 }
