@@ -1,4 +1,4 @@
-
+use super::signals::truncate;
 use super::*;
 
 fn router() -> RouterEndpoint {
