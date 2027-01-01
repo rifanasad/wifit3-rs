@@ -1406,10 +1406,13 @@ def generate_audit_outputs(baseline: pathlib.Path) -> dict[str, bytes]:
         family = f"chips/{parts[1]}" if parts[0] == "chips" and len(parts) > 2 else (parts[0] if len(parts) > 1 else "root")
         tool_rows.append([rel, "file", family, disp, equiv, C.live_overlay_evidence(disp), size, sha, notes])
     assert len(tool_rows) == C.EXPECTED_SCRIPT_FILES + len(C.LIVE_TOOL_OVERLAY)
-    assert applied_dispositions == set(C.PHASE12_DISPOSITIONS), (
+    expected_dispositions = {
+        rel for rel in C.PHASE12_DISPOSITIONS if rel not in C.PHASE12_TOOL_PORTS
+    }
+    assert applied_dispositions == expected_dispositions, (
         "PHASE12_DISPOSITIONS mismatch:",
-        sorted(set(C.PHASE12_DISPOSITIONS) - applied_dispositions),
-        sorted(applied_dispositions - set(C.PHASE12_DISPOSITIONS)),
+        sorted(expected_dispositions - applied_dispositions),
+        sorted(applied_dispositions - expected_dispositions),
     )
     assert all("inventory-only" not in row[5] for row in tool_rows), "inventory-only row remains"
     tool_csv = C.csv_bytes(

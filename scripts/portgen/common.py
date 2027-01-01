@@ -1562,6 +1562,16 @@ PHASE12_TOOL_PORTS = {
         "replace-by-test executed phase 12.6 (commit c1922ad): 39/39 LIVE cases mirrored in frame/tests.rs + 8 contract tests; LIVE file == baseline sha 9a052ada",
         "LIVE test_frame.py identical to baseline; extra contract tests cover TooShortFrame, silent truncation, ExtIE 255, non-mgmt/action sections, OUI lookup, duplicate IE order, render order.",
     ),
+    "id/scan.py": (
+        "crates/wifit3-fingerprint::scan",
+        "ported-phase-12 batch 12.7 (commit 0afae89): cargo test -p wifit3-fingerprint --offline (64 lib + 8 frame_contract + 35 phase3_id + 9 scan_contract passed); 20/20 LIVE test_scan.py cases mirrored name-exact (test_ prefix stripped); parity oracle 30 fixture lines diff 0 vs LIVE scan.py (11 frames + stats + 4 ssid_for + 6 wsc_val + 2 format_wps_m1 + 6 harvest_m1 incl. sent frames)",
+        "port-to-Rust executed from LIVE HEAD 9f018fe2 (scan.py differs from baseline sha 2c073230; LIVE sha 71e77d04); live hardware pieces stay host-only in scripts/id/scan.py (Scanner wiring, Association, WlanTransport, wps_probe_m1, main); typed deltas: Record enum New/Diff replaces kind+default dicts, ordered Vec diff entries preserve Python dict order, Option<&Frame> observe, sync blocking WscRxTx + Duration replaces async transport.",
+    ),
+    "id/test_scan.py": (
+        "crates/wifit3-fingerprint::scan::tests + tests/scan_contract.rs",
+        "replace-by-test executed phase 12.7 (commit 0afae89): 20/20 LIVE cases mirrored in scan/tests.rs + 9 contract tests; LIVE file == baseline sha 9f121b97",
+        "LIVE test_scan.py identical to baseline; extra contract tests cover Python defaults, no-trim MAC filter lowering, record/diff accessors and frame ordering, accumulated-state retention, wsc_val boundaries, M1 field order, harvest resends/identity response/tries=0, ssid_for beacon-over-probe_resp.",
+    ),
 }
 
 def crate_for_source(path: str) -> tuple[str, str, str, str, str]:
