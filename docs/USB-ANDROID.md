@@ -3,9 +3,14 @@
 This document tracks the Android FD/permission path, the Termux command bridge and
 the tested ROM/device matrix. The architecture decision is ADR-0001 (status:
 **Accepted — Phase 2, Option A pure-Rust usbfs**; real-device hardware validation
-pending).
+pending). Current Rust state (after Phases 2 and 10, with Phases 4–6 blocked on G2):
+the pure-Rust usbfs context, Termux FD bridge/manager, typed device manager/watch/
+bring-up seams and Termux setup capability exist and are mock/fault tested; **no
+Rust hardware USB test has been run** and no driver bring-up code exists. The
+baseline Python module described in §1 is the behavioural reference only; no Python
+code is embedded in or invoked by the Rust binary.
 
-## 1. Baseline behaviour to preserve (plan §4.1)
+## 1. Baseline behaviour to preserve (plan §4.1; Python reference only)
 
 `src/wifit3/device/termux_usb.py` in the pinned baseline:
 
@@ -44,6 +49,12 @@ with unit tests.
 - `probe_backend()` reports on Linux/Android:
   `name=usbfs available=true detail="pure-Rust usbfs transport (ADR-0001 Option A); hardware validation pending"`;
   on other hosts it reports `name=stub available=false`.
+
+`wifit3-platform` also carries the Phase 10 typed device layer
+(`device/manager.rs`, `watch.rs`, `bringup.rs`, `family.rs`, `eject.rs`) over an
+injectable `UsbBackend`, and per-OS setup capabilities in `setup/` (see §6 and
+`migration/platform-matrix.md`). Those seams are mock/fault tested; no driver
+bring-up consumes them yet.
 
 `wifit3-platform::fd_bridge` (Unix):
 
@@ -181,7 +192,13 @@ claimed until that evidence exists (R-001, R-008).
 ## 4. Tested ROM/device matrix
 
 Rust port artifact smoke evidence is recorded in `RUST_PORTING_PLAN.md` §41. No USB
-hardware tests exist yet.
+hardware tests exist yet: the only Rust on-device evidence is smoke/CLI runs with no
+adapter attached, and G2 (authorized-device discovery, permission dialog, transfers,
+unplug/replug) remains open.
+
+Baseline evidence is recorded in upstream `docs/SUPPORTED-HARDWARE.md` and the
+matrix in `docs/SUPPORTED-HARDWARE.md`; only RTL8821AU `2357:0120` on a Samsung device
+and a Pixel 8 Pro is documented there for Android.
 
 | Date | Device / Android / ROM / kernel | Termux & Termux:API | Artifact sha256 | Adapter | Commands / result |
 |---|---|---|---|---|---|
@@ -193,13 +210,12 @@ and a Pixel 8 Pro. That evidence must not be used to advertise 27-chip Android s
 
 ## 5. Desktop targets
 
-- Linux: the pure-Rust `UsbfsContext` compiles and is mock-tested; desktop
-  enumeration/wiring, device permissions, interface claiming, kernel-driver conflict
-  detection and disconnect handling land with later phases; setup parity (udev rules,
-  modprobe blacklist, pkexec/sudo, replug, uninstall) **shipped in Phase 10**
+- Linux: the pure-Rust `UsbfsContext` compiles and is mock-tested; setup parity (udev
+  rules, modprobe blacklist, pkexec/sudo, replug, uninstall) **shipped in Phase 10**
   (`SetupLinux`, capability `udev-rule-and-modprobe-blacklist`; typed
   `DeviceManager`/`DeviceWatch` over an injectable `UsbBackend` — see
-  `migration/platform-matrix.md` §5).
+  `migration/platform-matrix.md` §5). Driver-transport interface claiming, kernel
+  driver conflict handling and live enumeration wiring arrive with Phases 4–6.
 - Windows: WinUSB binding via bundled `wdi-simple.exe` helpers (embedded only in
   Windows builds; LGPL-2.1 libwdi + WinUSB redistributables), PnP arrival/removal,
   UAC elevation and ZeroCD eject — deferred to the Phase 13 packaging lane. Phase 10
@@ -221,3 +237,16 @@ user to plug the adapter in and accept the dialog (the Termux:API **app** is
 required; the `termux-api` package alone is not enough) and points at
 `wifit3 --list-usb`; `uninstall` is a no-op success ("Android grants USB access
 per app; nothing to remove"). Full per-OS matrix: `migration/platform-matrix.md` §5.
+
+## 7. No Python runtime in the product path
+
+The Rust binary invokes exactly one external program, `termux-usb` (Termux-only), with
+explicit argument vectors and no shell. It never invokes `python3`, the baseline
+`wifit3` Python package, or the baseline `termux_usb.py` module; no baseline Python is
+embedded. Phase 12 dispositions classify remaining Python scripts as maintainer
+tooling only (`scripts/portgen/` generators in CI; `scripts/rx/*`, `scripts/chips/*`
+and `scripts/capture.py` host lab recipes) as recorded in
+`migration/developer-tools.csv` and `scripts/portgen/phase12_dispositions.py`. The
+only files installed on Termux besides the single `wifit3` binary are ordinary user
+prerequisites (`termux-api` package and Termux:API app, plus an adapter); nothing in
+the release artifact depends on a Python interpreter.

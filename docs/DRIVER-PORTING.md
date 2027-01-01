@@ -1,12 +1,19 @@
 # Driver porting contract and method
 
 All 27 driver packages and 2 shared bases are inventoried from
-`wifit3-termux` @ `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`. **No driver is ported in
-Phase 1**: every `DriverMetadata` row is `not-started`, and the binary contains only
-the static catalogue (VID:PID lookup, family resolvers, zero-CD table, setup keys).
-Per-driver inventories, source references and ledgers live in `docs/drivers/<driver>.md`
-and `work/driver-<driver>/progress.md`; the machine-readable register is
-`audit/driver-matrix.csv` and `migration/driver-parity.csv`.
+`wifit3-termux` @ `64be4a3eb8762434f60c7aa3d65e4a51cb464a80`. **No driver is ported
+as of Phase 12**: every `DriverMetadata` row and `migration/driver-parity.csv`
+`port_status` is `not-started`, and the binary contains only the static catalogue
+(VID:PID lookup, family resolvers, zero-CD table, setup keys). Phases 4–6 are blocked
+on gate G2 (real USB adapter on Termux). Per-driver inventories, source references
+and ledgers live in `docs/drivers/<driver>.md` and `work/driver-<driver>/progress.md`;
+the machine-readable registers are `audit/driver-matrix.csv` and
+`migration/driver-parity.csv`.
+
+Grades and hardware dates in the matrix below are **baseline Python evidence**
+recorded by the upstream project; they are not Rust measurements. The Rust port
+claims no hardware or stress result for any card until Phases 4–6 and its own G2
+evidence exist.
 
 ## 1. Static registry (implemented in `crates/wifit3-drivers/src/generated.rs`)
 
@@ -25,6 +32,46 @@ and `work/driver-<driver>/progress.md`; the machine-readable register is
 `wifit3_drivers::self_check()` asserts these invariants and the smoke test prints them.
 The registry is a compile-time static table; driver constructors must be referenced
 from it so link-time dead-code elimination cannot drop a driver (plan §5.5).
+
+### Current per-driver status
+
+All rows are `port_status = not-started` in `migration/driver-parity.csv`; the
+"Baseline grade" column is the upstream matrix grade. IDs counts are `SUPPORTED_IDS`
+rows; assets include chip-data tables where applicable.
+
+| Driver | Family | IDs | Baseline grade | Embedded assets | Rust status |
+|---|---|---:|---|---|---|
+| `ar9271_v2` | Atheros | 18 | A | htc_9271-1.4.0.fw | `not-started` |
+| `mt7601u` | MediaTek | 17 | A | mt7601u.bin | `not-started` |
+| `mt76x0u` | MediaTek | 25 | A | mt7610e.bin, mt7610u.bin | `not-started` |
+| `mt76x2u` | MediaTek | 16 | A | mt7662.bin, mt7662_rom_patch.bin | `not-started` |
+| `mt7921au` | MediaTek | 5 | A | WIFI_MT7961_patch_mcu_1_2_hdr.bin, WIFI_RAM_CODE_MT7961_1.bin | `not-started` |
+| `mt7925au` | MediaTek | 2 | A | WIFI_MT7925_PATCH_MCU_1_1_hdr.bin, WIFI_RAM_CODE_MT7925_1_1.bin | `not-started` |
+| `rt2500usb` | Ralink | 29 | C | — | `not-started` |
+| `rt2870` | Ralink | 6 | A | rt2870.bin | `not-started` |
+| `rt3070` | Ralink | 4 | A | rt2870.bin | `not-started` |
+| `rt3572` | Ralink | 1 | not listed | rt2870.bin | `not-started` |
+| `rt5370` | Ralink | 1 | B | rt2870.bin | `not-started` |
+| `rt5372` | Ralink | 4 | A | rt2870.bin | `not-started` |
+| `rt5572` | Ralink | 1 | B | rt2870.bin | `not-started` |
+| `rtl8187` | Realtek | 21 | C | — | `not-started` |
+| `rtl8188eus_dkms` | Realtek | 13 | A | rtl8188eufw.bin | `not-started` |
+| `rtl8188ftv_dkms` | Realtek | 1 | B | rtl8188fufw.bin | `not-started` |
+| `rtl8192cu` | Realtek | 72 | ungraded | rtl8192cufw_A.bin, rtl8192cufw_B.bin, rtl8192cufw_TMSC.bin | `not-started` |
+| `rtl8192eu` | Realtek | 7 | B | rtl8192eu_nic.bin | `not-started` |
+| `rtl8192fu` | Realtek | 6 | A | rtl8192fufw.bin | `not-started` |
+| `rtl8812au_dkms` | Realtek | 34 | A | rtl8812au_fw.bin | `not-started` |
+| `rtl8814au_dkms` | Realtek | 14 | D | rtl8814au_fw.bin | `not-started` |
+| `rtl8821au_dkms` | Realtek | 26 | A | rtl8821au_fw.bin | `not-started` |
+| `rtl8821cu_dkms` | Realtek | 15 | A | rtl8821cu_fw_nic.bin | `not-started` |
+| `rtl8822bu_dkms` | Realtek | 36 | A | rtl8822bu_fw.bin | `not-started` |
+| `rtl8822cu` | Realtek | 7 | A | rtl8822c_agc.bin, rtl8822c_bb.bin, rtl8822c_cal_init.bin, rtl8822c_fw_nic.bin, rtl8822c_rf_a.bin, rtl8822c_rf_b.bin | `not-started` |
+| `rtl8852au` | Realtek | 16 | A | rtw8852a_fw-1.bin | `not-started` |
+| `rtl8922au` | Realtek | 19 | A | rtw8922a_fw-4.bin | `not-started` |
+
+Baseline grade distribution: 18 A, 4 B, 2 C, 1 D (`rtl8814au_dkms`), 1 ungraded
+(`rtl8192cu`), 1 not listed (`rt3572`). Firmware provenance and licences for every
+asset are in `docs/FIRMWARE.md` and `audit/firmware-manifest.csv`.
 
 ## 2. Shared-ID family resolvers (pure logic implemented in Phase 1)
 
@@ -112,10 +159,14 @@ mapping, passing unit/replay tests in CI, explicit warm/cold lifecycle, and a ha
 verification record naming device/ROM/result. Android support is claimed separately
 from desktop and requires testing on Termux (Phase 2 USB backend plus the device
 matrix in `docs/USB-ANDROID.md`). The baseline Android evidence names only RTL8821AU
-`2357:0120`; that is not a 27-chip claim.
+`2357:0120`; that is not a 27-chip claim. Gate G2 (authorized-device discovery,
+permission dialog, transfers and replug on real Termux) must be signed off before any
+driver bring-up status claims hardware validation.
 
 ## 7. Updating the registry after an upstream change
 
 Regenerate with `python3 scripts/generate_registry.py --baseline <pinned tree>` and
 `python3 scripts/generate_audit.py --baseline <pinned tree>`; CI runs all generators
 with `--check` against the pinned commit, so any upstream drift fails the audit job.
+`migration/driver-parity.csv` is generator output; update
+`scripts/portgen/` records rather than editing the CSV.
