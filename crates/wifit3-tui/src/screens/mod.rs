@@ -14,6 +14,7 @@ mod credential_modals;
 mod decloak;
 mod decloak_modal;
 mod detail_format;
+mod device_dialogs;
 mod endpoint_cards;
 mod enterprise_modal;
 mod eviltwin_modal;
@@ -54,6 +55,10 @@ pub use campaign_inputs::{
 };
 pub use clients::{ClientRow, ClientSnapshot, ClientsList, FingerprintModal};
 pub use decloak_modal::{DecloakInputModal, RealFs, WordlistIo};
+pub use device_dialogs::{
+    BringupFlow, BringupProgress, ConfirmInstall, ConfirmUninstall, NewDevice, Replug,
+    ReplugOutcome, ReplugPhase, SetupError,
+};
 pub use endpoint_cards::{
     CardEndpoint, RouterAction, RouterEndpoint, RouterUpdate, RouterUpdateResult, render_signal_bar,
 };

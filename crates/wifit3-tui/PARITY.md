@@ -40,7 +40,7 @@ top-level screens additionally have runtime integration tests under
 | 13 | job-monitor | JobMonitor | job_pane.py, global_tracker.py | ported |
 | 14 | credential-modals | CredentialModals | add_credential.py, import_results.py, confirm.py | ported |
 | 15 | settings-modals | SettingsModals | pref.py, nickname.py, path_picker.py | ported |
-| 16 | device-dialogs | DeviceDialogs | bringup_progress.py, setup_error.py, replug.py, confirm_install.py, confirm_uninstall.py, new_device.py | partial |
+| 16 | device-dialogs | DeviceDialogs | bringup_progress.py, setup_error.py, replug.py, confirm_install.py, confirm_uninstall.py, new_device.py | ported |
 | 17 | theme-widgets | ThemeWidgets | themes.py, colors.py, ansi_art.py, signal_bar.py, wiffy.py, toasts.py | ported |
 | 18 | log-widgets | LogWidgets | clipboard.py, selectable_rich_log.py, capture_log.py, pmkid_log.py, eapol_aggregate.py | partial |
 
@@ -198,21 +198,26 @@ top-level screens additionally have runtime integration tests under
 - **Evidence:** `screens::settings_modals::tests::*` (4),
   `screens::settings_config::tests::*` (4), `screens::path_picker::tests::*` (6).
 
-## 16. device-dialogs — DeviceDialogs (partial)
+## 16. device-dialogs — DeviceDialogs
 
 - **Baseline:** `bringup_progress.py`, `setup_error.py`, `replug.py`,
-  `confirm_install.py`, `confirm_uninstall.py`, `new_device.py`.
-- **Parity (present):** device lifecycle states and the replug/uninstall state
-  transitions are modelled in `SplashScreen` (`DeviceState`, `splash:uninstall`,
-  `splash:replug`) and covered by the splash tests.
-- **Gap (deferred):** the six dedicated visual modals (bring-up progress, setup
-  error, replug watcher, WinUSB install confirm, uninstall confirm with sibling
-  radii, new-device prompt) have no Rust component yet. They are presentation
-  modals tied to the render backend (11.2) and to the WinUSB/udev setup path, so
-  they are deferred rather than stubbed. `DeviceDialogs` remains a reserved
-  registry id so the inventory stays honest.
-- **Evidence:** `screens::tests::splash::*` cover the replug/uninstall state
-  machine; no dedicated device-modal tests yet (see gap).
+  `confirm_install.py`, `confirm_uninstall.py`, `new_device.py`, plus the
+  `bringup_prompter.py` orchestration.
+- **Parity:** headless plain-data models for all six device setup dialogs —
+  `BringupProgress` (title/status with 58-char truncation, clamped 0..1 bar),
+  `SetupError` (title/message/action/details lines), `Replug` (unplug→replug
+  state machine with Replugged/Skip/Timeout outcomes), `ConfirmInstall` (WinUSB
+  confirm, ≤18-char short name, question text), `ConfirmUninstall` (per-OS body,
+  sibling narrow/wide radii) and `NewDevice` (prompt + decline) — plus a
+  `BringupFlow` aggregator mirroring `bringup_prompter.py`'s
+  open/status/status_progress/error/close.
+- **Typed differences:** rendering and the live presence waiter are deferred to
+  the render lane (11.2); these models carry state and decisions, not visuals.
+  The SplashScreen device lifecycle (`DeviceState`, replug/uninstall actions) is
+  unchanged and still covered by the splash tests.
+- **Evidence:** `screens::device_dialogs::tests::*` (10) and
+  `screens::device_dialogs::progress::tests::*` (3); the registry tie is
+  `parity_document_covers_every_registered_screen`.
 
 ## 17. theme-widgets — ThemeWidgets
 
@@ -254,4 +259,5 @@ the per-screen tests above.
 - Terminal-restore failure injection (panic/exit restores the terminal).
 - ANSI/screenshot fixture rendering and the WiFFy assistant animation.
 - Clipboard and selectable Rich-log widget (log-widgets gap).
-- The six device setup modals (device-dialogs gap).
+- Visual rendering of the six device setup modals (the headless models are
+  ported; rendering awaits 11.2).
