@@ -29,6 +29,22 @@ pub enum Role {
 }
 
 impl Role {
+    /// Every semantic role in index order.
+    pub const ALL: [Self; ROLE_COUNT] = [
+        Self::Primary,
+        Self::Secondary,
+        Self::Accent,
+        Self::Success,
+        Self::Warning,
+        Self::Danger,
+        Self::Muted,
+        Self::Text,
+        Self::Background,
+        Self::Surface,
+        Self::Border,
+        Self::Highlight,
+    ];
+
     /// Index into a theme's style table.
     pub fn index(self) -> usize {
         self as usize

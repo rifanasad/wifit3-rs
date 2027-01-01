@@ -78,3 +78,65 @@ fn duplicate_binding_is_rejected_and_removal_works() {
     assert_eq!(keys.lookup(Key::Enter, &[]), None);
     assert_eq!(keys.bindings().len(), 0);
 }
+
+fn tree_with_dialog() -> FocusTree {
+    let mut tree = tree();
+    tree.add_owned("ok", "root", true, Some("dialog")).expect("ok");
+    tree.add_owned("cancel", "root", true, Some("dialog")).expect("cancel");
+    tree
+}
+
+#[test]
+fn modal_trap_cycles_only_modal_controls_and_restores_invoker() {
+    let mut tree = tree_with_dialog();
+    tree.set_current("detail").expect("invoker");
+    assert_eq!(tree.focusable_order(), vec!["list", "row-1", "row-2", "detail"]);
+
+    assert!(tree.begin_modal("dialog"));
+    assert_eq!(tree.trap(), Some("dialog"));
+    assert_eq!(tree.current(), Some("ok"));
+    assert_eq!(tree.move_focus(FocusDir::Next).as_deref(), Some("cancel"));
+    assert_eq!(tree.move_focus(FocusDir::Next), None, "no wrap inside modal");
+    assert_eq!(tree.move_focus(FocusDir::Prev).as_deref(), Some("ok"));
+    assert_eq!(
+        tree.set_current("list").expect_err("outside trap"),
+        FocusError::Trapped("list".to_owned())
+    );
+    assert_eq!(tree.focusable_order(), vec!["ok", "cancel"]);
+
+    tree.end_modal(Some("detail"), None);
+    assert_eq!(tree.trap(), None);
+    assert_eq!(tree.current(), Some("detail"));
+    assert_eq!(tree.focusable_order(), vec!["list", "row-1", "row-2", "detail"]);
+}
+
+#[test]
+fn nested_modals_trap_and_unwind_to_the_invoker() {
+    let mut tree = tree_with_dialog();
+    tree.add_owned("yes", "root", true, Some("confirm")).expect("yes");
+    tree.add_owned("no", "root", true, Some("confirm")).expect("no");
+    tree.set_current("row-1").expect("invoker");
+
+    assert!(tree.begin_modal("dialog"));
+    tree.set_current("cancel").expect("dialog control");
+    assert!(tree.begin_modal("confirm"));
+    assert_eq!(tree.trap(), Some("confirm"));
+    assert_eq!(tree.current(), Some("yes"));
+
+    tree.end_modal(Some("cancel"), Some("dialog"));
+    assert_eq!(tree.trap(), Some("dialog"));
+    assert_eq!(tree.current(), Some("cancel"));
+
+    tree.end_modal(Some("row-1"), None);
+    assert_eq!(tree.trap(), None);
+    assert_eq!(tree.current(), Some("row-1"));
+}
+
+#[test]
+fn modal_without_owned_controls_leaves_focus_and_trap_unchanged() {
+    let mut tree = tree();
+    tree.set_current("list").expect("list");
+    assert!(!tree.begin_modal("plain"));
+    assert_eq!(tree.trap(), None);
+    assert_eq!(tree.current(), Some("list"));
+}

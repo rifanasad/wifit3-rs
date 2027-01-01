@@ -32,10 +32,11 @@ pub use events::{
 };
 pub use focus::{BindError, FocusDir, FocusError, FocusTree, KeyBinding, KeyMap};
 pub use headless::{HeadlessBackend, run_headless};
-pub use modal::{ModalError, ModalId, ModalOutcome, ModalStack};
+pub use modal::{ModalDelivery, ModalError, ModalId, ModalOutcome, ModalStack};
 pub use router::{RouterError, ScreenRouter};
 pub use runtime::{
-    AppRuntime, Backend, ControlFlow, EventHandler, RunReport, RuntimeError, StepStatus,
+    AppRuntime, Backend, ControlFlow, EventHandler, MAX_EVENTS_PER_STEP, RunReport, RuntimeError,
+    StepStatus,
 };
 pub use screen::{Screen, ScreenError, ScreenSnapshot, ScreenTransition};
 pub use screens::{

@@ -144,3 +144,90 @@ fn quit_unmounts_all_mounted_screens_top_down() {
         vec!["mount:splash", "mount:focus", "unmount:focus", "unmount:splash"]
     );
 }
+
+#[derive(Default)]
+struct InFlightHandler {
+    log: Vec<String>,
+    in_flight: bool,
+    cancelled: bool,
+    modals_at_shutdown: usize,
+}
+
+impl EventHandler for InFlightHandler {
+    fn handle(&mut self, ctx: &mut Ctx<'_>, event: Event) -> ControlFlow {
+        match event {
+            Event::Action(action) if action == "start-import" => {
+                self.in_flight = true;
+                self.log.push("import:start".to_owned());
+                let _ = ctx.push_modal("import-progress");
+            }
+            Event::Action(action) if action == "quit" => return ControlFlow::Quit,
+            _ => {}
+        }
+        ControlFlow::Continue
+    }
+
+    fn on_screen_mount(
+        &mut self,
+        _ctx: &mut Ctx<'_>,
+        screen: &'static str,
+    ) -> Result<(), ScreenError> {
+        self.log.push(format!("mount:{screen}"));
+        Ok(())
+    }
+
+    fn on_screen_unmount(
+        &mut self,
+        _ctx: &mut Ctx<'_>,
+        screen: &'static str,
+    ) -> Result<(), ScreenError> {
+        self.log.push(format!("unmount:{screen}"));
+        Ok(())
+    }
+
+    fn on_shutdown(&mut self, ctx: &mut Ctx<'_>) -> Result<(), ScreenError> {
+        self.modals_at_shutdown = ctx.modal_depth();
+        if self.in_flight {
+            self.cancelled = true;
+            self.in_flight = false;
+            self.log.push("import:cancelled".to_owned());
+        }
+        self.log.push("shutdown".to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn shutdown_cancels_in_flight_work_and_closes_modals_before_unmount() {
+    let (tx, rx) = event_channel(8);
+    let mut runtime = AppRuntime::new(
+        InFlightHandler::default(),
+        ScreenRouter::new("vault").expect("router"),
+        FocusTree::new("root"),
+        KeyMap::new(),
+        ThemeRegistry::new(),
+        rx,
+        Duration::from_secs(3600),
+    );
+    let mut backend = HeadlessBackend::new();
+    runtime.step(&mut backend).expect("mount");
+
+    tx.send(Event::Action("start-import".to_owned())).expect("start");
+    runtime.step(&mut backend).expect("import step");
+    assert!(runtime.handler().in_flight);
+    assert_eq!(runtime.modal_depth(), 1);
+
+    tx.send(Event::Action("quit".to_owned())).expect("quit");
+    let status = runtime.step(&mut backend).expect("quit step");
+    assert_eq!(status, StepStatus::Quit);
+    assert!(runtime.handler().cancelled, "in-flight work cancelled on shutdown");
+    assert!(!runtime.handler().in_flight);
+    assert_eq!(runtime.handler().modals_at_shutdown, 1, "handler sees open modal");
+    assert_eq!(runtime.modal_depth(), 0, "runtime closes modal stack on shutdown");
+    assert!(runtime.mounted_screens().is_empty());
+    assert_eq!(
+        runtime.handler().log,
+        vec!["mount:vault", "import:start", "import:cancelled", "shutdown", "unmount:vault"]
+    );
+    assert_eq!(backend.frames().last().expect("quit frame").modal_depth, 0);
+}

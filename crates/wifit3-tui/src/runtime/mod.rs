@@ -25,6 +25,11 @@ use crate::router::ScreenRouter;
 use crate::screen::ScreenTransition;
 use crate::theme::ThemeRegistry;
 
+/// Maximum number of application events drained per step. Bounding the drain
+/// keeps tick scheduling, modal delivery, presentation and quit handling fair
+/// while a producer floods the bounded channel.
+pub const MAX_EVENTS_PER_STEP: usize = 32;
+
 /// Runtime with framework state and a bounded event channel.
 pub struct AppRuntime<H> {
     handler: H,
@@ -115,18 +120,25 @@ impl<H: EventHandler> AppRuntime<H> {
         self.focus.current()
     }
 
+    /// Active modal focus trap scope, if any.
+    pub fn focus_trap(&self) -> Option<&str> {
+        self.focus.trap()
+    }
+
     /// Active theme registry.
     pub fn theme(&self) -> &ThemeRegistry {
         &self.theme
     }
 
-    /// Execute one iteration: drain events, poll modal results, run one tick
-    /// when due, then present the derived view.
+    /// Execute one iteration: drain up to [`MAX_EVENTS_PER_STEP`] events, poll
+    /// modal results, run one tick when due, then present the derived view.
     pub fn step(&mut self, backend: &mut dyn Backend) -> Result<StepStatus, RuntimeError> {
         self.reconcile_screens()?;
-        loop {
+        let mut drained = 0usize;
+        while drained < MAX_EVENTS_PER_STEP {
             match self.events.try_recv() {
                 Ok(event) => {
+                    drained += 1;
                     if self.dispatch(event)? == ControlFlow::Quit {
                         return self.quit_frame(backend);
                     }
@@ -247,17 +259,36 @@ impl<H: EventHandler> AppRuntime<H> {
     }
 
     fn quit_frame(&mut self, backend: &mut dyn Backend) -> Result<StepStatus, RuntimeError> {
+        self.cancel_in_flight()?;
         self.shutdown_screens()?;
         self.present(backend)?;
         Ok(StepStatus::Quit)
     }
 
+    /// Notify the handler to cancel in-flight work, then close any open modals
+    /// and restore the focus trap for whatever remains.
+    fn cancel_in_flight(&mut self) -> Result<(), RuntimeError> {
+        {
+            let Self { handler, router, modals, focus, keys, theme, .. } = self;
+            let mut ctx = Ctx { router, modals, focus, keys, theme };
+            handler.on_shutdown(&mut ctx)?;
+        }
+        while let Some((_, invoker)) = self.modals.pop_with_invoker() {
+            self.focus.end_modal(invoker.as_deref(), self.modals.top());
+        }
+        Ok(())
+    }
+
     /// Deliver all queued modal results; each becomes a `ModalResult` event and
-    /// removes its modal.
+    /// removes its modal, restoring focus to the modal's invoker.
     fn poll_modals(&mut self) -> Result<ControlFlow, RuntimeError> {
         let mut flow = ControlFlow::Continue;
-        while let Some((modal, outcome)) = self.modals.poll_results() {
-            if self.dispatch(Event::ModalResult { modal, outcome })? == ControlFlow::Quit {
+        while let Some(delivery) = self.modals.poll_results() {
+            self.focus.end_modal(delivery.invoker.as_deref(), self.modals.top());
+            if self
+                .dispatch(Event::ModalResult { modal: delivery.modal, outcome: delivery.outcome })?
+                == ControlFlow::Quit
+            {
                 flow = ControlFlow::Quit;
                 break;
             }

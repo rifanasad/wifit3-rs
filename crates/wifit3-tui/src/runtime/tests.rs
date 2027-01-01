@@ -45,6 +45,10 @@ impl EventHandler for RecordingHandler {
                 let _ = ctx.set_theme("plain");
                 ControlFlow::Continue
             }
+            Event::Action(action) if action == "focus-next" => {
+                ctx.focus_next(crate::focus::FocusDir::Next);
+                ControlFlow::Continue
+            }
             _ => ControlFlow::Continue,
         }
     }
@@ -214,6 +218,149 @@ fn unknown_navigation_surfaces_router_error() {
         error,
         RuntimeError::Router(crate::router::RouterError::UnknownScreen("nope"))
     ));
+}
+
+#[test]
+fn modal_traps_focus_and_restores_invoker_on_result() {
+    let (tx, rx) = crate::events::event_channel(16);
+    let mut keys = KeyMap::new();
+    keys.bind(Key::Char('m'), None, "push-modal").expect("push binding");
+    keys.bind(Key::Char('j'), None, "focus-next").expect("focus binding");
+    keys.bind(Key::Char('y'), None, "submit-modal").expect("submit binding");
+    let mut focus = FocusTree::new("root");
+    focus.add("list", "root", true).expect("list");
+    focus.add("detail", "root", true).expect("detail");
+    focus.add_owned("ok", "root", true, Some("confirm")).expect("ok");
+    focus.add_owned("cancel", "root", true, Some("confirm")).expect("cancel");
+    focus.set_current("list").expect("invoker");
+    let mut runtime = AppRuntime::new(
+        RecordingHandler::default(),
+        ScreenRouter::new("splash").expect("splash router"),
+        focus,
+        keys,
+        ThemeRegistry::new(),
+        rx,
+        Duration::from_secs(3600),
+    );
+    let mut backend = HeadlessBackend::new();
+
+    tx.send(Event::Key(KeyEvent::new(Key::Char('m')))).expect("push");
+    runtime.step(&mut backend).expect("push step");
+    assert_eq!(runtime.focus_trap(), Some("confirm"));
+    assert_eq!(runtime.current_focus(), Some("ok"));
+
+    tx.send(Event::Key(KeyEvent::new(Key::Char('j')))).expect("next");
+    runtime.step(&mut backend).expect("next step");
+    assert_eq!(runtime.current_focus(), Some("cancel"), "traversal stays in modal");
+
+    tx.send(Event::Key(KeyEvent::new(Key::Char('y')))).expect("submit");
+    runtime.step(&mut backend).expect("submit step");
+    assert_eq!(runtime.modal_depth(), 0);
+    assert_eq!(runtime.focus_trap(), None);
+    assert_eq!(runtime.current_focus(), Some("list"), "invoker focus restored");
+    assert!(
+        runtime
+            .handler()
+            .events
+            .iter()
+            .any(|event| matches!(event, Event::ModalResult { modal: "confirm", .. }))
+    );
+}
+
+#[test]
+fn event_flood_is_budgeted_and_ticks_keep_running() {
+    let (tx, rx) = crate::events::event_channel(64);
+    let mut runtime = AppRuntime::new(
+        RecordingHandler::default(),
+        ScreenRouter::new("splash").expect("splash router"),
+        FocusTree::new("root"),
+        KeyMap::new(),
+        ThemeRegistry::new(),
+        rx,
+        Duration::ZERO,
+    );
+    let mut backend = HeadlessBackend::new();
+    for index in 0..64 {
+        tx.send(Event::Action(format!("noise-{index}"))).expect("flood");
+    }
+
+    runtime.step(&mut backend).expect("flood step 1");
+    let events = runtime.handler().events.clone();
+    assert_eq!(events.len(), MAX_EVENTS_PER_STEP + 1);
+    assert!(matches!(events.last(), Some(Event::Tick(tick)) if tick.id == 1));
+    assert!(events[..MAX_EVENTS_PER_STEP].iter().all(|event| matches!(event, Event::Action(_))));
+
+    runtime.step(&mut backend).expect("flood step 2");
+    let events = runtime.handler().events.clone();
+    assert_eq!(events.len(), 2 * MAX_EVENTS_PER_STEP + 2);
+    assert!(matches!(events.last(), Some(Event::Tick(tick)) if tick.id == 2));
+    assert_eq!(backend.frames().len(), 2, "presentation still runs every step");
+
+    runtime.step(&mut backend).expect("drained step");
+    let events = runtime.handler().events.clone();
+    assert_eq!(events.len(), 2 * MAX_EVENTS_PER_STEP + 3);
+    assert!(matches!(events.last(), Some(Event::Tick(tick)) if tick.id == 3));
+}
+
+#[test]
+fn modal_result_and_quit_are_not_starved_by_event_flood() {
+    let (tx, rx) = crate::events::event_channel(64);
+    let mut keys = KeyMap::new();
+    keys.bind(Key::Char('m'), None, "push-modal").expect("push binding");
+    keys.bind(Key::Char('y'), None, "submit-modal").expect("submit binding");
+    let mut runtime = AppRuntime::new(
+        RecordingHandler::default(),
+        ScreenRouter::new("splash").expect("splash router"),
+        FocusTree::new("root"),
+        keys,
+        ThemeRegistry::new(),
+        rx,
+        Duration::ZERO,
+    );
+    let mut backend = HeadlessBackend::new();
+    tx.send(Event::Key(KeyEvent::new(Key::Char('m')))).expect("push");
+    runtime.step(&mut backend).expect("push step");
+    assert_eq!(runtime.modal_depth(), 1);
+
+    for index in 0..40 {
+        tx.send(Event::Action(format!("noise-{index}"))).expect("flood");
+    }
+    tx.send(Event::Key(KeyEvent::new(Key::Char('y')))).expect("submit");
+    runtime.step(&mut backend).expect("flood step 1");
+    assert_eq!(runtime.modal_depth(), 1, "submit is behind the budget");
+    runtime.step(&mut backend).expect("flood step 2");
+    assert_eq!(runtime.modal_depth(), 0, "modal result polled once submit drains");
+    assert!(
+        runtime
+            .handler()
+            .events
+            .iter()
+            .any(|event| matches!(event, Event::ModalResult { modal: "confirm", .. }))
+    );
+    let ticks =
+        runtime.handler().events.iter().filter(|event| matches!(event, Event::Tick(_))).count();
+    assert_eq!(ticks, 3, "tick runs on every step despite the flood");
+
+    let (tx, rx) = crate::events::event_channel(64);
+    let mut runtime = AppRuntime::new(
+        RecordingHandler::default(),
+        ScreenRouter::new("splash").expect("splash router"),
+        FocusTree::new("root"),
+        KeyMap::new(),
+        ThemeRegistry::new(),
+        rx,
+        Duration::ZERO,
+    );
+    let mut backend = HeadlessBackend::new();
+    for index in 0..40 {
+        tx.send(Event::Action(format!("noise-{index}"))).expect("flood");
+    }
+    tx.send(Event::Action("quit".to_owned())).expect("quit");
+    let report = runtime.run(&mut backend, 4).expect("run");
+    assert!(report.quit, "quit behind a flood still terminates");
+    assert_eq!(report.steps, 2);
+    // 40 noise events + one tick on the first step + quit on the second step.
+    assert_eq!(runtime.handler().events.len(), 42);
 }
 
 #[test]

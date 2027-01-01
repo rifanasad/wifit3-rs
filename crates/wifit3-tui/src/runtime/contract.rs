@@ -83,4 +83,11 @@ pub trait EventHandler {
     ) -> Result<(), ScreenError> {
         Ok(())
     }
+
+    /// Called once when the runtime is shutting down while work may still be
+    /// in flight (bring-up, import, capture, tool launch). Handlers cancel or
+    /// detach background operations here before screens unmount.
+    fn on_shutdown(&mut self, _ctx: &mut Ctx<'_>) -> Result<(), ScreenError> {
+        Ok(())
+    }
 }

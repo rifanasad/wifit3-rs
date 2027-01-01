@@ -38,9 +38,14 @@ pub struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
-    /// Push a modal on top. Fails if it is already open.
+    /// Push a modal on top, saving the current focus as its invoker. When the
+    /// modal owns focusable controls they become the active focus trap.
+    /// Fails if it is already open.
     pub fn push_modal(&mut self, id: ModalId) -> Result<(), ModalError> {
-        self.modals.push(id)
+        let invoker = self.focus.current().map(str::to_owned);
+        self.modals.push_with_invoker(id, invoker)?;
+        self.focus.begin_modal(id);
+        Ok(())
     }
 
     /// Deliver a result to a modal; the runtime polls it and removes the modal.
@@ -48,9 +53,12 @@ impl<'a> Ctx<'a> {
         self.modals.dismiss(id, outcome)
     }
 
-    /// Remove the top modal without a result.
+    /// Remove the top modal without a result, restoring the focus trap and
+    /// invoker focus.
     pub fn pop_modal(&mut self) -> Option<ModalId> {
-        self.modals.pop()
+        let (id, invoker) = self.modals.pop_with_invoker()?;
+        self.focus.end_modal(invoker.as_deref(), self.modals.top());
+        Some(id)
     }
 
     /// Topmost modal id, if any.
