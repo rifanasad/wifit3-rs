@@ -1808,7 +1808,7 @@ _Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [519689
 | Phase 8 — Vault, jobs and external-tool adapters | **Complete** | Branch `phase8-vault` (PR #3), batches 1–4 (§41.8). Batch 1: the offline `crack/` surface (native PTW WEP cracker, default PSKs, SSID variants/wordlist reading) + the 63-test handshake-crackability oracle suite. Batch 2: `wifit3-vault` core — `VaultTool` contract, shared cracking queue/state machine, built-in CPU + SAE crackers, `JobManager` over the `VaultAccess` trait (jobs.json with legacy fields, reconcile, submit/poll/actions, cracked-key persistence). Batch 3a/3b: external adapters — Hashcat (explicit-argument-vector process, status-json log, potfile keys, named-pipe keypresses, quit-grace kill escalation) and Hashtopolis (User API + JSON:API v2 client over an injectable transport, hand-rolled HTTP/1.1, background worker, ADOPTABLE re-attach). Batch 4: auto-crack wiring — the `_auto_crack`/`_auto_crack_sae` triggers cross the crate boundary as `AutoCrackRequest`s over an mpsc channel (manager owns the Vault; the reverse edge would cycle), drained at the top of `poll_jobs` with the tool-side gates. Exit criteria met: known vectors pass; cancellation/cleanup passes (stop/skip/pause, quit escalation, zombie reaping, stop-archives, jobs-dir file cleanup); absent optional tools degrade to precise errors; no external tool is misrepresented as embedded. Final CI run 52147758445 (commit `498c1cc`) green on all 7 jobs; vault 180 + storage 346 tests. |
 | Phase 9 — Audit workflow orchestration | **Complete** | PR #4 merged to `main` as merge commit `ed32ff9` (2026-12-30); branch `phase9-campaigns` (80 commits). All campaign families ported in batches 1–19 (§41.9): EvilTwin (`eviltwin::{punter,fake_ap,campaign}`), Enterprise/EAP (`eap::*` 13 modules + `enterprise::{responder,campaign}`, TLS as injectable `TlsBridge` seam with typed gap `CertError::NoTlsStack`), Captive Portal (`portal::*` incl. `netstack` 9 modules), WPS PIN/PBC/lock/pixie, WEP/SAE/PMKID workflows, reporting. Audit registers regenerated (67 audit + 95 asset + 1 registry files, `--check` pass); `migration/feature-parity.csv` records the new families. Local `wifit3-audit` 452 tests green (443 unit + 9 evil twin integration). CI run 52833907033 on commit `e3c9dec` green on all 7 jobs; post-merge CI run on `ed32ff9` green. Two-lineage composite decision record added to §34.2. |
 | Phase 10 — Platform setup | **Complete** (merged `cbac691`, PR #7) | Batches 10.1–10.5 (§42.1): typed `DeviceManager`/`DeviceWatch`/bringup over injectable `UsbBackend` (sysfs + Termux, 49 fault-injection tests); per-OS `Setup` capability seams (`SetupTermux` supported, `SetupLinux` udev+blacklist via pkexec/sudo, `SetupWindows`/`SetupMacOS`/ZeroCD/PnP typed gaps with `CapabilityReport` reasons); capability matrix `migration/platform-matrix.md` §5 + `docs/USB-ANDROID.md` §5–6; `PHASE10_FEATURES` register (8 `partial-phase-10`, ZeroCD/PnP `not-started` typed gaps); CI 7/7 green (run `53047123957`); two CI findings fixed in-lane (`a142a56` needless_return, `3740ef7` platform override flaky) + peap flake on main (`3b01c09`). |
-| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation (worktree `phase11-tui` tip `49ef056`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals, 159 tests; render backend deferred pending dependency decision); Phase 12 dev-tools (worktree `phase12-tooling` tip `23eeea2`: `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity, 143+40 tests, PR #6 CI green); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
+| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation (worktree `phase11-tui` tip `49ef056`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals, 159 tests; render backend deferred pending dependency decision); Phase 12 dev-tools (worktree `phase12-tooling` tip `c1922ad`: `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` with 39/39 mirrored cases + 8 contract tests, 87 fingerprint + 143 devtools tests; ledger `7ac982d`); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
 | Phases 4–6 | **Blocked on G2 hardware** | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. Driver bring-up waits for G2 hardware sign-off (real USB adapter in Termux, plan §40). With Phases 0–3, 7, 8, 9 complete, only the G2-independent queue (10–13) plus Phase 14 cutover planning remains. |
 | Phase 14 | Pending (after 10–13 + drift resolution) | Cutover cannot start until the two-lineage drift (§34.2 decision record) has a chosen canonical reference, the feature ledger is fully accounted for, hardware evidence exists, and migration owners approve. |
 
@@ -3350,7 +3350,26 @@ Execution log (branch `phase12-tooling`, local evidence; ledger on `main`):
   `GeneratorError::MalformedBitWidth` replaces the Python `ValueError` crash,
   `str::lines` vs `splitlines` exotic boundary gap, network download and Python
   source emission intentionally not ported (pure library API taking feed text).
-- Common typed differences across batch 12.1–12.5: tshark replaced by native
+- `c1922ad` — batch 12.6: LIVE `scripts/id/frame.py` (sha `d95f3d67`, identical to
+  baseline) ported to `wifit3-fingerprint::frame` (IE allowlist/vocab, lossless
+  decoder, recursive IE walk + `fmt`, diff semantics, vendor OUI lookup via the
+  generated `oui_index`); `scripts/id/test_frame.py` (sha `9a052ada`, identical
+  to baseline) replaced by tests — all 39/39 LIVE cases mirrored name-exact
+  (`test_` prefix stripped) in `frame/tests.rs` plus 8 contract tests
+  (`tests/frame_contract.rs`). Parity oracle: 62 crafted frames render diff 0
+  vs LIVE Python `frame.py` before the module split. Verified on isolated
+  checkout `c1922ad`: fingerprint 44 lib + 8 contract + 35 `phase3_id` = 87
+  passed, devtools 143 passed, protocol suite green, `cargo fmt --check`,
+  `cargo clippy -p wifit3-fingerprint --all-targets --all-features -- -D
+  warnings`, policy and MSRV greps clean. New deps: `thiserror` +
+  `wifit3-protocol` (workspace-only, no downloads). Reuses
+  `wifit3_protocol::wsc::tlv::parse_tlvs` + `iter_information_elements` — no
+  protocol code added. Typed deltas vs Python: `FrameError::TooShortFrame` Err
+  instead of `None`, deterministic walk-order diff (Python set order), `u64`
+  integer bound, rate `:g` exact-half emulation, `String` dict keys. Ledger
+  `main` `7ac982d` (`PHASE12_TOOL_PORTS`: `id/frame.py` ported,
+  `id/test_frame.py` replace-by-test; registers 67/67).
+- Common typed differences across batch 12.1–12.6: tshark replaced by native
   pcapng readers (usbmon linktypes 189/220 only, EPB only), `SystemExit`
   replaced by typed errors, output through `io::Write` sinks instead of direct
   `print`.
