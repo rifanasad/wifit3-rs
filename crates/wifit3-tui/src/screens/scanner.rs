@@ -13,6 +13,26 @@ use crate::widgets::{EncryptionType, ScanFilter};
 pub use super::scanner_sort::SortColumn;
 use super::scanner_sort::{compare, move_selected, next_power};
 
+/// Baseline `STALE_DURATION_S`: an AP whose age exceeds this is dimmed stale.
+#[allow(dead_code)]
+pub const STALE_DURATION_S: f64 = 10.0;
+/// Baseline `EVICT_DURATION_S`: an AP at least this old is dropped from the
+/// table unless it is the focused BSSID (baseline `_evict_expired_aps`).
+pub const EVICT_DURATION_S: f64 = 30.0;
+/// Bound on stored nicknames so the map cannot grow without limit.
+pub const MAX_NICKNAMES: usize = 64;
+
+/// Age of `ap` in seconds; negative ages clamp to 0.
+pub fn ap_age(ap: &AccessPoint, now: f64) -> f64 {
+    (now - ap.last_seen).max(0.0)
+}
+
+/// Stale dimming rule (baseline `is_stale = age > STALE_DURATION_S`).
+#[allow(dead_code)]
+pub fn is_stale(ap: &AccessPoint, now: f64) -> bool {
+    ap_age(ap, now) > STALE_DURATION_S
+}
+
 const BINDINGS: &[(Key, &str)] = &[
     (Key::Up, "scanner:prev"),
     (Key::Down, "scanner:next"),
@@ -106,12 +126,19 @@ impl ScannerScreen {
     pub fn set_nickname(&mut self, bssid: Bssid, nickname: Option<&str>) {
         match nickname {
             Some(name) if !name.is_empty() => {
+                if !self.nicknames.contains_key(&bssid) && self.nicknames.len() >= MAX_NICKNAMES {
+                    return;
+                }
                 self.nicknames.insert(bssid, name.to_string());
             }
             _ => {
                 self.nicknames.remove(&bssid);
             }
         }
+    }
+
+    pub fn nickname(&self, bssid: &Bssid) -> Option<&str> {
+        self.nicknames.get(bssid).map(String::as_str)
     }
 
     pub fn sort_column(&self) -> SortColumn {
@@ -157,6 +184,38 @@ impl ScannerScreen {
             return None;
         }
         rows.get(self.selected.min(rows.len() - 1)).copied()
+    }
+
+    /// Evict APs that reached `EVICT_DURATION_S`, keeping the BSSID in `keep`
+    /// (the focused target). Mirrors baseline `_evict_expired_aps`; returns
+    /// the number of APs dropped.
+    pub fn evict_expired(&mut self, now: f64, keep: Option<&Bssid>) -> usize {
+        let mut to_drop: Vec<Bssid> = Vec::new();
+        for (bssid, ap) in self.aps.iter() {
+            if ap_age(ap, now) < EVICT_DURATION_S {
+                continue;
+            }
+            let protected = keep.is_some_and(|kept| kept == bssid);
+            if !protected {
+                to_drop.push(*bssid);
+            }
+        }
+        for bssid in &to_drop {
+            self.aps.remove(bssid);
+            self.nicknames.remove(bssid);
+        }
+        if !to_drop.is_empty() {
+            self.clamp_selection();
+        }
+        to_drop.len()
+    }
+
+    /// Refresh the table: evict expired APs while protecting the currently
+    /// selected AP, then clamp the selection.
+    pub fn refresh(&mut self, now: f64) -> usize {
+        let keep = self.selected_ap().map(|ap| ap.bssid);
+        let keep = keep.as_ref();
+        self.evict_expired(now, keep)
     }
 
     fn clamp_selection(&mut self) {
@@ -254,10 +313,11 @@ impl Screen for ScannerScreen {
         ));
         for (index, ap) in rows.iter().enumerate() {
             let cursor = if index == self.selected { ">" } else { " " };
+            let ssid = ap.ssid.as_deref().unwrap_or("<hidden>");
             snapshot = snapshot.with_line(format!(
                 "{cursor} {} {} ch{} sig{} [{}]",
                 ap.bssid,
-                ap.ssid.as_deref().unwrap_or("<hidden>"),
+                ssid,
                 ap.channel.get(),
                 ap.signal(),
                 EncryptionType::from_ap(ap).label()
@@ -266,3 +326,6 @@ impl Screen for ScannerScreen {
         snapshot
     }
 }
+
+#[cfg(test)]
+mod tests;
