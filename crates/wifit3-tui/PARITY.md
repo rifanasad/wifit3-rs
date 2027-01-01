@@ -58,7 +58,13 @@ top-level screens additionally have runtime integration tests under
 
 - **Baseline:** `ScannerView` (live AP table, sort, filters, selection, Focus/Vault
   transitions, AP eviction).
-- **Parity:** 9-column sort, sort direction, encryption/power/hide-silenced
+- **Parity:** 9-column sort with the baseline's direction-baked comparator keys
+  (`scanner_sort.rs`: blanks sink in both directions, the stronger signal wins
+  ties, WPS version rank, raw-string ENCRYPT ordering, bssid final tie-break),
+  the headless `APRow` row model + `APTable` diff engine (`scanner/rows.rs`,
+  `scanner/diff.rs`: drop/arrive/change reporting with per-column cell
+  invalidation from the COLUMNS field lists, established-order reindex, cursor
+  clamp + fallback), sort direction, encryption/power/hide-silenced
   filters, channel filter, nickname text search, selection clamp, Focus entry on
   a selected AP, AP eviction with baseline timings (`STALE_DURATION_S=10`,
   `EVICT_DURATION_S=30`, focused BSSID protected), bounded nickname map, and the
@@ -69,10 +75,16 @@ top-level screens additionally have runtime integration tests under
   `evict_expired(now, …)`) instead of a wall-clock timer; stale dimming is a
   predicate (`is_stale`) consumed by the render lane, not painted here; the
   ENCRYPT cell's colour palette is a semantic `Actionability` enum the render
-  lane maps to theme roles, and the baseline's `muted` parameter is dropped.
+  lane maps to theme roles, and the baseline's `muted` parameter is dropped;
+  `APRow` fields the AccessPoint does not carry (clients count, capture
+  badges, nickname/guessid, silenced, beacon_flash) arrive via `RowExtras`
+  from the screen lane, and the table's row map is a `BTreeMap` so lookups
+  are deterministic.
 - **Evidence:** `screens::tests::scanner::*` (3), `screens::scanner::tests::*`
   (5: ap_age/is_stale, evict keep/drop, refresh protection, nickname cap),
-  `screens::encryption_format::tests::*` (8).
+  `screens::scanner_sort::tests::*` (7 comparators),
+  `screens::scanner::rows::tests::*` (4), `screens::scanner::diff::tests::*`
+  (7), `screens::encryption_format::tests::*` (8).
 
 ## 3. focus — FocusScreen
 
