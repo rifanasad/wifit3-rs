@@ -24,9 +24,13 @@ pub fn is_stale(ap: &AccessPoint, now: f64) -> bool {
     ap_age(ap, now) > STALE_DURATION_S
 }
 
+mod diff;
+mod rows;
 mod screen;
 mod state;
 
+pub use diff::{APTable, RowChange, RowsReport};
+pub use rows::{APRow, Column, RowExtras};
 pub use state::ScannerScreen;
 
 #[cfg(test)]

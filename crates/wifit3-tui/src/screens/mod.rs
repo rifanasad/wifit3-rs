@@ -83,7 +83,9 @@ pub use log_band::LogBand;
 pub use packet_dashboard::{DashboardRow, PacketDashboard, dashboard_rows};
 pub use pmkid_log::{PmkidFail, PmkidLog};
 pub use portal_modal::{PortalConfig, PortalModal};
-pub use scanner::{ScannerScreen, SortColumn};
+pub use scanner::{
+    APRow, APTable, Column, RowChange, RowExtras, RowsReport, ScannerScreen, SortColumn,
+};
 pub use splash::{DeviceRow, DeviceState, SplashScreen};
 pub use tx_picker::{TxDevicePicker, TxDeviceRow};
 pub use vault::{VaultGroup, VaultScreen, VaultTab, matches_filter};
