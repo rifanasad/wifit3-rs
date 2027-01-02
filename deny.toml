@@ -1,8 +1,13 @@
 [graph]
+# plan §13.2 release matrix: audit every target CI builds (PR #9 completed
+# the matrix with windows-x64 MSVC + macos universal2 legs).
 targets = [
   "x86_64-unknown-linux-musl",
   "aarch64-unknown-linux-musl",
   "aarch64-linux-android",
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
 ]
 all-features = true
 

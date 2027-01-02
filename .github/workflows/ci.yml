@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -118,6 +119,24 @@ jobs:
           command: check
           arguments: --all-features
           rust-version: ${{ env.RUST_TOOLCHAIN }}
+      # plan §13.2 "attach licence notices": publish the per-dependency licence
+      # listing as an artifact (the embedded vendor licence texts ship inside
+      # the binary and are verified by the --smoke asset gates).
+      - name: Install cargo-deny (prebuilt) for the licence listing
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Generate dependency licence notices
+        run: |
+          set -euo pipefail
+          cargo deny list > dependency-licenses.txt
+          head -n 25 dependency-licenses.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-licenses
+          path: dependency-licenses.txt
+          if-no-files-found: error
+          retention-days: 14
 
   build:
     name: Build ${{ matrix.artifact }}
@@ -226,6 +245,18 @@ jobs:
           cp "$BIN_SRC" "dist/${{ matrix.artifact }}"
           chmod +x "dist/${{ matrix.artifact }}"
           (cd dist && sha256sum "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256")
+          # plan §13.3 build metadata: target triple, toolchain, commit SHA and
+          # build flags recorded alongside every artifact.
+          {
+            echo "artifact=${{ matrix.artifact }}"
+            echo "target=${{ matrix.target }}"
+            echo "toolchain=${RUST_TOOLCHAIN}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "cargo_flags=${CARGO_FLAGS}"
+            echo "profile=release"
+            echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "dist/${{ matrix.artifact }}.buildinfo"
+          cat "dist/${{ matrix.artifact }}.buildinfo"
 
       - name: Inspect artifact
         if: runner.os == 'Linux'
@@ -343,6 +374,17 @@ jobs:
             target/x86_64-apple-darwin/release/wifit3
           chmod +x dist/wifit3-macos-universal
           (cd dist && sha256sum wifit3-macos-universal > wifit3-macos-universal.sha256)
+          # plan §13.3 build metadata (universal2 = two darwin triples + lipo).
+          {
+            echo "artifact=wifit3-macos-universal"
+            echo "target=universal2 (aarch64-apple-darwin + x86_64-apple-darwin)"
+            echo "toolchain=${RUST_TOOLCHAIN}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "cargo_flags=${CARGO_FLAGS}"
+            echo "profile=release"
+            echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > dist/wifit3-macos-universal.buildinfo
+          cat dist/wifit3-macos-universal.buildinfo
 
       - name: Inspect universal2 artifact
         run: |
@@ -369,5 +411,83 @@ jobs:
         with:
           name: wifit3-macos-universal
           path: dist/wifit3-macos-universal*
+          if-no-files-found: error
+          retention-days: 14
+
+  # plan §13.3: keep a source archive alongside the binary release assets.
+  source-archive:
+    name: Source archive
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create source archive + checksum
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          SHORT="${SHA:0:12}"
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="wifit3-${SHORT}/" -o "dist/wifit3-source-${SHORT}.tar.gz" HEAD
+          (cd dist && sha256sum "wifit3-source-${SHORT}.tar.gz" > "wifit3-source-${SHORT}.tar.gz.sha256")
+          cat dist/*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wifit3-source
+          path: dist/wifit3-source-*
+          if-no-files-found: error
+          retention-days: 14
+
+  # plan §13.2 "verify tag/version" + §27 "tag gate reads same source": a v*
+  # tag must equal the workspace version; build metadata after '+' is ignored
+  # (tag v0.9.0 matches version 0.9.0+termux.1).
+  tag-version:
+    name: Tag matches version gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tag == Cargo.toml workspace version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#v}"
+          RAW="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          VERSION="${RAW%%+*}"
+          echo "tag=$TAG version=$VERSION (raw=$RAW)"
+          test "$TAG" = "$VERSION"
+
+  # Phase 13 "SBOM/licence review": CycloneDX SBOM from the pinned lockfile.
+  sbom:
+    name: SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Install cargo-cyclonedx (prebuilt, pinned for reproducibility)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx@0.5.10
+      - name: Generate CycloneDX SBOM from Cargo.lock
+        run: |
+          set -euo pipefail
+          # 0.5.x may name the output differently per format/version; normalise
+          # whatever it writes to sbom.cdx.json and keep full diagnostics.
+          cargo cyclonedx --format json || cargo cyclonedx
+          echo "--- workspace files after generation ---"
+          ls -la
+          SBOM="$(find . -maxdepth 1 \( -name 'sbom*' -o -name '*.cdx.*' \) -type f | head -n 1 || true)"
+          if [ -z "$SBOM" ]; then
+            echo "NO SBOM FILE FOUND after cargo cyclonedx"
+            exit 1
+          fi
+          echo "found: $SBOM"
+          cp "$SBOM" sbom.cdx.json
+          sha256sum sbom.cdx.json > sbom.cdx.json.sha256
+          head -c 300 sbom.cdx.json; echo
+          cat sbom.cdx.json.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json*
           if-no-files-found: error
           retention-days: 14
