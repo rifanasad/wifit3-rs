@@ -7,7 +7,7 @@
 
 use std::io;
 
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, Cell};
 
 #[cfg(test)]
 mod tests;
@@ -74,15 +74,18 @@ impl TerminalOps for CrosstermOps {
 
     fn draw(&mut self, buf: &Buffer) -> io::Result<()> {
         use ratatui::backend::Backend;
-        // ratatui 0.29's Backend::draw consumes an (x, y, &Cell) iterator;
-        // walk the buffer's own area so only rendered cells are presented.
-        let area = buf.area;
-        let cells = (area.top()..area.bottom())
-            .flat_map(move |y| (area.left()..area.right()).map(move |x| (x, y, &buf[(x, y)])));
-        self.backend.draw(cells)?;
+        self.backend.draw(buffer_cells(buf))?;
         self.backend.flush()?;
         Ok(())
     }
+}
+
+/// The `(x, y, &Cell)` iterator ratatui 0.29's `Backend::draw` consumes,
+/// walking the buffer's own area so only rendered cells are presented.
+pub fn buffer_cells<'a>(buf: &'a Buffer) -> impl Iterator<Item = (u16, u16, &'a Cell)> + 'a {
+    let area = buf.area;
+    (area.top()..area.bottom())
+        .flat_map(move |y| (area.left()..area.right()).map(move |x| (x, y, &buf[(x, y)])))
 }
 
 /// RAII guard: activates a terminal session (raw mode, then alternate
