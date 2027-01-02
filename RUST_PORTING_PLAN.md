@@ -3575,23 +3575,41 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   available without hardware. 4 tests (tui **363**); workspace **2176/0**;
   CI run 53328023404 all green; on-device pty smoke PASS. **The v/k/j/y
   selection + copy loop is now visible and usable on a real terminal.**
-- Phase 11 open gaps (not claimed complete): 11.2 render backend — DONE
-  through increments 1–8 (PRs #11–#17, #20): render seam + splash mapping,
-  crossterm terminal adapter (TerminalGuard RAII + rollback), runtime wiring
-  (event pump + resize flow), per-screen frame layer (ContentSource seam,
-  modal overlay, golden + ANSI fixtures), TuiApp content mappings for every
-  registered screen (incl. clients/vault bodies, increment 7), the session
-  wiring + `--tui` binary entry (increment 6: guard → pump → backend →
-  runtime → restore, headless-injectable; non-TTY failure verified
-  graceful; real-terminal pty e2e in PR #19), and the log-widgets parity
-  (increment 8: selectable log + clipboard seam — PARITY 18/18 screens
-  ported). Remaining 11.2 item: the WiFFy assistant animation (ansi-art
-  playback). Batch 11.6 items (§28.3 colorless/16-color usability, cancel
-  seam, event-flood gates, `PARITY.md`, binding-action coverage) remain as
-  merged. The module split is complete — batch 11.6 brought every
-  wifit3-tui production file under the 250 LOC guideline; the
-  `device-dialogs` models are ported (`PARITY.md` §16) and their modals
-  render through the frame-layer overlay.
+- `b3487b1`, `5883ef6` — 11.2 increment 10 (WiFFy assistant animation, PR #22):
+  the last open 11.2 item. `widgets/wiffy.rs` ports the baseline's
+  `wiffy.py` + `ansi_art.py` presentation: `WiffyState` (Idle / ChatOne /
+  ChatTwo / NoChat — one embedded `.ans` frame each) + `WiffyPlayer`
+  (deterministic four-frame cycle advanced by runtime ticks; `set_state`
+  for the baseline's chat-bubble switches). `render_plain` strips every CSI
+  sequence so the block-element shape (U+2500..=U+259F) survives on
+  colorless/16-color terminals (ADR-0003). Wired: `TuiApp` owns the player
+  and advances it on `Event::Tick`; the `theme-widgets` content mapping
+  renders the state header + colorless frame. Typed difference: baseline
+  timing machine unavailable at the pin → one-frame-per-tick cycle;
+  truecolor shading dropped, `Role` palette stays the chrome color source.
+  8 tests (tui **371**); workspace **2184/0**; clippy 0; fmt; policy clean;
+  CI run 53331259459 all green; on-device pty smoke PASS. **The 11.2
+  deferred list is fully closed.**
+- Phase 11 open gaps (not claimed complete): 11.2 render backend — **DONE**
+  through increments 1–10 (PRs #11–#17, #20–#22): render seam + splash
+  mapping, crossterm terminal adapter (TerminalGuard RAII + rollback),
+  runtime wiring (event pump + resize flow), per-screen frame layer
+  (ContentSource seam, modal overlay, golden + ANSI fixtures), TuiApp
+  content mappings for every registered screen (incl. clients/vault
+  bodies, increment 7), the session wiring + `--tui` binary entry
+  (increment 6: guard → pump → backend → runtime → restore,
+  headless-injectable; non-TTY failure verified graceful; real-terminal pty
+  e2e in PR #19), the log-widgets parity (increment 8: selectable log +
+  clipboard seam — PARITY 18/18 screens ported), the live log surface
+  (increment 9: campaign/error seeding + focus-body render + toast), and
+  the WiFFy assistant animation (increment 10: tick-driven four-frame
+  cycle, colorless render). Batch 11.6 items (§28.3 colorless/16-color
+  usability, cancel seam, event-flood gates, `PARITY.md`, binding-action
+  coverage) remain as merged. The module split is complete — batch 11.6
+  brought every wifit3-tui production file under the 250 LOC guideline;
+  the `device-dialogs` models are ported (`PARITY.md` §16) and their
+  modals render through the frame-layer overlay. **No non-blocked port
+  work remains; every open item now awaits an owner decision (see §42.5).**
 
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
