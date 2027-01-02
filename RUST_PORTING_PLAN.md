@@ -1794,7 +1794,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2027-01-01 (Phases 0–3 and 7–10 merged to `main` through `5b547f5`; Phase 11 on branch `phase11-tui` @ `e21b592` (PR #5) with batch 11.6 parity gates + module split complete (all wifit3-tui production files under 250 LOC) + DeviceDialogs + EAPOL aggregator + PMKID log + ENCRYPT-cell models + AP-table sort comparators + APRow/diff engine + focus guard chain/counting/status-headlines/identity rows + PBC-ignore reasons ported (baseline UI inventory fully triaged); Phase 12 on branch `phase12-tooling` @ `63276ba` (PR #6) with batches 12.1–12.7 and P12.5 docs complete; Phases 4–6 blocked on G2)._
+_Last updated: 2027-01-02 (**Phases 0–3, 7–12 AND Phase 11 merged to `main`** — PR #5 (`abcb38f`) landed the full TUI port (dep-free runtime + 18 headless screens + batch 11.6 parity gates + module split + deepening ports + property tests, 306 crate tests); infrastructure PRs merged: #8 manifest hygiene (`b895dbc`), #9 complete §13.2 release matrix — linux x64/arm64 musl, android NDK, windows MSVC, macos universal2, all 9 CI legs green (`25b4426`), #10 Phase 13 packaging gates — tag/version gate, CycloneDX SBOM, licence-notice artifact, buildinfo sidecars, source archive, deny targets extended (`5769bf9`); **Phase 11.2 render backend STARTED** on branch `phase11-render` (PR #11): ratatui 0.29 seam (`render::buffer_lines` + splash mapping, headless Buffer tests) — crates.io fetch unblocked the offline-cache blocker; Phases 4–6 still blocked on G2 hardware; Phase 13.1 firmware canonical set still owner-pending)._
 
 ### 41.1 Phase status
 
