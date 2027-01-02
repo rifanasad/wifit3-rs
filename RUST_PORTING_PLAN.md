@@ -3430,6 +3430,23 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   `.local/share/opencode/worktree/7518b9/` root and commits land
   immediately after the first green gate; stale merged worktrees/targets
   pruned (disk back to 87%, 14G free).
+- `a1e3d9e`, `854fcff` — 11.2 increment 3 (runtime wiring, PR #13):
+  `render/event_pump.rs` (the `EventPoller` seam + `CrosstermEventPoller` +
+  pure crossterm→runtime conversion — Ctrl/Alt-baked keys, F-keys,
+  navigation, `Resize(columns, rows)` → `Event::Resize{width, height}` —
+  and `spawn_event_pump` forwarding until the channel closes or polling
+  fails) + `render/terminal_backend.rs` (`TerminalBackend<Ops>` implements
+  the runtime `Backend` contract: per-frame size re-query, minimal chrome
+  frame — screen · focus · modals · theme header plus the modal/stack
+  detail line — through `TerminalOps::draw`, failures mapped to
+  `RuntimeError::BackendPresent`). 9 tests (tui 324) including two
+  end-to-end wiring tests (pump→channel→runtime quit with a deterministic
+  Arc/AtomicBool handshake). CI run 53280898393: **all 12 jobs green** —
+  the first full run of the packaging workflow (Source archive + SBOM
+  green; tag-version correctly skipped off-tag). Merged `854fcff`. The
+  AppRuntime now has its complete headless-testable terminal path; the
+  remaining 11.2 work is per-screen widget mappings over the chrome frame,
+  ANSI/snapshot fixtures and resize/reflow.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
