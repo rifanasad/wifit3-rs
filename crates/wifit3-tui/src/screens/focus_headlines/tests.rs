@@ -4,7 +4,7 @@
 
 use super::*;
 use wifit3_types::Bssid;
-use wifit3_types::dot11::{AKM_OWE, ENTERPRISE_AKM_SUITES};
+use wifit3_types::dot11::{AKM_OWE, AKM_PSK, AKM_SAE, ENTERPRISE_AKM_SUITES};
 use wifit3_types::{EapolHandshake, HandshakeMessage, MacAddress};
 
 fn ap() -> AccessPoint {
@@ -176,5 +176,230 @@ fn unsupported_akm_and_default_listening() {
     assert_eq!(
         status_headlines(&legacy, &inputs()),
         vec!["● Listening for handshake + PMKID", "passive: deauth a client to force a handshake"]
+    );
+}
+
+struct ShapeCase {
+    name: &'static str,
+    ap: AccessPoint,
+    expected: &'static [&'static str],
+    /// 802.1X/OWE states are reported before credentials and silenced.
+    guard_first: bool,
+    /// Tail line paired with a known-PSK badge.
+    psk_tail: &'static str,
+}
+
+fn shape_cases() -> Vec<ShapeCase> {
+    let mut cases = Vec::new();
+
+    let mut open = ap();
+    open.encryption = "OPEN".to_string();
+    cases.push(ShapeCase {
+        name: "open",
+        ap: open,
+        expected: &["● Open network: no handshake to capture"],
+        guard_first: false,
+        psk_tail: "● Listening for handshake + PMKID",
+    });
+
+    let mut wep = ap();
+    wep.encryption = "WEP".to_string();
+    cases.push(ShapeCase {
+        name: "wep",
+        ap: wep,
+        expected: &["● Listening for WEP IVs"],
+        guard_first: false,
+        psk_tail: "● Listening for handshake + PMKID",
+    });
+
+    let mut ent_wpa2 = ap();
+    ent_wpa2.akm_suites = vec![ENTERPRISE_AKM_SUITES[0]];
+    ent_wpa2.rsn_valid = true;
+    cases.push(ShapeCase {
+        name: "enterprise-wpa2",
+        ap: ent_wpa2,
+        expected: &["● WPA2/Enterprise: not yet supported"],
+        guard_first: true,
+        psk_tail: "",
+    });
+
+    let mut ent_wpa = ap();
+    ent_wpa.akm_suites = vec![ENTERPRISE_AKM_SUITES[0]];
+    cases.push(ShapeCase {
+        name: "enterprise-wpa",
+        ap: ent_wpa,
+        expected: &["● WPA/Enterprise: not yet supported"],
+        guard_first: true,
+        psk_tail: "",
+    });
+
+    let mut ent_wpa3 = ap();
+    ent_wpa3.akm_suites = vec![ENTERPRISE_AKM_SUITES[0]];
+    ent_wpa3.wpa3 = true;
+    cases.push(ShapeCase {
+        name: "enterprise-wpa3",
+        ap: ent_wpa3,
+        expected: &["● WPA3/Enterprise: not yet supported"],
+        guard_first: true,
+        psk_tail: "",
+    });
+
+    let mut ent_wpa3_tr = ap();
+    ent_wpa3_tr.akm_suites = vec![ENTERPRISE_AKM_SUITES[0]];
+    ent_wpa3_tr.wpa3 = true;
+    ent_wpa3_tr.transition_mode = true;
+    cases.push(ShapeCase {
+        name: "enterprise-wpa3-transition",
+        ap: ent_wpa3_tr,
+        expected: &["● WPA3/Enterprise transition: not yet supported"],
+        guard_first: true,
+        psk_tail: "",
+    });
+
+    let mut owe = ap();
+    owe.akm_suites = vec![AKM_OWE];
+    cases.push(ShapeCase {
+        name: "owe",
+        ap: owe,
+        expected: &["● OWE (Enhanced Open): Diffie-Hellman key, nothing to crack"],
+        guard_first: true,
+        psk_tail: "",
+    });
+
+    let mut wpa3_sae = ap();
+    wpa3_sae.wpa3 = true;
+    wpa3_sae.akm_suites = vec![AKM_SAE];
+    cases.push(ShapeCase {
+        name: "wpa3-sae",
+        ap: wpa3_sae,
+        expected: &["● WPA3/SAE: passive capture not applicable"],
+        guard_first: false,
+        psk_tail: "● Not yet supported: no crack path for this AKM",
+    });
+
+    let mut unsupported = ap();
+    unsupported.encryption = "WPA3".to_string();
+    unsupported.akm_suites = vec![AKM_SAE];
+    cases.push(ShapeCase {
+        name: "unsupported-akm",
+        ap: unsupported,
+        expected: &["● Not yet supported: no crack path for this AKM"],
+        guard_first: false,
+        psk_tail: "● Not yet supported: no crack path for this AKM",
+    });
+
+    let mut captured = ap();
+    captured.encryption = "WPA2".to_string();
+    captured.akm_suites = vec![AKM_PSK];
+    captured
+        .handshakes
+        .insert(MacAddress::parse("AA:BB:CC:DD:EE:FF").expect("mac"), handshake(vec![1, 2], true));
+    cases.push(ShapeCase {
+        name: "with-handshakes",
+        ap: captured,
+        expected: &["✓ Captured handshake ×1", "saved to captures"],
+        guard_first: false,
+        psk_tail: "● Listening for handshake + PMKID",
+    });
+
+    cases
+}
+
+fn assert_lines(actual: Vec<String>, expected: &[&str], context: &str) {
+    let expected: Vec<String> = expected.iter().map(|line| (*line).to_string()).collect();
+    assert_eq!(actual, expected, "{context}");
+}
+
+/// Headline determinism + precedence matrix over AP shapes
+/// (baseline `focus_model.py:332-423`): active campaign first, then
+/// enterprise/OWE, then recovered credentials, then silenced, then passive
+/// capture states.
+#[test]
+fn headline_determinism_and_precedence_matrix() {
+    for case in shape_cases() {
+        let case_ap = &case.ap;
+        let first = status_headlines(case_ap, &inputs());
+        let second = status_headlines(case_ap, &inputs());
+        assert_eq!(first, second, "{}: non-deterministic", case.name);
+        assert_lines(first, case.expected, &format!("{}: default", case.name));
+
+        // Active campaign headlines win outright, even an empty list.
+        let mut active = inputs();
+        active.active_headlines = Some(vec!["campaign busy".to_string()]);
+        assert_eq!(
+            status_headlines(case_ap, &active),
+            vec!["campaign busy"],
+            "{}: active override",
+            case.name
+        );
+        active.active_headlines = Some(Vec::new());
+        assert!(
+            status_headlines(case_ap, &active).is_empty(),
+            "{}: empty active override",
+            case.name
+        );
+
+        // Silenced: enterprise/OWE still wins; otherwise the silenced lines show.
+        let mut silenced = inputs();
+        silenced.silenced = true;
+        let silenced_lines = status_headlines(case_ap, &silenced);
+        if case.guard_first {
+            assert_lines(
+                silenced_lines,
+                case.expected,
+                &format!("{}: guard before silenced", case.name),
+            );
+        } else {
+            assert_lines(
+                silenced_lines,
+                &["● Silenced", "campaigns off, handshakes ignored · press s to resume"],
+                &format!("{}: silenced", case.name),
+            );
+        }
+
+        // Credentials: enterprise/OWE still wins; otherwise the PSK badge + tail.
+        let mut cred = inputs();
+        cred.known_psk = Some("pass".to_string());
+        let cred_lines = status_headlines(case_ap, &cred);
+        if case.guard_first {
+            assert_lines(
+                cred_lines,
+                case.expected,
+                &format!("{}: guard before credentials", case.name),
+            );
+        } else {
+            assert_lines(
+                cred_lines,
+                &["✓ PSK: pass", case.psk_tail],
+                &format!("{}: credentials", case.name),
+            );
+        }
+
+        // Credentials outrank silenced.
+        let mut cred_silenced = inputs();
+        cred_silenced.known_psk = Some("pass".to_string());
+        cred_silenced.silenced = true;
+        assert_eq!(
+            status_headlines(case_ap, &cred_silenced),
+            status_headlines(case_ap, &cred),
+            "{}: credentials must outrank silenced",
+            case.name
+        );
+    }
+}
+
+/// Recovered WEP key badge outranks both a known PSK and the silenced state
+/// (baseline `focus_model.py:319-329`, `360-380`).
+#[test]
+fn wep_badge_beats_psk_badge_and_silenced() {
+    let mut wep = ap();
+    wep.encryption = "WEP".to_string();
+    wep.wep_key = Some(b"abc".to_vec());
+    let mut inputs = inputs();
+    inputs.known_psk = Some("pass".to_string());
+    inputs.silenced = true;
+    assert_eq!(
+        status_headlines(&wep, &inputs),
+        vec!["✓ WEP key: 616263 = \"abc\"", "● Listening for WEP IVs"]
     );
 }

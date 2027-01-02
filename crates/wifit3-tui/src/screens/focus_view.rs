@@ -149,4 +149,117 @@ mod tests {
         let reason = blocked_reason(None, false, None, None, Campaign::Wep, NOW);
         assert_eq!(reason.as_deref(), Some("No target selected"));
     }
+
+    /// Guard order is first-match-wins across
+    /// (silenced, dfs-silent>60s, active-other, device-mismatch, ineligible)
+    /// (baseline `focus_model.py:58-73`).
+    #[test]
+    fn blocked_reason_guard_order_exhaustive_matrix() {
+        for silenced in [false, true] {
+            for dfs_silent in [false, true] {
+                for active_other in [false, true] {
+                    for channel_mismatch in [false, true] {
+                        for hidden in [false, true] {
+                            let channel = if dfs_silent { 52 } else { 6 };
+                            let mut ap = ap_at(channel, if dfs_silent { NOW - 61.0 } else { NOW });
+                            ap.encryption = "WEP".to_string();
+                            if !hidden {
+                                ap = ap.with_ssid(Some("net"));
+                            }
+                            let device =
+                                if channel_mismatch { Some(channel + 1) } else { Some(channel) };
+                            let active = active_other.then_some(Campaign::WpsPin);
+                            let reason = blocked_reason(
+                                Some(&ap),
+                                silenced,
+                                active,
+                                device,
+                                Campaign::Wep,
+                                NOW,
+                            );
+                            let expected = if silenced {
+                                Some("AP silenced".to_string())
+                            } else if dfs_silent {
+                                Some("DFS channel, AP silent >60s".to_string())
+                            } else if active_other {
+                                Some("Blocked (wps-pin is active)".to_string())
+                            } else if channel_mismatch {
+                                Some(format!("No device on channel {channel}"))
+                            } else if hidden {
+                                Some("hidden SSID: can't associate".to_string())
+                            } else {
+                                None
+                            };
+                            assert_eq!(
+                                reason, expected,
+                                "silenced={silenced} dfs={dfs_silent} active={active_other} mismatch={channel_mismatch} hidden={hidden}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The DFS-silence gate is strictly `> 60s` and is skipped on non-DFS
+    /// channels (baseline `focus_model.py:65-66`).
+    #[test]
+    fn dfs_silence_gate_boundary_with_matching_device() {
+        let mut recent = ap_at(52, NOW - 60.0).with_ssid(Some("net"));
+        recent.encryption = "WEP".to_string();
+        assert_eq!(blocked_reason(Some(&recent), false, None, Some(52), Campaign::Wep, NOW), None);
+
+        let mut stale = ap_at(52, NOW - 60.5).with_ssid(Some("net"));
+        stale.encryption = "WEP".to_string();
+        assert_eq!(
+            blocked_reason(Some(&stale), false, None, Some(52), Campaign::Wep, NOW).as_deref(),
+            Some("DFS channel, AP silent >60s")
+        );
+
+        let mut old_2g = ap_at(6, NOW - 10_000.0).with_ssid(Some("net"));
+        old_2g.encryption = "WEP".to_string();
+        assert_eq!(blocked_reason(Some(&old_2g), false, None, Some(6), Campaign::Wep, NOW), None);
+    }
+
+    /// Visibility is checked after the channel/active guards and before
+    /// per-campaign eligibility; the target-missing guard wins over all.
+    #[test]
+    fn visibility_gate_precedes_ineligibility_and_follows_earlier_guards() {
+        let mut hidden_wps = ap_at(6, NOW);
+        hidden_wps.encryption = "WPA2".to_string();
+        hidden_wps.wps = true;
+        assert_eq!(
+            blocked_reason(Some(&hidden_wps), false, None, Some(6), Campaign::WpsPin, NOW)
+                .as_deref(),
+            Some("hidden SSID: can't associate")
+        );
+
+        let mut wps_off = hidden_wps.clone();
+        wps_off.wps = false;
+        assert_eq!(
+            blocked_reason(Some(&wps_off), false, None, Some(6), Campaign::WpsPin, NOW).as_deref(),
+            Some("Not available for this target")
+        );
+        assert_eq!(
+            blocked_reason(
+                Some(&wps_off),
+                false,
+                Some(Campaign::Wep),
+                Some(6),
+                Campaign::WpsPin,
+                NOW
+            )
+            .as_deref(),
+            Some("Blocked (wep is active)")
+        );
+        assert_eq!(
+            blocked_reason(Some(&wps_off), false, None, None, Campaign::WpsPin, NOW).as_deref(),
+            Some("No device on channel 6")
+        );
+
+        assert_eq!(
+            blocked_reason(None, true, Some(Campaign::WpsPin), None, Campaign::Wep, NOW).as_deref(),
+            Some("No target selected")
+        );
+    }
 }

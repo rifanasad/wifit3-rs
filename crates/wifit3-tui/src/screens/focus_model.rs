@@ -190,4 +190,108 @@ mod tests {
         ap_optional.pmf_capable = true;
         assert!(!deauth_blocked(&ap_optional, Some(6), None));
     }
+
+    /// `other_long_running_tx` is true only for an active campaign whose id is
+    /// not the excluded one (baseline `focus_model.py:76-79`).
+    #[test]
+    fn other_long_running_tx_matrix_over_campaigns() {
+        assert!(!other_long_running_tx(None, ""));
+        for &active in &Campaign::ALL {
+            assert!(!other_long_running_tx(Some(&active), active.id()));
+            for &other in &Campaign::ALL {
+                assert_eq!(
+                    other_long_running_tx(Some(&active), other.id()),
+                    active != other,
+                    "active={} exclude={}",
+                    active.id(),
+                    other.id()
+                );
+            }
+        }
+    }
+
+    /// `device_on_channel` is an exact membership test over the pool
+    /// (baseline `focus_model.py:49-56`); empty/untuned pools read false.
+    #[test]
+    fn device_on_channel_is_exhaustively_consistent() {
+        assert!(!device_on_channel(&[], 1));
+        let channels = [None, Some(1), Some(6)];
+        for first in channels {
+            for second in channels {
+                let members = [
+                    HostIface { current_channel: first, ..HostIface::default() },
+                    HostIface { current_channel: second, ..HostIface::default() },
+                ];
+                for target in [1u8, 6, 11] {
+                    let expected = first == Some(target) || second == Some(target);
+                    assert_eq!(device_on_channel(&members, target), expected);
+                }
+            }
+        }
+    }
+
+    /// `deauth_blocked` is the OR of channel mismatch, any active campaign, and
+    /// PMF required/invalid (baseline `focus_model.py:290-294`).
+    #[test]
+    fn deauth_blocked_or_matrix() {
+        for (capable, required) in [(false, false), (true, false), (true, true), (false, true)] {
+            for device_match in [false, true] {
+                for active in [None, Some(Campaign::Wep)] {
+                    let mut ap = ap_with_channel(6, "WPA2");
+                    ap.pmf_capable = capable;
+                    ap.pmf_required = required;
+                    let device_channel = if device_match { Some(6) } else { Some(11) };
+                    let expected = !device_match || active.is_some() || required;
+                    assert_eq!(
+                        deauth_blocked(&ap, device_channel, active.as_ref()),
+                        expected,
+                        "capable={capable} required={required} device_match={device_match} active={}",
+                        active.is_some()
+                    );
+                }
+            }
+        }
+    }
+
+    /// `count_handshakes` is additive across independent client handshakes
+    /// (baseline `focus_model.py:133-145`).
+    #[test]
+    fn count_handshakes_is_additive_across_subsets() {
+        let templates = [
+            handshake_with(vec![frame(1, 1), frame(2, 2)], true),
+            handshake_with(vec![frame(1, 3)], false),
+            handshake_with(vec![frame(0, 4), frame(3, 5), frame(3, 6)], false),
+        ];
+        struct Contribution {
+            complete: usize,
+            partial: usize,
+            counts: &'static [(u8, usize)],
+        }
+        let contributions = [
+            Contribution { complete: 1, partial: 0, counts: &[(1, 1), (2, 1)] },
+            Contribution { complete: 0, partial: 1, counts: &[(1, 1)] },
+            Contribution { complete: 0, partial: 1, counts: &[(3, 2)] },
+        ];
+        for mask in 0u8..8 {
+            let mut ap = ap_with_channel(6, "WPA2");
+            let mut expected = HandshakeCounts {
+                complete: 0,
+                partial: 0,
+                msg_counts: std::collections::BTreeMap::new(),
+            };
+            for (i, template) in templates.iter().enumerate() {
+                if mask & (1 << i) != 0 {
+                    ap.handshakes
+                        .insert(mac(&format!("AA:BB:CC:DD:EE:{:02X}", i + 1)), template.clone());
+                    let contribution = &contributions[i];
+                    expected.complete += contribution.complete;
+                    expected.partial += contribution.partial;
+                    for (msg, n) in contribution.counts {
+                        *expected.msg_counts.entry(*msg).or_insert(0) += *n;
+                    }
+                }
+            }
+            assert_eq!(count_handshakes(&ap), expected, "mask={mask}");
+        }
+    }
 }
