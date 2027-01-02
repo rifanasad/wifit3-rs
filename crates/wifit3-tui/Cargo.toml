@@ -11,3 +11,7 @@ publish.workspace = true
 [dependencies]
 wifit3-types.workspace = true
 thiserror.workspace = true
+# ADR-0003 render backend (plan §11.2); controllers stay dependency-free —
+# only the render lane consumes this (crossterm joins with the terminal
+# adapter commit).
+ratatui.workspace = true

@@ -19,6 +19,7 @@ mod generated_assets;
 mod headless;
 mod modal;
 mod registry;
+pub mod render;
 mod router;
 mod runtime;
 mod screen;
