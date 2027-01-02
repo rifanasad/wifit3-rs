@@ -14,10 +14,12 @@ mod lifecycle;
 #[cfg(test)]
 mod lifecycle_tests;
 mod quit;
+mod session;
 #[cfg(test)]
 mod tests;
 
 pub use contract::{Backend, ControlFlow, EventHandler, RunReport, RuntimeError, StepStatus};
+pub use session::{SessionError, SessionReport, run_default_tui, run_terminal_session};
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};

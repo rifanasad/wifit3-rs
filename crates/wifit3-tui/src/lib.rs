@@ -39,7 +39,7 @@ pub use registry::{HeadlessMount, SCREENS, ScreenSpec, mount_all_headless, scree
 pub use router::{RouterError, ScreenRouter};
 pub use runtime::{
     AppRuntime, Backend, ControlFlow, EventHandler, MAX_EVENTS_PER_STEP, RunReport, RuntimeError,
-    StepStatus,
+    SessionError, SessionReport, StepStatus, run_default_tui, run_terminal_session,
 };
 pub use screen::{Screen, ScreenError, ScreenSnapshot, ScreenTransition};
 pub use screens::{

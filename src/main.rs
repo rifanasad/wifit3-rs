@@ -61,6 +61,10 @@ struct Cli {
     #[arg(long = "list-usb", conflicts_with = "smoke")]
     list_usb: bool,
 
+    /// Launch the interactive terminal UI (ratatui session over the app shell)
+    #[arg(long, conflicts_with_all = ["smoke", "list_usb"])]
+    tui: bool,
+
     /// Internal callback mode: forward TERMUX_USB_FD to this Unix socket
     #[arg(long = "termux-usb-callback", hide = true, value_name = "SOCKET")]
     termux_usb_callback: Option<PathBuf>,
@@ -89,8 +93,21 @@ fn main() -> ExitCode {
         return run_list_usb();
     }
 
-    eprintln!("wifit3: TUI not implemented in Phase 1 skeleton");
-    eprintln!("hint: run `wifit3 --help` for the Phase 1 commands");
+    if cli.tui {
+        return match wifit3_tui::run_default_tui() {
+            Ok(report) => {
+                tracing::info!(target: "wifit3", steps = report.run.steps, "tui session finished");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("wifit3: tui session failed: {err}");
+                ExitCode::from(EXIT_FAILURE)
+            }
+        };
+    }
+
+    eprintln!("wifit3: nothing to do — pass --tui, --smoke, --list-usb or --help");
+    eprintln!("hint: the TUI needs a real terminal; --smoke runs headless");
     ExitCode::from(EXIT_USAGE)
 }
 
@@ -314,4 +331,18 @@ fn run_smoke() -> Result<(), String> {
     tracing::info!(target: "wifit3", assets = tally.count, "smoke self-test checks passed");
     println!("smoke: PASS");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn tui_flag_parses_and_conflicts() {
+        let cli = Cli::try_parse_from(["wifit3", "--tui"]).expect("--tui parses");
+        assert!(cli.tui);
+        assert!(Cli::try_parse_from(["wifit3", "--tui", "--smoke"]).is_err());
+        assert!(Cli::try_parse_from(["wifit3", "--tui", "--list-usb"]).is_err());
+    }
 }
