@@ -3509,6 +3509,23 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   carrying chrome + modal box + content in one stream, and reflow (backend
   re-queries size per frame; a mid-test resize reflows the whole frame).
   CI run 53296163129: all jobs green; merged `4aa411a`.
+- `1c2ad1b`, `7a71153` — Phase 14 prep items 1–3 (PR #18, CI run
+  53302224236 green incl. the audit-registers `--check` gate): the feature
+  ledger is now fully accounted for — `scripts/portgen/audit.py` gains
+  `RECONCILED_FEATURES` covering the 87 rows still on Phase 0/1 fallbacks
+  (70 `not-started` + 17 `headless-registry-stub`), reconciled against the
+  merged tree (tui 341 tests); both `feature-parity.csv` copies regenerated
+  from the generator (deterministic, byte-identical): 151 rows, zero generic
+  fallbacks, zero UI stubs, zero empty statuses; rows without implementation
+  keep `not-started` with an explicit reason. New hand-maintained
+  `migration/LIMITATIONS.md` (no TLS stack, hardware gaps, Windows/macOS
+  seams, two-lineage drift, deferred log-widgets/clipboard, colorless
+  terminal) and `migration/UPSTREAM-SYNC.md` (composite rule baseline
+  `64be4a3e` vs LIVE `9f018fe2`, canonical-reference decision pending,
+  5-step sync procedure, 10 drifted conflict hotspots, per-driver source
+  version rules). Owner items remain open: canonical reference (A: merge 30
+  live commits / B: Rust composite), firmware canonical bytes (13.1),
+  limitations acceptance, cutover signoff.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend — DONE
   through increments 1–7 (PRs #11–#17): render seam + splash mapping,
   crossterm terminal adapter (TerminalGuard RAII + rollback), runtime wiring
