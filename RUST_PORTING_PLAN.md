@@ -3405,6 +3405,31 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   checksum + version/smoke where the platform allows.** Remaining release
   work is Phase 13 packaging (licence attach, SBOM, tag gate) and the real
   hardware/device lanes.
+- `03ecc01`, `ca002bc`, `958e1d0`, `f895f34` — **Phase 12 merge correction +
+  11.2 increment 2**. Housekeeping audit found PR #6 had been left OPEN:
+  main carried only the Phase 12 ledger/disposition/plan commits — the
+  12.6/12.7 ports (`wifit3-fingerprint` frame+scan) and the 12.5 docs
+  refresh existed only on the `phase12-tooling` branch. Merged current main
+  into the branch (`03ecc01`; conflicts resolved: devtools keeps the
+  phase12 dependency set — the frame/scan ports genuinely use them and
+  clippy reports ZERO unused-dependency warnings after the merge,
+  superseding PR #8's devtools removal with real usage; Cargo.lock = main's
+  + cargo re-resolve; `docs/RELEASE.md` = main's side, the branch's
+  "deferred" paragraph stale). Merged-tree gate: fmt OK, clippy `-D
+  warnings` exit 0 zero warnings, **workspace tests 2,117/0** (main had
+  1,899; +218 = the Phase 12 suites). PR #6 MERGED (`ca002bc`) — **every
+  phase (0–3, 7–12) plus the infra PRs now truly sits on main**. Then
+  11.2 increment 2 landed: the crossterm terminal adapter (`958e1d0`, PR
+  #12 merged `f895f34`) — `render/terminal.rs` `TerminalOps` seam +
+  `CrosstermOps` (crossterm commands + ratatui CrosstermBackend frames) +
+  `TerminalGuard` RAII (raw→alternate activation, rollback on partial
+  failure, reverse-order restore on drop including panics, errors recorded
+  never panicked) + 6 seam tests (tui 315). Incident + policy: Android
+  purged the app `usr/tmp` worktree root mid-session (95% disk) wiping
+  uncommitted lane work — lane worktrees now live under the persistent
+  `.local/share/opencode/worktree/7518b9/` root and commits land
+  immediately after the first green gate; stale merged worktrees/targets
+  pruned (disk back to 87%, 14G free).
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
