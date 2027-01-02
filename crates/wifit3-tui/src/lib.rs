@@ -70,8 +70,8 @@ pub use theme::{
     builtin_plain_theme, builtin_wifit3_theme,
 };
 pub use widgets::{
-    EncryptionFilter, EncryptionType, ScanFilter, Toast, ToastLevel, ToastQueue,
-    format_channel_label, is_dfs_channel, text_matches,
+    EncryptionFilter, EncryptionType, ScanFilter, Toast, ToastLevel, ToastQueue, WiffyPlayer,
+    WiffyState, format_channel_label, is_dfs_channel, render_plain, text_matches,
 };
 
 pub use generated_assets::*;

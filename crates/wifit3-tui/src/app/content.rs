@@ -33,6 +33,7 @@ impl ContentSource for TuiApp {
             "clients" => self.clients_lines(),
             "vault" => self.vault_lines(),
             "log-widgets" => self.selectable.render(),
+            "theme-widgets" => self.theme_widget_lines(),
             _ => Vec::new(),
         };
         ScreenContent { lines }
@@ -148,6 +149,14 @@ impl TuiApp {
         if !status.is_empty() {
             lines.push(format!("status: {status}"));
         }
+        lines
+    }
+
+    /// Theme-widgets body: the WiFFy assistant's current playback frame
+    /// (increment 10) — a state header plus the colorless plain-text render.
+    fn theme_widget_lines(&self) -> Vec<String> {
+        let mut lines = vec![format!("wiffy ({}):", self.wiffy.state().label())];
+        lines.extend(self.wiffy.render());
         lines
     }
 }
