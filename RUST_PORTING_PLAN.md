@@ -3590,6 +3590,21 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   8 tests (tui **371**); workspace **2184/0**; clippy 0; fmt; policy clean;
   CI run 53331259459 all green; on-device pty smoke PASS. **The 11.2
   deferred list is fully closed.**
+- `e6a1352`, `981312a` — 11.2 increment 11 (idle-wait runtime loop, PR #23):
+  live TUI busy-spin fix. On `main`, a 2.0 s idle window on a real 24x80
+  pty burned 99.0% CPU (1.98 s user+sys) and wrote 3.83 MB because
+  `step()` drained with `try_recv()` and `run()` had no wait
+  (`max_steps = usize::MAX`). Now `runtime/wait.rs` provides
+  `set_idle_wait(true)`: the first event read blocks on `recv_timeout`
+  until the next event or tick deadline; a disconnected channel is
+  remembered and later idle steps sleep to the deadline instead of
+  spinning. `run_terminal_session` enables it; headless tests keep the
+  non-blocking default. 4 tests (tui **375**, workspace **2188/0**);
+  clippy 0; fmt; policy clean; prod files 243/55/109 LOC.
+  `scripts/tui_pty_smoke.py` gains an idle-quiet gate (0.75 s idle
+  window, 64 KiB budget): fixed binary 5,214 B; old spin binary
+  1,152,250 B (rejected). After: **2.0% CPU** (0.04 s), 15.7 KB in 2 s,
+  clean exit 0. CI run 53336659309 all green; on-device pty smoke PASS.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend — **DONE**
   through increments 1–10 (PRs #11–#17, #20–#22): render seam + splash
   mapping, crossterm terminal adapter (TerminalGuard RAII + rollback),
