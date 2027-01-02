@@ -229,3 +229,39 @@ fn focus_body_renders_the_seeded_log_and_latest_toast() {
     assert!(lines.contains(&"  beta".to_string()));
     assert!(lines.contains(&"toast: copied 2 log line(s) to clipboard".to_string()));
 }
+
+#[test]
+fn tick_advances_the_wiffy_playback() {
+    use crate::events::Tick;
+    use crate::headless::HeadlessBackend;
+
+    let app = TuiApp::new();
+    let (tx, rx) = event_channel(8);
+    let mut runtime =
+        AppRuntime::with_defaults(app, "splash", rx, Duration::from_secs(3600)).expect("runtime");
+    tx.send(Event::Tick(Tick { id: 1, elapsed: Duration::from_millis(250) })).expect("enqueue");
+    let mut backend = HeadlessBackend::new();
+    runtime.step(&mut backend).expect("step");
+    let lines = runtime.handler().content_for(&view("theme-widgets")).lines;
+    assert!(
+        lines[0].contains("chat one"),
+        "one tick should advance the frame: {:?}",
+        lines.first()
+    );
+}
+
+#[test]
+fn theme_widgets_content_renders_the_wiffy_frame() {
+    let app = TuiApp::new();
+    let lines = app.content_for(&view("theme-widgets")).lines;
+    assert_eq!(lines[0], "wiffy (idle):");
+    assert_eq!(lines.len(), 21, "header + the 20-line frame");
+    assert!(
+        lines[1..].iter().all(|line| !line.contains('\x1b')),
+        "no escape sequences may leak into the body"
+    );
+    assert!(
+        lines[1..].iter().any(|line| line.chars().any(|c| ('\u{2500}'..='\u{259f}').contains(&c))),
+        "the block-element shape must survive the colorless render"
+    );
+}

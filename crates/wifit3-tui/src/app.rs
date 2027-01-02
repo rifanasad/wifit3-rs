@@ -15,7 +15,7 @@ use crate::screens::{
     ClientsList, DeviceRow, DeviceState, FocusScreen, ScannerScreen, SelectableLog, SplashScreen,
     VaultScreen,
 };
-use crate::widgets::{ToastLevel, ToastQueue};
+use crate::widgets::{ToastLevel, ToastQueue, WiffyPlayer};
 
 #[derive(Debug)]
 pub struct TuiApp {
@@ -26,6 +26,7 @@ pub struct TuiApp {
     clients: ClientsList,
     selectable: SelectableLog,
     clipboard: SharedClipboard,
+    wiffy: WiffyPlayer,
     globals_bound: bool,
     device_channel: Option<u8>,
     last_error: Option<ScreenError>,
@@ -48,6 +49,7 @@ impl TuiApp {
             clients: ClientsList::new(&[]),
             selectable: SelectableLog::default(),
             clipboard: SharedClipboard::new(Box::new(MemoryClipboard::default())),
+            wiffy: WiffyPlayer::new(),
             globals_bound: false,
             device_channel: None,
             last_error: None,
@@ -191,6 +193,7 @@ impl EventHandler for TuiApp {
     fn handle(&mut self, ctx: &mut Ctx<'_>, event: Event) -> ControlFlow {
         if let Event::Tick(tick) = &event {
             self.toasts.expire(tick.id);
+            self.wiffy.advance();
         }
         if matches!(&event, Event::Action(action) if action == "app:quit") {
             return ControlFlow::Quit;

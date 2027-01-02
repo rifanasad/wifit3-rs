@@ -282,9 +282,20 @@ top-level screens additionally have runtime integration tests under
   quantisation, colorless + 16-color terminal usability with status conveyed by
   text not color alone, theme switch + unknown-theme error; scan/encryption
   filters, single-char text matching, bounded toast queue (priority + expiry).
-- **Typed differences:** ANSI art and the WiFFy assistant are embedded assets /
-  render-lane concerns; the headless layer exposes the semantic `Role` palette.
-- **Evidence:** `theme::tests::*` (9), `widgets::tests::*` (5).
+- **WiFFy playback (increment 10, 2027-01-03):** `widgets/wiffy.rs` ports
+  `wiffy.py` + `ansi_art.py` presentation — `WiffyPlayer` cycles the four
+  embedded `.ans` frames (idle / chat one / chat two / no chat) driven by
+  runtime ticks; `render_plain` strips every CSI sequence so the
+  block-element shape (U+2500..=U+259F) survives on colorless and 16-color
+  terminals (ADR-0003). Wired as the `theme-widgets` body content; `TuiApp`
+  advances the player on `Event::Tick`.
+- **Typed differences:** the baseline's timing/state machine is unavailable
+  at the pin, so playback is a deterministic four-frame cycle (one frame per
+  tick); the truecolor shading is dropped in favour of the plain shape — the
+  semantic `Role` palette stays the color source for chrome.
+- **Evidence:** `theme::tests::*` (9), `widgets::tests::*` (5),
+  `widgets::wiffy::tests::*` (6), `app::content::tests::*` (tick advance +
+  theme-widgets frame render).
 
 ## 18. log-widgets — LogWidgets
 
@@ -355,4 +366,6 @@ Status after increments 1–8 (2027-01-02):
 - ~~Visual rendering of the six device setup modals~~ — done: the modal
   overlay renders any registered modal id; the device-dialog models are
   ported (PARITY #16).
-- Still open: the WiFFy assistant animation (ansi-art asset playback).
+- ~~The WiFFy assistant animation~~ — done (increment 10, §17): the four
+  embedded `.ans` frames play back as a tick-driven cycle with a colorless
+  plain-text render. **The 11.2 deferred list is fully closed.**
