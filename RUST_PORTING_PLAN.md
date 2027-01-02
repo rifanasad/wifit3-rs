@@ -1794,7 +1794,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [51968940036](https://github.com/rifanasad/wifit3-rs/actions/runs/51968940036) green 7/7; Phase 7 started on branch `phase7-persistence`)._
+_Last updated: 2027-01-02 (**Phases 0–3, 7–12 AND Phase 11 merged to `main`** — PR #5 (`abcb38f`) landed the full TUI port (dep-free runtime + 18 headless screens + batch 11.6 parity gates + module split + deepening ports + property tests, 306 crate tests); infrastructure PRs merged: #8 manifest hygiene (`b895dbc`), #9 complete §13.2 release matrix — linux x64/arm64 musl, android NDK, windows MSVC, macos universal2, all 9 CI legs green (`25b4426`), #10 Phase 13 packaging gates — tag/version gate, CycloneDX SBOM, licence-notice artifact, buildinfo sidecars, source archive, deny targets extended (`5769bf9`); **Phase 11.2 render backend STARTED** on branch `phase11-render` (PR #11): ratatui 0.29 seam (`render::buffer_lines` + splash mapping, headless Buffer tests) — crates.io fetch unblocked the offline-cache blocker; Phases 4–6 still blocked on G2 hardware; Phase 13.1 firmware canonical set still owner-pending)._
 
 ### 41.1 Phase status
 
@@ -1808,7 +1808,7 @@ _Last updated: 2026-12-26 (Phase 3 merged to `main` as `aa0f2dd`, CI run [519689
 | Phase 8 — Vault, jobs and external-tool adapters | **Complete** | Branch `phase8-vault` (PR #3), batches 1–4 (§41.8). Batch 1: the offline `crack/` surface (native PTW WEP cracker, default PSKs, SSID variants/wordlist reading) + the 63-test handshake-crackability oracle suite. Batch 2: `wifit3-vault` core — `VaultTool` contract, shared cracking queue/state machine, built-in CPU + SAE crackers, `JobManager` over the `VaultAccess` trait (jobs.json with legacy fields, reconcile, submit/poll/actions, cracked-key persistence). Batch 3a/3b: external adapters — Hashcat (explicit-argument-vector process, status-json log, potfile keys, named-pipe keypresses, quit-grace kill escalation) and Hashtopolis (User API + JSON:API v2 client over an injectable transport, hand-rolled HTTP/1.1, background worker, ADOPTABLE re-attach). Batch 4: auto-crack wiring — the `_auto_crack`/`_auto_crack_sae` triggers cross the crate boundary as `AutoCrackRequest`s over an mpsc channel (manager owns the Vault; the reverse edge would cycle), drained at the top of `poll_jobs` with the tool-side gates. Exit criteria met: known vectors pass; cancellation/cleanup passes (stop/skip/pause, quit escalation, zombie reaping, stop-archives, jobs-dir file cleanup); absent optional tools degrade to precise errors; no external tool is misrepresented as embedded. Final CI run 52147758445 (commit `498c1cc`) green on all 7 jobs; vault 180 + storage 346 tests. |
 | Phase 9 — Audit workflow orchestration | **Complete** | PR #4 merged to `main` as merge commit `ed32ff9` (2026-12-30); branch `phase9-campaigns` (80 commits). All campaign families ported in batches 1–19 (§41.9): EvilTwin (`eviltwin::{punter,fake_ap,campaign}`), Enterprise/EAP (`eap::*` 13 modules + `enterprise::{responder,campaign}`, TLS as injectable `TlsBridge` seam with typed gap `CertError::NoTlsStack`), Captive Portal (`portal::*` incl. `netstack` 9 modules), WPS PIN/PBC/lock/pixie, WEP/SAE/PMKID workflows, reporting. Audit registers regenerated (67 audit + 95 asset + 1 registry files, `--check` pass); `migration/feature-parity.csv` records the new families. Local `wifit3-audit` 452 tests green (443 unit + 9 evil twin integration). CI run 52833907033 on commit `e3c9dec` green on all 7 jobs; post-merge CI run on `ed32ff9` green. Two-lineage composite decision record added to §34.2. |
 | Phase 10 — Platform setup | **Complete** (merged `cbac691`, PR #7) | Batches 10.1–10.5 (§42.1): typed `DeviceManager`/`DeviceWatch`/bringup over injectable `UsbBackend` (sysfs + Termux, 49 fault-injection tests); per-OS `Setup` capability seams (`SetupTermux` supported, `SetupLinux` udev+blacklist via pkexec/sudo, `SetupWindows`/`SetupMacOS`/ZeroCD/PnP typed gaps with `CapabilityReport` reasons); capability matrix `migration/platform-matrix.md` §5 + `docs/USB-ANDROID.md` §5–6; `PHASE10_FEATURES` register (8 `partial-phase-10`, ZeroCD/PnP `not-started` typed gaps); CI 7/7 green (run `53047123957`); two CI findings fixed in-lane (`a142a56` needless_return, `3740ef7` platform override flaky) + peap flake on main (`3b01c09`). |
-| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation + batch 11.5 vault integration (worktree `phase11-tui` tip `988a60b`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals + `VaultWorkspace`, 175 tests, PR #5 CI 7/7 green run `53083859414`; render backend 11.2 blocked on dependency/vendor decision, 11.3/11.4 partial, parity gates §28.3 open); Phase 12 dev-tools (worktree `phase12-tooling` tip `0afae89`: `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` (39/39 mirrored + 8 contract) + batch 12.7 `id/scan.py` offline tracker/WPS M1 harvest → `wifit3-fingerprint::scan` (20/20 mirrored + 9 contract, parity oracle 30 fixture lines diff 0 vs LIVE), 116 fingerprint + 143 devtools tests; ledger `7ac982d` + `f4099bb`; batch 12.4 disposition table done on `main` `df98aa2`: all 152 inventory-only rows now carry rationale + I/O contract or Rust test target, 10 reclassified to `keep-as-host-script`, ledger 136 keep / 49 replace-by-test / 34 port-to-Rust / 22 preserve; in flight: P12.9 docs); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
+| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation + batches 11.5/11.6 (worktree `phase11-tui` tip `665cce2`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals + `VaultWorkspace` + batch 11.6 parity gates — modal focus trap/invoker restore, bounded event drain, shutdown cancel seam, colorless/16-color theme, scanner AP eviction, binding-action coverage, 18-screen `PARITY.md` tied to the registry + module split complete (no wifit3-tui production file >250 LOC; registry moved to `registry.rs`) + DeviceDialogs headless port + EAPOL aggregator/capture_log/PMKID-log/ENCRYPT-cell models + AP-table sort comparators + APRow/diff engine + focus guard chain/counting/beacon_rate + status composers/headline state machine + device_on_channel/router_identity_details + pbc_ignore_reasons + property-test deepening (`665cce2`); 306 tests, PR #5 draft; render backend 11.2 still blocked on dependency/vendor decision, resize/reflow + ANSI fixtures + clipboard/selectable-log gaps open); Phase 12 dev-tools (worktree `phase12-tooling` tip `63276ba`, PR #6: merged `main` as `e9602d7`; `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` (39/39 mirrored + 8 contract) + batch 12.7 `id/scan.py` offline tracker/WPS M1 harvest → `wifit3-fingerprint::scan` (20/20 mirrored + 9 contract, parity oracle 30 fixture lines diff 0 vs LIVE) + batch 12.5 docs (`63276ba`: README/CONTRIBUTING/architecture/RELEASE/GRADING/DRIVER-PORTING/USB-ANDROID refreshed, new `docs/SUPPORTED-HARDWARE.md` + `docs/FIRMWARE.md`), 1,811 workspace tests passed/0 failed, 116 fingerprint + 143 devtools tests; ledger `7ac982d` + `f4099bb`; batch 12.4 disposition table done on `main` `df98aa2`: all 152 inventory-only rows now carry rationale + I/O contract or Rust test target, 10 reclassified to `keep-as-host-script`, ledger 136 keep / 49 replace-by-test / 34 port-to-Rust / 22 preserve); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
 | Phases 4–6 | **Blocked on G2 hardware** | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. Driver bring-up waits for G2 hardware sign-off (real USB adapter in Termux, plan §40). With Phases 0–3, 7, 8, 9 complete, only the G2-independent queue (10–13) plus Phase 14 cutover planning remains. |
 | Phase 14 | Pending (after 10–13 + drift resolution) | Cutover cannot start until the two-lineage drift (§34.2 decision record) has a chosen canonical reference, the feature ledger is fully accounted for, hardware evidence exists, and migration owners approve. |
 
@@ -1894,9 +1894,22 @@ hardware evidence; R-001 and R-008 remain open.
 
 - **G2 hardware sign-off open**: real Termux with an authorized USB adapter (permission dialog, `UsbfsContext` ioctls on hardware, unplug/replug, multi-device) is required before declaring G2 green and starting driver family bring-up.
 - **Phase 3 known limits:** radiotap/Prism/AVS header-stripping wrappers are not ported (Phase 7/9, constants only); `errors.py` taxonomy and USB error mapping remain pending; the emoji width rule test is weaker than Python's width check; PCAP/PCAPNG/HC22000 file parsing is Phase 7/8 (no capture-file parser in Phase 3).
-- Windows and macOS release targets are not in the build matrix (Windows helper embedding is compiled only under `cfg(target_os = "windows")`).
+- ~~Windows and macOS release targets are not in the build matrix~~ **Resolved
+  and MERGED (PR #9, `25b4426`)**: windows-x64 leg + macos universal2 job
+  (`lipo`) added with native `--version`/`--smoke`; the platform/vault seams
+  are cfg-gated (`fd_bridge_gap.rs` typed no-op seam, `cfg(any(linux, android))`
+  for usbfs/SCM_RIGHTS, unix-gated hashcat signalling with typed Windows
+  stubs), and `.gitattributes` keeps embedded assets byte-exact against
+  Windows CRLF checkout. All 9 CI jobs green (run 53269103351). Phase 13
+  packaging gates (licence attach, SBOM, tag gate) and the §26.4 Windows
+  hashcat-PID parity gap remain open.
 - Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
-- Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until later-phase wiring and a lockfile refresh.
+- ~~Cargo reports `unused_dependencies` manifest warnings~~ **Resolved and
+  MERGED (PR #8, `b895dbc`)**: 8 unused direct deps + 2 orphaned
+  workspace entries removed (cascade-verified to a zero-warning fixpoint;
+  no feature-unification side effects — none of the flagged crates define
+  features); full gate on branch: fmt, clippy `-D warnings` exit 0 with zero
+  warnings, `cargo test --workspace` 1593/0. Manifest + lockfile only.
 - Termux evidence was captured in a temporary directory outside git (artifact `.sha256` sidecar matched) and removed after recording here.
 
 ### 41.7 Phase 7 first-batch progress (branch `phase7-persistence`, CI-green)
@@ -3196,18 +3209,217 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   state_unmount` full mount→input→state→unmount headless round-trip). Verified:
   `cargo test -p wifit3-tui --offline` 175 passed, clippy `-D warnings`, fmt,
   policy/MSRV greps clean; PR #5 CI 7/7 green (`53083859414` @ `988a60b`).
+- `20da077`, `740b0c1`, `20bb2c1`, `68b0d9b` — batch 11.6 parity gates: modal
+  focus trap + invoker restore (`FocusTree` owner tracking, `FocusError::Trapped`,
+  `ModalDelivery`), bounded event drain (`MAX_EVENTS_PER_STEP = 32`) with flood +
+  quit-not-starved tests, shutdown cancel seam (`on_shutdown` + `cancel_in_flight`
+  closing modals and restoring traps before unmount), colorless/ANSI-16 theme
+  usability (`Role::ALL`, status-not-color-only), scanner AP eviction with
+  baseline timings (`STALE_DURATION_S=10` / `EVICT_DURATION_S=30`, focused BSSID
+  protected, bounded nickname map), a binding-action coverage gate
+  (`screens/tests/bindings.rs`), and the 18-screen `PARITY.md` checklist tied to
+  the registry by `parity_document_covers_every_registered_screen`. Verified:
+  `cargo test -p wifit3-tui --offline` 193 passed, clippy `-D warnings`, fmt,
+  policy grep clean; isolated detached-checkout verify at `740b0c1` (190 passed,
+  clean tree, no untracked-file dependency). Resize/reflow, terminal-restore
+  failure injection, ANSI/screenshot fixtures, the six device-setup modals and
+  the clipboard/log-widget gaps remain with the 11.2 render backend.
+- `6a8cb50`, `17ef773`, `e31c426`, `ae927f3`, `a3ee694` — batch 11.6 module
+  split: extracted the trailing inline `mod tests` of ten modules into sibling
+  `<module>/tests.rs` files (modal, clients, decloak, eviltwin_modal, host_form,
+  tx_picker, portal_modal, packet_dashboard, decloak_modal, endpoint_cards),
+  bringing six production files under the 250 LOC guideline; split `endpoint_cards`
+  into `signals`/`card`/`router` submodules and `portal_modal` into a `config`
+  submodule with the public surface unchanged. Verified: 193 tests, clippy
+  `-D warnings`, fmt, policy clean; branch pushed through `a3ee694`.
+- `f7f9cf0`, `3b8383d`, `a9d62c3`, `269c9cf` — batch 11.6 module split (cont.):
+  finished `scanner` (`state`/`screen`) and `packet_dashboard` (`rows`/`render`)
+  to <=250 LOC, split `decloak_modal` into `io`/`estimate`, `runtime/mod` into
+  `lifecycle`/`quit`, and moved the frozen 18-screen registry out of `lib.rs`
+  into `registry.rs`. **wifit3-tui now has no production file over the 250 LOC
+  guideline.** Verified per split: 193-206 tests, clippy `-D warnings`, fmt,
+  policy clean; integrated into `phase11-tui` and pushed through `269c9cf`.
+- `ab3195a` — log-widgets deepening: ported `ui/eapol_aggregate.py` (baseline:
+  "Pure + clock-injected / UI-free") and the `capture_log.py` display helpers
+  into `screens/eapol_aggregate.rs` + `frame`/`burst`/`render` submodules —
+  per-client burst buffering, most-complete representative merge,
+  first-crackable-pair flush, captured-client suppression with `×N`
+  re-announce, settle-time partial flush, treelog tree rendering in plain
+  text; 14 behaviour tests (220 total). `PARITY.md` §18 moves
+  eapol_aggregate/capture_log to present; clipboard, selectable-log and
+  `pmkid_log.py` remain deferred. Verified: 220 tests, clippy `-D warnings`,
+  fmt, policy clean, isolated-checkout verify at `ab3195a`; pushed.
+- `e03eb1e` — log-widgets deepening (cont.): ported `ui/pmkid_log.py`
+  ("Pure + UI-free") as `screens/pmkid_log.rs` — `PmkidLog` fragment builders
+  (header/auth/assoc/M1), success/failure verdicts and atomic-dump renderers in
+  plain text with the treelog glyphs, `PmkidFail` mirroring the audit enum 1:1
+  (no new crate dependency); 5 tests (225 total). `PARITY.md` §18 leaves only
+  clipboard + selectable-log deferred to 11.2. Verified: clippy `-D warnings`,
+  fmt, isolated-checkout verify; pushed.
+- `d4b33a0` — ENCRYPT-cell model: ported `ui/encryption_format.py` onto the
+  existing `widgets::EncryptionType` — `psk_capture_supported` evidence rules,
+  compact IV counts + simplified AKM tokens, SAE commit/PWE labels,
+  `EncryptionSummary` plain-text cells with a semantic `Actionability` enum
+  replacing the Rich colour palette; 8 tests (233 total). `PARITY.md` §2
+  extended. Verified: clippy `-D warnings`, fmt, policy clean,
+  isolated-checkout verify; pushed. Also confirmed the workspace gate for
+  `e03eb1e`: fmt OK, clippy exit 0 (the five `cargo::unused_dependencies`
+  manifest warnings are cargo 1.100 informational lints, pre-existing, not
+  gate failures), 1,778 workspace tests 0 failed.
+- `12b978b`, `966f98f`, `ef7ea50` — wave-3 deepening (lead-executed after Kilo
+  model invocations became unreachable — 5 consecutive connection errors across
+  three Kilo free models; spawns succeeded, invocations died): (1) AP-table
+  sort comparators completed to baseline parity (`scanner_sort.rs`:
+  direction-baked keys with sink-empty in both directions, stronger-signal
+  tie-breaks, WPS version rank, raw-string ENCRYPT ordering, bssid flips with
+  reverse — 7 tests); (2) headless `APRow` row model + `APTable` diff engine
+  (`scanner/rows.rs` + `scanner/diff.rs`: drop/arrive/change reporting with
+  per-column cell invalidation from the COLUMNS field lists, established-order
+  reindex, cursor clamp + fallback — 11 tests); fast-forward merged into
+  `phase11-tui` with `PARITY.md` §2 extended. Workspace gate at `ef7ea50`:
+  fmt OK, clippy exit 0, 1,804 tests 0 failed; isolated-checkout verify clean;
+  pushed. Lane C (focus_model guards + counting) retry pending; lead executes
+  on failure.
+- `b790990`, `cba7c46`, `e6d7722` — wave-3 lane C (lead-finished): the Kilo
+  lane died mid-edit on a provider connection error but left a coherent
+  partial worktree; the lead completed it (4 test type errors + 2 clippy
+  fixes) — `blocked_reason` gains the DFS-silent >60s guard in baseline order
+  with an injected clock, `focus_model.rs` adds `is_wep` /
+  `other_long_running_tx` / `count_handshakes` / `deauth_blocked`,
+  `beacon_rate.rs` the windowed sampler, and `pmf_required_or_invalid` is
+  extracted for the Deauth rule (14 tests, 265 total). Merged into
+  `phase11-tui` (lib.rs export conflict resolved keeping both sides) with
+  `PARITY.md` §3 extended. Workspace gate at `e6d7722`: fmt OK, clippy exit
+  0, 1,818 tests 0 failed; isolated-checkout verify clean; pushed. **Wave-3
+  complete: all five recon top-PORTABLE-NOW items except the status/headline
+  composition (render-adjacent) are ported.**
+- `743227b` — wave-4 (recon top-5 item #5): focus status composers + passive
+  headline state machine ported as plain-text headless models —
+  `focus_status.rs` (fakeauth value with re-auth countdown, WEP footer with
+  the 10k `CRACK_READY_THRESHOLD` tag, EAP-method line with framing-type
+  exclusion and an injected method labeler, SAE PWE/seen-commit line, PMF
+  posture value, `status_under_dash` composition) and `focus_headlines.rs`
+  (enterprise/OWE → recovered WEP/PSK badges → silenced → WEP IVs → MediaTek
+  SAE → WPA3-SAE → unsupported AKM → captured/partial/listening; campaign
+  globals + vault arrive as `HeadlineInputs` views). 13 tests (278 total);
+  `PARITY.md` §3 extended. Workspace gate: fmt OK, clippy exit 0, 1,831
+  tests 0 failed; isolated-checkout verify clean; pushed. **Recon top-5
+  PORTABLE-NOW items all ported**; remaining focus_model items are
+  render-gated (markup styling) or DEPS-BLOCKED (WlanArray:
+  `device_on_channel`, `wep_store`). CI confirmed green on PR #5 (runs at
+  `e6d7722`) and `main` (`e379961`).
+- `b61425f`, `ac60050` — wave-5 (lead-executed; Kilo lane D died on a
+  provider connection error before doing work — 7th consecutive):
+  `device_on_channel` ported over the `HostIface` pool view
+  (focus_model.py:49-56; the runtime-side `WlanArray` stays Phases 4–6
+  territory, so the TUI consumes `HostIface.current_channel` directly —
+  "no array" reads as "no members"), unblocking the deauth channel guard's
+  real pool source; `router_identity_details` ported as
+  `screens/focus_identity.rs` over `wifit3-types` `ApIdentity` evidence
+  (focus_model.py:222-257: summary + model/manuf/device/serial/type rows
+  with evidence-source labels, device==model suppression, silicon-ODM
+  WSC-chipset row, IEEE OUI row). 7 tests (285 total); `PARITY.md` §3
+  extended. Workspace gate at `ac60050`: fmt OK, clippy exit 0, 1,838
+  tests 0 failed — **watch item**: one earlier gate run hit a transient
+  single-test failure in a ~445-test non-TUI binary that did not reproduce
+  in two consecutive full runs (changes are wifit3-tui-scoped); bisect if
+  it recurs on CI. Isolated-checkout verify clean; pushed.
+- `e21b592` — wave-6 (inventory pass + flake resolution): the transient
+  workspace-gate failure was pinned to the `wifit3-audit` lib binary (443
+  tests; the awk totals matched a 442+1-fail line plus the 3-test firmware
+  line) and did NOT reproduce in 5 consecutive targeted re-runs — most
+  likely CPU contention from running the gate concurrent with an isolated
+  verify; gates now run sequentially. Full inventory of the remaining
+  baseline UI/runtime modules: `wep_store` is already ported in
+  `wifit3-storage` (606 LOC — `RateTracker`, `WepCaptureStore`,
+  `eta_seconds`/`crack_eta_seconds`, all constants); `pref.py` is pure
+  Textual widget composition (render-gated); `app.py`'s job controls
+  (stop/skip/pause/resume/clear) are already `JobCommand` values and
+  `guessid` already arrives as a workspace input, leaving clipboard/
+  selection/signals render-gated. Last pure item ported:
+  `pbc_ignore_reasons` (app.py:339-351 → `wps_modal.rs`, ordered reasons
+  silenced → hidden → PSK-current → PBC-disabled with injected
+  Config/vault/toggle state; 2 tests, 287 total). Isolated-checkout verify
+  clean; workspace gate + push pending at commit time. **The baseline UI
+  inventory is now fully triaged: every headless-portable module is either
+  ported or explicitly render/runtime-gated.**
+- `7ec4f34`, `665cce2` — wave-7 (delegation): the user asked for powerful
+  subagents. Kilo INTELLECT-4 died again on provider connection errors
+  (attempts ×10 this session); the tests and manifest lanes were respawned
+  on `opencode/deepseek-v4.1-flash-free` (reported swap), the CI lane is
+  pending. **Tests lane DONE**: 19 deterministic property/edge tests merged
+  (xorshift64* order axioms + sink + tie-break invariants for all 9 sort
+  columns × both directions; a 600-step `APTable::set_rows` update-sequence
+  oracle; encryption bucket/actionability matrix; the exhaustive 32-combination
+  `blocked_reason` guard matrix; `count_handshakes` additivity; a 1500-step
+  `EapolAggregator` flush-policy stream) — diff-verified test-only, no
+  production bugs found; wifit3-tui 287→306. `PARITY.md` evidence counts
+  updated and the extra Rust-side `campaign.visible` guard in `blocked_reason`
+  documented as a typed difference. Workspace gate at `665cce2`: fmt OK,
+  clippy exit 0, 1,859 tests 0 failed; isolated verify clean; pushed.
+- `3ab684d`, `353faae`+`35df7ae` — wave-7 delegation lanes 2–3 (user asked
+  for powerful subagents; Kilo INTELLECT-4 died on connection errors for the
+  tests/manifest lanes — respawned on `opencode/deepseek-v4.1-flash-free`,
+  reported swap — while the CI lane's INTELLECT-4 invocation succeeded):
+  **manifest-hygiene (PR #8)** removed 8 unused direct deps + 2 orphaned
+  workspace entries to a zero-warning fixpoint (full gate on branch, 1593/0);
+  **ci-release-matrix (PR #9)** completed the §13.2 release matrix —
+  windows-x64 leg + macos universal2 `lipo` job with native version/smoke,
+  existing legs verified drift-free, docs updated (`RELEASE.md` §1,
+  `platform-matrix.md`), YAML validated. Both branches pushed from isolated
+  lane worktrees; lead-reviewed diffs (test/manifest/workflow-only, no
+  production code). Watch items on PR #9 CI: first Windows-leg run exercises
+  the `cfg(windows)` path (asset tally incl. the two `wdi-simple.exe`
+  helpers), macOS `sha256sum` availability unverified, Android runtime smoke
+  still deferred to the real-Termux lane per §13.2.
+- PR outcomes + branch sync (post wave-7): **PR #8 (manifest-hygiene) — all
+  checks green** (fmt, clippy+tests, audits, all three legacy build legs).
+  **PR #9 (ci-release-matrix)** — existing legs green; both new legs red at
+  compile, not YAML: macOS = `wifit3-platform` 7 errors (`family::UsbfsDeviceProbe`
+  unresolved, Linux-only `MSG_CMSG_CLOEXEC`, 5×E0308), Windows = `std::os::unix`
+  ×3 + `libc::kill`/`pid_t`. Root cause: the Phase 10 platform code (usbfs
+  family probe, SCM_RIGHTS FD bridge) is not cfg-gated for darwin/windows.
+  A dedicated lane (DeepSeek V4.1 Flash) cfg-gates those seams with typed
+  stubs per the Phase 10 seam pattern (`cfg(any(target_os="linux",
+  target_os="android"))` — Termux is android — plus windows arms for the
+  hashcat tools) and iterates the CI legs on `ci-release-matrix`. Also
+  discovered and fixed: `phase11-tui` had fallen 52 commits behind `main`
+  (merge-base `ed32ff9`/PR #4 — main gained Phase 10 PR #7 + Phase 12 PR #6
+  during the TUI waves); merged `main` into `phase11-tui` cleanly (`99c7825`)
+  so PR #5 carries the current platform/devtools code; the workspace gate on
+  the merged tree is the new baseline.
+- wave-7 closeout — **PR #8 and PR #9 both MERGED to `main`** (`b895dbc`,
+  `25b4426`). PR #9 went through two lane-fix rounds after its first red
+  run: `6a2052a` cfg-gated the platform/vault seams (fixed 7 macOS + 17
+  Windows compile errors; new typed gap seam
+  `wifit3-platform/src/fd_bridge_gap.rs` following the Phase 10 batch-10.3
+  pattern; macOS leg green from this round) and `d499a4f` added
+  `.gitattributes` `assets/** -text` — Windows checkouts were CRLF-converting
+  LF embedded assets (the atheros licence blob 1946→1984 B), breaking the
+  byte-exact smoke gate. Final run 53269103351: **all 9 jobs green** including
+  `Build wifit3-windows-x64.exe` (native `--smoke: PASS`) and
+  `Build wifit3-macos-universal` (lipo + native arm64 smoke). `phase11-tui`
+  re-synced with the merged main (`0d4e86d`, clean). **The §13.2 release
+  matrix is now fully built by CI: linux x64/arm64 (musl, static), android
+  arm64 (NDK), windows x64 (MSVC), macos universal2 — every leg with
+  checksum + version/smoke where the platform allows.** Remaining release
+  work is Phase 13 packaging (licence attach, SBOM, tag gate) and the real
+  hardware/device lanes.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
-  offline cache); 11.3/11.4 parity checklist entries and ANSI fixture tests are
-  incomplete; 11 screens still exceed the 250 LOC guideline (`decloak_modal`
-  488, `endpoint_cards` 442, `portal_modal` 373, `packet_dashboard` 368,
-  `host_form` 324, `eviltwin_modal` 311, `decloak` 296, `tx_picker` 286,
-  `focus` 275, `scanner` 268, `clients` 258); §28.3 gates for resize/reflow,
-  colorless/16-color terminal usability, shutdown-during-operation, and
-  explicit synthetic event-flood test (partially covered by
-  `runtime_drains_full_channel_without_blocking`) await the render backend.
-  Phase 11.5's terminal-restore failure-injection tests depend on the 11.2
-  terminal guard.
+  offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
+  usability, shutdown-during-operation (cancel seam), and explicit synthetic
+  event-flood gates, plus the 18-screen parity checklist (`PARITY.md`) and
+  binding-action coverage. Still open: resize/reflow sizes and ANSI/screenshot
+  fixture tests (render backend), the clipboard/selectable-log widgets
+  (reserved `log-widgets` id), and Phase 11.5's terminal-restore failure-
+  injection tests (depend on the 11.2 terminal guard). The module split is now
+  complete — batch 11.6 brought every wifit3-tui production file under the 250
+  LOC guideline (ten-module test extraction, `endpoint_cards`/`portal_modal`/
+  `scanner`/`packet_dashboard`/`decloak_modal`/`runtime`/`focus` submodule
+  splits, and the `lib.rs` -> `registry.rs` move); the `device-dialogs`
+  headless models are ported (`PARITY.md` §16), only their visual rendering
+  awaits 11.2.
 
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
@@ -3356,7 +3568,7 @@ Verified against the baseline-pinned CSV (36 chips `port-to-Rust`) and LIVE
 | 12.2 | `capture.py` disposition | **DECIDED (keep as host-only lab harness, not shipped)**: `src/wifit3/scripts/capture.py` (962 lines) orchestrates root/host tools (`tshark`, `airodump-ng`, `airmon-ng`, `iw`/`iwlist`, `rmmod`/`modprobe`, `sudo`) on the capture box and is never part of the product runtime. It stays a documented host script; Rust binaries do not invoke it or any Python. Output contract preserved and consumed by Rust ports: `main.log` epoch lines → `porting::slicer` parser; usbmon pcap → `porting::usbmon`/replay engines; directory layout `captures_<chipset>/` + per-tool logs + sysinfo + fixed-channel pcap + bound firmware/DKMS source. A Rust capture subcommand is out of Phase 12 scope (would need host monitor-mode/netlink orchestration) and is reconsidered only if contributor docs require it. |
 | 12.3 | Port remaining pure-logic `port-to-Rust` tools | `scripts/porting/` decoders/replays, `scripts/generators/` deterministic data tools where provenance needs them, `scripts/id/` frame/scan tools; each ported tool has tests and a CSV row with rust_equivalent + evidence — `scripts/porting/` replays **DONE** (`rtw88_pcap_replay` `057c96e` 63 tests, `rt2x00_pcap_replay` + shared `porting::usbmon` `d5d6cc5` 80 tests, `mt76usb_pcap_replay` + `mt76_verify_replay` `564fa63` 135 tests), `generators/` **DONE** (`17036b4`+`7e02965`+`23eeea2`, 143+40 tests, full-feed parity), `id/frame.py` **DONE** (`c1922ad`: `wifit3-fingerprint::frame`, 39/39 mirrored cases + 8 contract tests, ledger `7ac982d`), `id/scan.py` **DONE** (`0afae89`: offline `Tracker`/`Record`/format/M1 harvest → `wifit3-fingerprint::scan`, 20/20 mirrored + 9 contract tests, parity oracle 30 fixture lines diff 0 vs LIVE, live `Scanner`/association transport stays host-only, ledger `f4099bb`) |
 | 12.4 | Keep-as-host-script / replace-by-test dispositions | Each remaining family has a concrete rationale + interface contract (inputs/outputs, fixtures) or a replacement Rust test; no row left at "inventory-only" — **DONE** (`main` `df98aa2`: 152-row `PHASE12_DISPOSITIONS` table + audit hook + repository-inventory sync; 10 reclassified to keep-as-host; ledger 136/49/34/22; `inventory-only` rows = 0; registers 67/95/1 verified) |
-| 12.5 | Docs and contributor guide | Driver docs (`docs/DRIVER-PORTING.md`), Termux docs (`docs/USB-ANDROID.md`), supported hardware, firmware manifest, feature matrix, contributor guide updated to Rust instructions; no undocumented Python runtime dependency in the product path |
+| 12.5 | Docs and contributor guide | Driver docs (`docs/DRIVER-PORTING.md`), Termux docs (`docs/USB-ANDROID.md`), supported hardware, firmware manifest, feature matrix, contributor guide updated to Rust instructions; no undocumented Python runtime dependency in the product path — **DONE** (`phase12-tooling` `63276ba`, 9 files +703/-181: refreshed `README.md`, `CONTRIBUTING.md`, `docs/architecture.md`, `docs/RELEASE.md`, `docs/GRADING.md`, `docs/DRIVER-PORTING.md`, `docs/USB-ANDROID.md`; new `docs/SUPPORTED-HARDWARE.md` (27 drivers, baseline grades vs Rust `not-started`, no Rust hardware evidence, G2 open) and `docs/FIRMWARE.md` (26 firmware blobs + 5 chip-data + 6 licences from `audit/firmware-manifest.csv`); feature matrix documented as generated `migration/feature-parity.csv` 151 rows/18 domains; host-only Python policy explicit; workspace 1,811 tests passed/0 failed; generators `--check` 67/95/1; relative doc links verified) |
 | 12.6 | Register regeneration | `scripts/portgen` updated by orchestrator only; `generate_audit.py --check` (67 files), `generate_assets.py --check` (95), `generate_registry.py --check` (1) all pass with `WIFIT3_BASELINE`; note the two-lineage drift: LIVE-only scripts (38) are not in the baseline-derived inventory and must be dispositioned from LIVE HEAD explicitly |
 
 Exit (from §16): every old script has a disposition; there are no undocumented
@@ -3438,6 +3650,23 @@ Execution log (branch `phase12-tooling`, local evidence; ledger on `main`):
   `main` `f4099bb` (`PHASE12_TOOL_PORTS`: `id/scan.py` ported,
   `id/test_scan.py` replace-by-test; baseline sha differs for `scan.py`:
   baseline `2c073230` vs LIVE `71e77d04`; registers 67/95/1).
+- `63276ba` — batch 12.5 docs: refreshed `README.md`, `CONTRIBUTING.md`,
+  `docs/architecture.md` (14 crates, current module map, feature parity register,
+  Phases 1–12 boundaries), `docs/RELEASE.md` (artifact matrix, one-binary totals,
+  host-only Python policy, 1,811 test cases, CI gates), `docs/GRADING.md`
+  (baseline soak scripts host-only, no Rust soak results), `docs/DRIVER-PORTING.md`
+  (27-driver status table + baseline grades, Rust contract/DoD), `docs/USB-ANDROID.md`
+  (Phase 10 seams, G2 open, no Python runtime), and added
+  `docs/SUPPORTED-HARDWARE.md` (baseline matrix clearly marked baseline evidence;
+  all 27 Rust statuses `not-started`; no Rust hardware evidence; G2 open) plus
+  `docs/FIRMWARE.md` (26 firmware blobs, 5 RTL8822C chip-data tables, 6 licence
+  texts, licences/provenance from baseline + `audit/firmware-manifest.csv`).
+  Feature matrix documented as generated `migration/feature-parity.csv` (151 rows,
+  18 domains; distribution recorded). No generated files hand-edited; no Rust
+  source touched; policy grep clean; relative links verified (0 missing);
+  `generate_audit.py --check` 67, `generate_assets.py --check` 95,
+  `generate_registry.py --check` 1; isolated `cargo test --workspace --offline`
+  on `phase12-tooling` @ `63276ba`: 1,811 passed, 0 failed (exit 0).
 - Common typed differences across batch 12.1–12.7: tshark replaced by native
   pcapng readers (usbmon linktypes 189/220 only, EPB only), `SystemExit`
   replaced by typed errors, output through `io::Write` sinks instead of direct

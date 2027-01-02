@@ -21,12 +21,13 @@ wifit3-wireless = { path = "crates/wifit3-wireless" }
 wifit3-fingerprint = { path = "crates/wifit3-fingerprint" }
 wifit3-storage = { path = "crates/wifit3-storage" }
 wifit3-crypto = { path = "crates/wifit3-crypto" }
-wifit3-vault = { path = "crates/wifit3-vault" }
-wifit3-audit = { path = "crates/wifit3-audit" }
 wifit3-platform = { path = "crates/wifit3-platform" }
 wifit3-tui = { path = "crates/wifit3-tui" }
 wifit3-devtools = { path = "crates/wifit3-devtools" }
 clap = { version = "4.6.10", features = ["derive"] }
+# ADR-0003 render backend (plan §11.2); crossterm joins with the terminal
+# adapter commit so no unused-dependency warning lands meanwhile.
+ratatui = "0.29"
 libc = "0.2.192"
 serde_json = "1.0.145"
 sha2 = "0.10.9"
@@ -61,12 +62,8 @@ wifit3-protocol.workspace = true
 wifit3-firmware.workspace = true
 wifit3-usb.workspace = true
 wifit3-drivers.workspace = true
-wifit3-wireless.workspace = true
 wifit3-fingerprint.workspace = true
-wifit3-storage.workspace = true
 wifit3-crypto.workspace = true
-wifit3-vault.workspace = true
-wifit3-audit.workspace = true
 wifit3-platform.workspace = true
 wifit3-tui.workspace = true
 wifit3-devtools.workspace = true

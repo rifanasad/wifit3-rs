@@ -667,6 +667,14 @@ impl HashcatTool {
     }
 }
 
+/// True when `pid` names a live process.
+///
+/// POSIX hosts probe with `kill(pid, 0)`. Windows has no `kill(2)`; probing an
+/// untracked pid there needs `OpenProcess`/`GetExitCodeProcess` Win32 FFI, which
+/// stays with the deferred Windows parity target (plan §26.4, §13.2 matrix). On
+/// Windows only processes launched by this process (`self.procs`) are tracked,
+/// and an untracked pid reports not running (Phase 10 typed-gap seam).
+#[cfg(unix)]
 fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
@@ -677,6 +685,12 @@ fn pid_alive(pid: u32) -> bool {
     }
     // EPERM: the process exists but is owned by another user.
     std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+#[cfg(not(unix))]
+fn pid_alive(pid: u32) -> bool {
+    let _ = pid;
+    false
 }
 
 fn pid_exe_path(pid: u32) -> Option<String> {
@@ -822,13 +836,25 @@ impl Cracker<HashcatQueue> for HashcatTool {
         if !self.is_running(Some(pid), Some(exe.as_str())) {
             return;
         }
-        if unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) } != 0 {
-            tracing::warn!("Could not terminate hashcat pid {pid}");
-            return;
+        // Signalling an adopted (untracked) pid uses POSIX `kill(2)`; Windows
+        // has no equivalent without a process handle, so that path is a typed
+        // not-supported no-op until the Windows parity target (plan §26.4).
+        #[cfg(unix)]
+        {
+            if unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) } != 0 {
+                tracing::warn!("Could not terminate hashcat pid {pid}");
+                return;
+            }
+            let deadline = Instant::now() + EXIT_WAIT;
+            while pid_alive(pid) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
-        let deadline = Instant::now() + EXIT_WAIT;
-        while pid_alive(pid) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(50));
+        #[cfg(not(unix))]
+        {
+            tracing::warn!(
+                "Could not terminate hashcat pid {pid}: process signalling is unavailable in this build"
+            );
         }
     }
 

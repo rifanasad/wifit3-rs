@@ -303,7 +303,9 @@ fn run_smoke() -> Result<(), String> {
         probe.name, probe.available, probe.detail
     );
 
-    #[cfg(unix)]
+    // The same-binary descriptor handoff is the Linux/Android usbfs bridge;
+    // macOS and Windows compile the typed gap seam instead (plan §13.2 matrix).
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         wifit3_platform::bridge_self_test()?;
         println!("[ok] termux usb bridge: same-binary callback descriptor handoff verified");

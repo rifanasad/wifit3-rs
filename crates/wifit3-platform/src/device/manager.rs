@@ -6,7 +6,9 @@
 //! siblings stay distinct instances; Windows PnP-only cards are a typed gap
 //! (batch 10.3).
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Mutex;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+use std::sync::{Arc, OnceLock};
 
 use wifit3_types::{Result, UsbDeviceIdentity};
 use wifit3_usb::UsbDeviceDescriptor;

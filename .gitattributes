@@ -1,0 +1,5 @@
+# Embedded assets are verified byte-exact at runtime (plan §13: embedded asset
+# manifest consistency, sha256 + size); never let git normalize their line
+# endings on any platform (Windows checkouts otherwise convert LF -> CRLF and
+# break the release-matrix smoke gate, plan §13.2).
+assets/** -text

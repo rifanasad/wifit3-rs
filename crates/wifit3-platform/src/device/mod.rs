@@ -21,6 +21,9 @@ mod tests;
 pub use backend::{DesktopBackend, TermuxBackend, UsbBackend};
 pub use bringup::{BringUpError, BringupResult, DeviceManager, Status};
 pub use eject::ZeroCdEjector;
-pub use family::{DeviceProbe, UsbfsDeviceProbe};
+pub use family::DeviceProbe;
+/// Production usbfs probe; only exists where usbfs nodes exist (plan §13.2).
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub use family::UsbfsDeviceProbe;
 pub use registry::supported_identity;
 pub use watch::DeviceWatch;
