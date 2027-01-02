@@ -1,14 +1,12 @@
-//! Per-screen body content (plan §11.2 increment 5): [`TuiApp`] as the
+//! Per-screen body content (plan §11.2 increments 5+7): [`TuiApp`] as the
 //! render lane's [`ContentSource`] over its own screen models, plus
 //! [`SharedApp`] — one `Arc<Mutex<TuiApp>>` shared by the runtime handler
 //! and the terminal backend. `handle` (dispatch phase) and `content_for`
 //! (present phase) are separate runtime steps and never nest, so the mutex
 //! is never re-entered.
 //!
-//! Typed differences: the clients/vault bodies wait on model APIs (the app
-//! does not own a `ClientsList` yet and `VaultScreen` has no public read
-//! surface) — those screens render chrome-only until then. The baseline
-//! app's clipboard/selection/signal wiring stays out (render/OS lanes).
+//! Typed difference: the baseline app's clipboard/selection/signal wiring
+//! stays out (render/OS lanes); the bodies are plain data lines.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -31,7 +29,8 @@ impl ContentSource for TuiApp {
             "splash" => self.splash_lines(),
             "scanner" => self.scanner_lines(),
             "focus" => self.focus_lines(),
-            // clients/vault: model APIs pending — chrome-only for now.
+            "clients" => self.clients_lines(),
+            "vault" => self.vault_lines(),
             _ => Vec::new(),
         };
         ScreenContent { lines }
@@ -97,6 +96,43 @@ impl TuiApp {
             lines.push(format!("target: {} {}", short_sta(&target.bssid.to_string()), ssid));
         }
         let status = self.focus.status();
+        if !status.is_empty() {
+            lines.push(format!("status: {status}"));
+        }
+        lines
+    }
+
+    /// Clients body: one line per client — MAC, power and packet counts as
+    /// the model pre-formats them (`ClientRow::power_text`/`packets_text`).
+    fn clients_lines(&self) -> Vec<String> {
+        self.clients
+            .rows()
+            .iter()
+            .map(|row| format!("{}  {}  {}", row.mac, row.power_text, row.packets_text))
+            .collect()
+    }
+
+    /// Vault body: the tab header with capture count (and active filter),
+    /// one line per visible SSID group, then the status line when set.
+    fn vault_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        let filter = self.vault.filter_text();
+        let filter_suffix =
+            if filter.is_empty() { String::new() } else { format!(" · filter: {filter}") };
+        lines.push(format!(
+            "vault: {} · {} captures{filter_suffix}",
+            self.vault.tab().label(),
+            self.vault.captures().len()
+        ));
+        for group in self.vault.visible_groups() {
+            let ssid = if group.ssid.is_empty() {
+                short_sta(&group.bssid.to_string())
+            } else {
+                group.ssid
+            };
+            lines.push(format!("{ssid} ({})", group.captures.len()));
+        }
+        let status = self.vault.status();
         if !status.is_empty() {
             lines.push(format!("status: {status}"));
         }

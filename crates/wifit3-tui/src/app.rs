@@ -10,7 +10,7 @@ use crate::events::{Event, Key};
 use crate::runtime::{ControlFlow, EventHandler};
 use crate::screen::{Screen, ScreenError, ScreenSnapshot};
 use crate::screens::{
-    DeviceRow, DeviceState, FocusScreen, ScannerScreen, SplashScreen, VaultScreen,
+    ClientsList, DeviceRow, DeviceState, FocusScreen, ScannerScreen, SplashScreen, VaultScreen,
 };
 use crate::widgets::{ToastLevel, ToastQueue};
 
@@ -20,6 +20,7 @@ pub struct TuiApp {
     scanner: ScannerScreen,
     focus: FocusScreen,
     vault: VaultScreen,
+    clients: ClientsList,
     globals_bound: bool,
     device_channel: Option<u8>,
     last_error: Option<ScreenError>,
@@ -39,6 +40,7 @@ impl TuiApp {
             scanner: ScannerScreen::new(),
             focus: FocusScreen::new(),
             vault: VaultScreen::new(),
+            clients: ClientsList::new(&[]),
             globals_bound: false,
             device_channel: None,
             last_error: None,
@@ -86,6 +88,14 @@ impl TuiApp {
 
     pub fn vault_mut(&mut self) -> &mut VaultScreen {
         &mut self.vault
+    }
+
+    pub fn clients(&self) -> &ClientsList {
+        &self.clients
+    }
+
+    pub fn clients_mut(&mut self) -> &mut ClientsList {
+        &mut self.clients
     }
 
     pub fn toasts(&self) -> &ToastQueue {

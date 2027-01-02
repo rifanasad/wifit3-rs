@@ -104,7 +104,10 @@ impl TerminalOps for AnsiOps {
         Ok(())
     }
     fn size(&mut self) -> io::Result<(u16, u16)> {
-        Ok((40, 6))
+        // 10 rows keep the body line (row 2) above the centered modal box
+        // (rows 3-5) so the ANSI fixture can assert chrome, content and
+        // overlay in one stream.
+        Ok((40, 10))
     }
     fn draw(&mut self, buf: &Buffer) -> io::Result<()> {
         use ratatui::backend::Backend;
@@ -206,6 +209,36 @@ fn frames_produce_ansi_output() {
     let text = String::from_utf8_lossy(&out);
     assert!(text.contains("\x1b["), "no CSI escape sequences in the ANSI output");
     assert!(text.contains("splash"), "frame text missing from the ANSI output");
+}
+
+#[test]
+fn ansi_output_carries_modal_and_content() {
+    let mut current = view();
+    current.modal = Some("confirm-install");
+    current.modal_depth = 1;
+    let content = StaticContent { lines: vec!["body-line".to_string()] };
+    let mut backend = TerminalBackend::with_content(AnsiOps::new(), content);
+    backend.present(&current).expect("present");
+    let out = backend.ops().out.borrow().clone();
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.contains("\x1b["), "no CSI escape sequences in the ANSI output");
+    assert!(text.contains("modal: confirm-install"), "modal text missing");
+    assert!(text.contains('┌'), "box border missing");
+    assert!(text.contains("body-line"), "content line missing");
+}
+
+#[test]
+fn reflow_follows_terminal_size() {
+    // The backend re-queries the size every frame: a resize between presents
+    // reflows the whole frame (chrome + body + overlay) to the new area.
+    let mut backend = TerminalBackend::new(CapturingOps::default()); // 40×6
+    backend.present(&view()).expect("present at 40×6");
+    backend.ops().size = Some((80, 10));
+    backend.present(&view()).expect("present at 80×10");
+    let frames = backend.ops().frames();
+    assert_eq!(frames[0].len(), 6);
+    assert_eq!(frames[1].len(), 10, "the frame follows the terminal size");
+    assert_eq!(frames[1][1], "splash", "chrome detail unchanged across reflow");
 }
 
 #[test]
