@@ -1894,16 +1894,18 @@ hardware evidence; R-001 and R-008 remain open.
 
 - **G2 hardware sign-off open**: real Termux with an authorized USB adapter (permission dialog, `UsbfsContext` ioctls on hardware, unplug/replug, multi-device) is required before declaring G2 green and starting driver family bring-up.
 - **Phase 3 known limits:** radiotap/Prism/AVS header-stripping wrappers are not ported (Phase 7/9, constants only); `errors.py` taxonomy and USB error mapping remain pending; the emoji width rule test is weaker than Python's width check; PCAP/PCAPNG/HC22000 file parsing is Phase 7/8 (no capture-file parser in Phase 3).
-- ~~Windows and macOS release targets are not in the build matrix~~ **Resolved by
-  branch `ci-release-matrix` (PR #9)**: windows-x64 leg + macos universal2 job
-  (`lipo`) added with native `--version`/`--smoke`; `RELEASE.md` §1 and
-  `migration/platform-matrix.md` updated. Windows helper embedding is still
-  compiled only under `cfg(target_os = "windows")` — the first Windows leg run
-  is the live check; Phase 13 packaging gates (licence attach, SBOM, tag
-  gate) remain open.
+- ~~Windows and macOS release targets are not in the build matrix~~ **Resolved
+  and MERGED (PR #9, `25b4426`)**: windows-x64 leg + macos universal2 job
+  (`lipo`) added with native `--version`/`--smoke`; the platform/vault seams
+  are cfg-gated (`fd_bridge_gap.rs` typed no-op seam, `cfg(any(linux, android))`
+  for usbfs/SCM_RIGHTS, unix-gated hashcat signalling with typed Windows
+  stubs), and `.gitattributes` keeps embedded assets byte-exact against
+  Windows CRLF checkout. All 9 CI jobs green (run 53269103351). Phase 13
+  packaging gates (licence attach, SBOM, tag gate) and the §26.4 Windows
+  hashcat-PID parity gap remain open.
 - Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
-- ~~Cargo reports `unused_dependencies` manifest warnings~~ **Resolved by
-  branch `manifest-hygiene` (PR #8)**: 8 unused direct deps + 2 orphaned
+- ~~Cargo reports `unused_dependencies` manifest warnings~~ **Resolved and
+  MERGED (PR #8, `b895dbc`)**: 8 unused direct deps + 2 orphaned
   workspace entries removed (cascade-verified to a zero-warning fixpoint;
   no feature-unification side effects — none of the flagged crates define
   features); full gate on branch: fmt, clippy `-D warnings` exit 0 with zero
@@ -3386,6 +3388,23 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   during the TUI waves); merged `main` into `phase11-tui` cleanly (`99c7825`)
   so PR #5 carries the current platform/devtools code; the workspace gate on
   the merged tree is the new baseline.
+- wave-7 closeout — **PR #8 and PR #9 both MERGED to `main`** (`b895dbc`,
+  `25b4426`). PR #9 went through two lane-fix rounds after its first red
+  run: `6a2052a` cfg-gated the platform/vault seams (fixed 7 macOS + 17
+  Windows compile errors; new typed gap seam
+  `wifit3-platform/src/fd_bridge_gap.rs` following the Phase 10 batch-10.3
+  pattern; macOS leg green from this round) and `d499a4f` added
+  `.gitattributes` `assets/** -text` — Windows checkouts were CRLF-converting
+  LF embedded assets (the atheros licence blob 1946→1984 B), breaking the
+  byte-exact smoke gate. Final run 53269103351: **all 9 jobs green** including
+  `Build wifit3-windows-x64.exe` (native `--smoke: PASS`) and
+  `Build wifit3-macos-universal` (lipo + native arm64 smoke). `phase11-tui`
+  re-synced with the merged main (`0d4e86d`, clean). **The §13.2 release
+  matrix is now fully built by CI: linux x64/arm64 (musl, static), android
+  arm64 (NDK), windows x64 (MSVC), macos universal2 — every leg with
+  checksum + version/smoke where the platform allows.** Remaining release
+  work is Phase 13 packaging (licence attach, SBOM, tag gate) and the real
+  hardware/device lanes.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
