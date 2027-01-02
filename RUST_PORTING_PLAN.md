@@ -3564,6 +3564,17 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   `termux-clipboard-set` exits 0 (the Rust clipboard path executes for
   real; `termux-clipboard-get` empty is a device-env quirk — the
   Termux:API app is not fully set up, not a code issue).
+- `68d9de8`, `57beae8` — 11.2 increment 9 (log surface live, PR #21):
+  increment 8 built the selectable-log model + clipboard seam but the
+  surface was invisible in the live TUI. Now: `mirror_event` mirrors
+  `focus:campaign:*` actions into the log (`campaign <x> requested`),
+  `mirror_error` turns screen errors into copyable rows, the focus body
+  renders the seeded log under a `log (v/k/j select · y copy):` header +
+  the latest toast (copy feedback visible; empty log + no toast keeps
+  fixtures stable). Typed scope: campaign actions + errors — the signals
+  available without hardware. 4 tests (tui **363**); workspace **2176/0**;
+  CI run 53328023404 all green; on-device pty smoke PASS. **The v/k/j/y
+  selection + copy loop is now visible and usable on a real terminal.**
 - Phase 11 open gaps (not claimed complete): 11.2 render backend — DONE
   through increments 1–8 (PRs #11–#17, #20): render seam + splash mapping,
   crossterm terminal adapter (TerminalGuard RAII + rollback), runtime wiring
