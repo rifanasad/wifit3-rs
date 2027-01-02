@@ -101,6 +101,16 @@ impl TuiApp {
         if !status.is_empty() {
             lines.push(format!("status: {status}"));
         }
+        // Increment 9: the selectable log surface and the latest toast render
+        // in the focus body, so v/k/j/y selection and copy feedback are
+        // visible on the screen whose keys drive them.
+        if !self.selectable.is_empty() {
+            lines.push("log (v/k/j select · y copy):".to_string());
+            lines.extend(self.selectable.render());
+        }
+        if let Some(toast) = self.toasts.items().last() {
+            lines.push(format!("toast: {}", toast.message));
+        }
         lines
     }
 

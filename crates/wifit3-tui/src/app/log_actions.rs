@@ -51,6 +51,23 @@ impl TuiApp {
         }
     }
 
+    /// Mirror significant runtime signals into the log surface (increment 9)
+    /// so the selectable rows carry real content: campaign requests become
+    /// log rows. Typed scope: campaign actions only — the signals available
+    /// without hardware; toasts render separately in the focus body.
+    pub(crate) fn mirror_event(&mut self, event: &crate::events::Event) {
+        if let crate::events::Event::Action(action) = event {
+            if let Some(campaign) = action.strip_prefix("focus:campaign:") {
+                self.selectable.write(format!("campaign {campaign} requested"));
+            }
+        }
+    }
+
+    /// Mirror a screen error into the log surface (errors are copyable rows).
+    pub(crate) fn mirror_error(&mut self, error: &crate::screen::ScreenError) {
+        self.selectable.write(format!("error: {error}"));
+    }
+
     /// Copy the selected log rows through the clipboard seam, with toast
     /// feedback for success, failure and the empty-selection case.
     fn copy_selection(&mut self) {
@@ -173,6 +190,39 @@ mod tests {
             &["focus:log:select-start", "focus:log:up", "focus:log:up", "focus:log:copy"],
         );
         assert_eq!(*sink.lock().expect("sink lock"), ["alpha\nbeta\ngamma"]);
+    }
+
+    #[test]
+    fn campaign_actions_seed_the_log_surface() {
+        let (mut app, _sink) = app_with_log();
+        app.mirror_event(&Event::Action("focus:campaign:wep".to_string()));
+        app.mirror_event(&Event::Action("focus:log:copy".to_string())); // not a campaign
+        let lines = app.selectable().lines();
+        assert_eq!(lines, ["alpha", "beta", "gamma", "campaign wep requested"]);
+    }
+
+    #[test]
+    fn screen_errors_seed_the_log_surface() {
+        let (mut app, _sink) = app_with_log();
+        let error = crate::screen::ScreenError::failed("focus", "boom".to_string());
+        app.mirror_error(&error);
+        let lines = app.selectable().lines();
+        let last = lines.last().expect("a seeded error row");
+        assert!(last.starts_with("error: "), "row: {last}");
+        assert!(last.contains("boom"), "row: {last}");
+    }
+
+    #[test]
+    fn campaign_actions_reach_the_log_through_the_runtime() {
+        let (app, _sink) = app_with_log();
+        let (tx, rx) = event_channel(64);
+        let mut runtime = AppRuntime::with_defaults(app, "splash", rx, Duration::from_secs(3600))
+            .expect("runtime");
+        tx.send(Event::Action("focus:campaign:pmkid".to_string())).expect("enqueue");
+        let mut backend = HeadlessBackend::new();
+        runtime.step(&mut backend).expect("step");
+        let lines = runtime.handler().selectable().lines();
+        assert!(lines.contains(&"campaign pmkid requested".to_string()), "lines: {lines:?}");
     }
 
     #[test]
