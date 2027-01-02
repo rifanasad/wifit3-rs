@@ -291,10 +291,10 @@ jobs:
           fi
           grep -q "only available in Termux" list.err
           if env -i "$BIN" > noargs.out 2> noargs.err; then
-            echo "no-argument launch must exit non-zero in the Phase 1 skeleton" >&2
+            echo "no-argument launch must exit non-zero (usage hint expected)" >&2
             exit 1
           fi
-          grep -q "TUI not implemented in Phase 1 skeleton" noargs.err
+          grep -q "pass --tui, --smoke, --list-usb" noargs.err
 
       - name: Smoke test Linux arm64 artifact under QEMU
         if: matrix.artifact == 'wifit3-linux-arm64'
