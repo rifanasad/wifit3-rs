@@ -10,7 +10,13 @@ pub mod setup;
 
 pub mod device;
 
-#[cfg(unix)]
+// The Termux descriptor bridge is Linux/Android-only: usbfs, `SCM_RIGHTS` and
+// `MSG_CMSG_CLOEXEC` do not exist on macOS or Windows (plan §13.2 matrix). Other
+// hosts compile the typed gap seam instead (Phase 10 typed-gap pattern).
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod fd_bridge;
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[path = "fd_bridge_gap.rs"]
 mod fd_bridge;
 #[cfg(unix)]
 mod termux_usb;
@@ -18,11 +24,11 @@ mod termux_usb;
 pub use generated_windows::*;
 pub use setup::base::setup_for_platform;
 
-#[cfg(unix)]
 pub use fd_bridge::{
-    CALLBACK_ENV, CALLBACK_FLAG, HandshakeListener, acquire_fd, bridge_self_test,
-    handshake_socket_path, receive_fd_from_stream, send_fd, send_fd_raw,
+    CALLBACK_ENV, CALLBACK_FLAG, bridge_self_test, handshake_socket_path, send_fd,
 };
+#[cfg(unix)]
+pub use fd_bridge::{HandshakeListener, acquire_fd, receive_fd_from_stream, send_fd_raw};
 #[cfg(all(unix, any(target_os = "linux", target_os = "android")))]
 pub use termux_usb::TermuxOps;
 #[cfg(unix)]
