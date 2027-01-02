@@ -10,5 +10,3 @@ publish.workspace = true
 
 [dependencies]
 wifit3-types.workspace = true
-wifit3-firmware.workspace = true
-wifit3-usb.workspace = true

@@ -21,8 +21,6 @@ wifit3-wireless = { path = "crates/wifit3-wireless" }
 wifit3-fingerprint = { path = "crates/wifit3-fingerprint" }
 wifit3-storage = { path = "crates/wifit3-storage" }
 wifit3-crypto = { path = "crates/wifit3-crypto" }
-wifit3-vault = { path = "crates/wifit3-vault" }
-wifit3-audit = { path = "crates/wifit3-audit" }
 wifit3-platform = { path = "crates/wifit3-platform" }
 wifit3-tui = { path = "crates/wifit3-tui" }
 wifit3-devtools = { path = "crates/wifit3-devtools" }
@@ -61,12 +59,8 @@ wifit3-protocol.workspace = true
 wifit3-firmware.workspace = true
 wifit3-usb.workspace = true
 wifit3-drivers.workspace = true
-wifit3-wireless.workspace = true
 wifit3-fingerprint.workspace = true
-wifit3-storage.workspace = true
 wifit3-crypto.workspace = true
-wifit3-vault.workspace = true
-wifit3-audit.workspace = true
 wifit3-platform.workspace = true
 wifit3-tui.workspace = true
 wifit3-devtools.workspace = true
