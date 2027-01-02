@@ -4,6 +4,7 @@
 //! the crossterm terminal adapter (raw mode, restore-on-failure) lands.
 
 pub mod splash;
+pub mod terminal;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
