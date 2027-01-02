@@ -8,6 +8,7 @@
 mod generated_windows;
 pub mod setup;
 
+pub mod clipboard;
 pub mod device;
 
 // The Termux descriptor bridge is Linux/Android-only: usbfs, `SCM_RIGHTS` and

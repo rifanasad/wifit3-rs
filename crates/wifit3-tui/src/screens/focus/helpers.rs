@@ -21,6 +21,12 @@ pub(crate) const BINDINGS: &[(Key, &str)] = &[
     (Key::Char('E'), "focus:campaign:enterprise"),
     (Key::Char('o'), "focus:campaign:portal"),
     (Key::Char('h'), "focus:campaign:decloak"),
+    // Log-widgets surface (increment 8): selection + copy, handled at the app
+    // level (app::log_actions) before screen dispatch.
+    (Key::Char('v'), "focus:log:select-start"),
+    (Key::Char('j'), "focus:log:down"),
+    (Key::Char('k'), "focus:log:up"),
+    (Key::Char('y'), "focus:log:copy"),
 ];
 
 pub(crate) const MODAL_BINDINGS: &[(Key, &str)] = &[

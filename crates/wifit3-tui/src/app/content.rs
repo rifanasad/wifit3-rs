@@ -5,8 +5,9 @@
 //! (present phase) are separate runtime steps and never nest, so the mutex
 //! is never re-entered.
 //!
-//! Typed difference: the baseline app's clipboard/selection/signal wiring
-//! stays out (render/OS lanes); the bodies are plain data lines.
+//! Typed difference: the baseline app's signal wiring stays out (render/OS
+//! lanes); the bodies are plain data lines. The log-widgets surface (increment
+//! 8) renders selection markers as plain text — colorless per ADR-0003.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -31,6 +32,7 @@ impl ContentSource for TuiApp {
             "focus" => self.focus_lines(),
             "clients" => self.clients_lines(),
             "vault" => self.vault_lines(),
+            "log-widgets" => self.selectable.render(),
             _ => Vec::new(),
         };
         ScreenContent { lines }

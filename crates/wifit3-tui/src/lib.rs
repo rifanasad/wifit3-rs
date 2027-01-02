@@ -12,6 +12,7 @@
 //! state.
 
 mod app;
+pub mod clipboard;
 mod ctx;
 mod events;
 mod focus;
@@ -28,6 +29,7 @@ mod theme;
 mod widgets;
 
 pub use app::{SharedApp, TuiApp};
+pub use clipboard::{Clipboard, MemoryClipboard, SharedClipboard};
 pub use ctx::{Ctx, ViewState, view_state};
 pub use events::{
     ActionId, DEFAULT_EVENT_CAPACITY, Event, Key, KeyEvent, Navigation, Tick, event_channel,
@@ -53,14 +55,15 @@ pub use screens::{
     HostIface, KeyView, LogBand, NewDevice, PacketDashboard, PmkidFail, PmkidLog, PortalConfig,
     PortalInput, PortalModal, PuntMode, RealFs, Replug, ReplugOutcome, ReplugPhase, RouterAction,
     RouterEndpoint, RouterUpdate, RouterUpdateResult, RowChange, RowExtras, RowsReport,
-    ScannerScreen, SetupError, SortColumn, SplashScreen, TxDevicePicker, TxDeviceRow, VaultGroup,
-    VaultScreen, VaultTab, VaultWorkspace, VerifyKey, VerifyKeyMenu, WordlistIo, WpsPinModal,
-    WpsSettings, beacon_rate, count_handshakes, dashboard_rows, deauth_blocked, device_on_channel,
-    eap_methods, eapol_fields, fakeauth_value, format_encryption, format_iv_count, is_wep,
-    matches_filter, other_long_running_tx, pbc_ignore_reasons, pmf_status, psk_capture_supported,
-    render_signal_bar, router_identity_details, sae_commit_status_label, sae_pwe_label, sae_status,
-    saved_psk_badge, saved_psk_note, short_sta, simplified_akms, status_headlines,
-    status_under_dash, tick_mark, wep_key_hex_and_ascii, wep_status_lines,
+    ScannerScreen, SelectableLog, Selection, SetupError, SortColumn, SplashScreen, TxDevicePicker,
+    TxDeviceRow, VaultGroup, VaultScreen, VaultTab, VaultWorkspace, VerifyKey, VerifyKeyMenu,
+    WordlistIo, WpsPinModal, WpsSettings, beacon_rate, count_handshakes, dashboard_rows,
+    deauth_blocked, device_on_channel, eap_methods, eapol_fields, fakeauth_value,
+    format_encryption, format_iv_count, is_wep, matches_filter, other_long_running_tx,
+    pbc_ignore_reasons, pmf_status, psk_capture_supported, render_signal_bar,
+    router_identity_details, sae_commit_status_label, sae_pwe_label, sae_status, saved_psk_badge,
+    saved_psk_note, short_sta, simplified_akms, status_headlines, status_under_dash, tick_mark,
+    wep_key_hex_and_ascii, wep_status_lines,
 };
 pub use theme::{
     Color, ColorMode, NamedColor, ROLE_COUNT, Role, Style, Theme, ThemeError, ThemeRegistry,

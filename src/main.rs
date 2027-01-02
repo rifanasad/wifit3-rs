@@ -17,6 +17,8 @@ use tracing_subscriber::EnvFilter;
 
 use wifit3_types::EmbeddedAsset;
 
+mod clipboard;
+
 const EXIT_USAGE: u8 = 2;
 const EXIT_FAILURE: u8 = 1;
 
@@ -94,7 +96,7 @@ fn main() -> ExitCode {
     }
 
     if cli.tui {
-        return match wifit3_tui::run_default_tui() {
+        return match wifit3_tui::run_default_tui(clipboard::tui_clipboard()) {
             Ok(report) => {
                 tracing::info!(target: "wifit3", steps = report.run.steps, "tui session finished");
                 ExitCode::SUCCESS

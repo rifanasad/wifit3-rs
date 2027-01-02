@@ -90,8 +90,13 @@ where
 /// runtime over the crossterm terminal. Device seeding for the splash list
 /// comes with the hardware lane — the session starts with an empty device
 /// list (chrome + modal flow only).
-pub fn run_default_tui() -> Result<SessionReport, SessionError> {
+pub fn run_default_tui(
+    clipboard: Option<Box<dyn crate::clipboard::Clipboard + Send>>,
+) -> Result<SessionReport, SessionError> {
     let app = SharedApp::new();
+    if let Some(clipboard) = clipboard {
+        app.lock().set_clipboard(clipboard);
+    }
     let (sender, receiver) = event_channel(DEFAULT_EVENT_CAPACITY);
     let mut runtime =
         AppRuntime::with_defaults(app.clone(), "splash", receiver, DEFAULT_TICK_INTERVAL)
