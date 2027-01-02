@@ -7,10 +7,15 @@
 | `x86_64-unknown-linux-musl` | `wifit3-linux-x64` (+ `.sha256`) | fully static (musl) | build + `file` check + smoke run with `env -i` |
 | `aarch64-unknown-linux-musl` | `wifit3-linux-arm64` (+ `.sha256`) | fully static (musl) | build + `file` check + smoke under `qemu-aarch64-static` |
 | `aarch64-linux-android` (API 24, Bionic) | `wifit3-android-arm64` (+ `.sha256`) | NDK clang linker | cross-compile + `file` check + upload; smoke on Termux (G1/G2 bridge self-test) |
+| `x86_64-pc-windows-msvc` | `wifit3-windows-x64.exe` (+ `.sha256`) | MSVC toolchain | build + native `--version`/`--smoke` (no `file`/PE inspection on the runner) |
+| `aarch64-apple-darwin` + `x86_64-apple-darwin` | `wifit3-macos-universal` (+ `.sha256`) | `lipo -create` universal2 | build + slice asserts (`lipo -info`) + native arm64 `--version`/`--smoke` |
 
-Windows (`wifit3-windows-x64.exe`) and macOS (`wifit3-macos-universal`) are deferred;
-no artifact is published for them yet. Builds run in GitHub Actions
-(`.github/workflows/ci.yml`); no build is performed on the Termux device.
+Windows and macOS artifacts are built and smoke-verified in GitHub Actions
+(plan §13.2 matrix completed by the `ci-release-matrix` lane); the Phase 13
+packaging gates (licence-notice attachment, SBOM, tag-matches-version) are
+still pending, and no Windows/macOS USB runtime validation is claimed. Builds
+run in GitHub Actions (`.github/workflows/ci.yml`); no build is performed on
+the Termux device.
 
 ## 2. One-binary definition (plan §11)
 
