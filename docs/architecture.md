@@ -177,13 +177,15 @@ external tools (Hashcat/Hashtopolis) are documented prerequisites.
   HC22000 parsing, metadata/config compatibility, capture history/import, AP state,
   WEP/SAE stores; vault/job/tool adapters; campaign workflows (EvilTwin, Enterprise/
   EAP, Portal, WPS PIN/PBC, WEP, SAE, PMKID, probe/deauth/decloak/verify).
-- Phase 12 maintainer-tool ports on `phase12-tooling`: `id/frame.py` →
+- Phase 12 maintainer-tool ports (merged): `id/frame.py` →
   `wifit3-fingerprint::frame`, `id/scan.py` offline parts → `wifit3-fingerprint::scan`,
   generator ports under `wifit3-devtools::generators`/`porting`, and dispositions for
   all 241 baseline developer-tool rows. Live hardware/lab scripts stay host-only.
 - Phase 10 platform setup seams cover Linux (`udev`/modprobe/pkexec), Termux
   (permission dialog), Windows (typed gaps, helper assets referenced not invoked) and
   macOS (typed no-op); see `migration/platform-matrix.md`.
-- Remaining gates: G2 hardware validation; Phase 11.2 dependency decision; Phase 13
-  firmware canonical decision (baseline vs LIVE), Windows/macOS packaging/SBOM; Phase
-  14 final cutover requires hardware evidence and operator approval.
+- Phase 13 is in progress: firmware canonical set settled (plan §42.4 option C),
+  release matrix (Windows/macOS included), SBOM/licence/provenance gates and
+  single-binary packaging merged; Termux artifact validation and Phase 13 exit
+  remain. Phase 14 final cutover requires the canonical-reference decision,
+  hardware evidence, limitations acceptance and operator approval.

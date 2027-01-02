@@ -11,11 +11,16 @@
 | `aarch64-apple-darwin` + `x86_64-apple-darwin` | `wifit3-macos-universal` (+ `.sha256`) | `lipo -create` universal2 | build + slice asserts (`lipo -info`) + native arm64 `--version`/`--smoke` |
 
 Windows and macOS artifacts are built and smoke-verified in GitHub Actions
-(plan §13.2 matrix completed by the `ci-release-matrix` lane); the Phase 13
-packaging gates (licence-notice attachment, SBOM, tag-matches-version) are
-still pending, and no Windows/macOS USB runtime validation is claimed. Builds
-run in GitHub Actions (`.github/workflows/ci.yml`); no build is performed on
-the Termux device.
+(plan §13.2 matrix completed by the `ci-release-matrix` lane, PR #9; macOS
+slices asserted with `lipo -info`, native arm64 `--version`/`--smoke` run).
+Phase 13 packaging gates are wired in CI (PR #10): the `tag-version` gate
+checks a `v*` tag against the workspace version (build metadata ignored),
+`sbom` emits a CycloneDX JSON SBOM (`sbom-cyclonedx` + `.sha256`), `supply-chain`
+attaches the `dependency-licenses` listing, `source-archive` emits the source
+tarball + `.sha256`, and every build leg uploads `.sha256` and `.buildinfo`
+sidecars. No Windows/macOS USB runtime validation is claimed. Builds run in
+GitHub Actions (`.github/workflows/ci.yml`); no build is performed on the
+Termux device.
 
 ## 2. One-binary definition (plan §11)
 
@@ -67,10 +72,18 @@ pure-Rust usbfs context uses `libc` syscalls only.
    and `cargo test --workspace` (on the first run, uploads the bootstrapped
    `Cargo.lock` as an artifact so it can be committed).
 4. **supply-chain** — `cargo-deny` with `deny.toml` (advisories, licences, sources,
-   bans; targets limited to the Phase 1 triples).
-5. **build matrix** — compiles all three release targets, inspects the file type
-   (statically linked for musl; ARM aarch64 for Android), runs smoke tests, uploads
-   `wifit3-linux-x64`, `wifit3-linux-arm64`, `wifit3-android-arm64` with checksums.
+   bans; targets limited to the Phase 1 triples) and uploads the
+   `dependency-licenses` listing artifact.
+5. **build matrix** — compiles `wifit3-linux-x64` and `wifit3-linux-arm64` (musl),
+   `wifit3-android-arm64` (NDK), `wifit3-windows-x64.exe` (MSVC), plus the
+   `release-macos` job (`wifit3-macos-universal`); inspects the file type
+   (statically linked for musl; ARM aarch64 for Android; `lipo -info` slices for
+   macOS), runs `--version`/`--smoke` on each platform (QEMU for Linux arm64;
+   Linux x64 also runs `--list-usb`/no-args failure checks and the TUI pty smoke),
+   and uploads every artifact with `.sha256` and `.buildinfo` sidecars.
+6. **source-archive** — `git archive` source tarball + `.sha256` (`wifit3-source`).
+7. **sbom** — CycloneDX JSON SBOM from `Cargo.lock` + `.sha256` (`sbom-cyclonedx`).
+8. **tag-version** (on `v*` tags) — tag must equal the workspace version before `+`.
 
 ## 5. Artifact smoke contract
 
@@ -93,8 +106,9 @@ pure-Rust usbfs context uses `libc` syscalls only.
   the received descriptor refers to the same pipe.
 
 `--version` must equal `wifit3 <Cargo.toml version>`; `--help` must exit 0; on a
-non-Termux host `--list-usb` must fail with the Termux-only message; no-argument launch
-must print "TUI not implemented in Phase 1 skeleton" and exit 2. The hidden callback
+non-Termux host `--list-usb` must fail with the Termux-only message. No-argument
+launch prints the "pass --tui, --smoke, --list-usb" hint and exits 2 (the TUI is
+launched with `--tui`; the headless CLI contract stays explicit). The hidden callback
 flag with `TERMUX_USB_FD` unset must print the baseline diagnostic and exit 0.
 
 ## 6. Licensing and notices
@@ -106,15 +120,26 @@ flag with `TERMUX_USB_FD` unset must print the baseline diagnostic and exit 0.
   `THIRD_PARTY_NOTICES.md` + `migration/data-assets.csv`.
 - Datasets (OUI, WPS PIN DB, default passwords, UI art) and Windows helpers have their
   own provenance/licence notes in `THIRD_PARTY_NOTICES.md`.
-- Dependencies are audited by `cargo-deny`; an SBOM and signed checksums are Phase 13
-  deliverables.
+- Dependencies are audited by `cargo-deny`; CI emits a CycloneDX SBOM
+  (`sbom-cyclonedx`) and SHA-256 checksums (`*.sha256`) for every artifact. No
+  cryptographic signing step exists.
+- Firmware/licence provenance and the Phase 13.1 canonical firmware decision
+  (option C, hybrid per driver family) are in `docs/FIRMWARE.md`.
 
 ## 7. Release checklist (Phase 13 target)
 
-- [ ] tag matches `Cargo.toml` version; `Cargo.lock` committed and `--locked` used
-- [ ] all three Phase 1–2 targets (plus Windows/macOS once enabled) built and smoked
-- [ ] `file`/`ldd` inspection shows no unexpected dynamic libraries
-- [ ] checksums and provenance metadata attached
-- [ ] `THIRD_PARTY_NOTICES.md` and firmware licences copied with release assets
-- [ ] source archive and build scripts available alongside binaries
+- [x] tag-matches-version gate wired (`tag-version` job on `v*` tags); `Cargo.lock`
+  committed and `--locked` used by CI
+- [x] all five release targets built and smoked in CI (Linux x64/arm64, Android
+  arm64, Windows x64, macOS universal2)
+- [x] `file`/`lipo` inspection in CI (static musl, ARM aarch64; no unexpected dynamic
+  libraries; no PE inspection on the Windows runner)
+- [x] checksums (`.sha256`), buildinfo sidecars, CycloneDX SBOM, source archive, and
+  `dependency-licenses` artifact uploaded by CI
+- [x] `THIRD_PARTY_NOTICES.md` + embedded firmware licence texts verified by
+  `--smoke`; dependency licence listing attached as CI artifact
+- [x] source archive and build scripts available alongside binaries
+- [ ] tag push / GitHub Release publication is an operator action; Termux artifact
+  validation on hardware is blocked on G2 driver bring-up (CPU-side validation
+  recorded in the plan §41)
 - [ ] only operator-downloaded artifacts used for Termux evidence; temp files cleaned

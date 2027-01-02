@@ -105,6 +105,46 @@ mod tests {
     }
 
     #[test]
+    fn canonical_firmware_set_is_baseline_hybrid_phase13_1() {
+        // LIVE-derived slices/renames are excluded (Phase 13.1 option C).
+        let excluded = [
+            "rt3070_fw.bin",
+            "rt3072_fw.bin",
+            "rt5370_fw.bin",
+            "rt5372_fw.bin",
+            "rt5572.bin",
+            "mt7610e_linux-firmware.bin",
+            "mt7610u_linux-firmware.bin",
+            "mt7610u_pcap_body.bin",
+            "mt7662_ilm.bin",
+            "mt7662_dlm.bin",
+            "mt7662_rom_patch_body.bin",
+        ];
+        for name in excluded {
+            assert!(asset_by_id(&format!("fw:{name}")).is_none(), "{name} must not be embedded");
+        }
+        let mt7610e = asset_by_id("fw:mt7610e.bin").expect("mt7610e");
+        let mt7610u = asset_by_id("fw:mt7610u.bin").expect("mt7610u");
+        assert_eq!((mt7610e.size, mt7610e.license), (80_680, "LICENCE.mediatek"));
+        assert_eq!((mt7610u.size, mt7610u.license), (80_288, "LICENCE.mediatek"));
+        // LIVE's misnamed mt7610u_pcap_body.bin is mt7610e[32:].
+        assert_eq!(mt7610e.bytes[32..].len(), 80_648);
+        assert_eq!(asset_by_id("fw:mt7662.bin").expect("mt7662").size, 81_908);
+        assert_eq!(asset_by_id("fw:mt7662_rom_patch.bin").expect("rom patch").size, 26_350);
+        let used: HashSet<&str> = ASSETS
+            .iter()
+            .filter(|a| a.kind == "firmware" || a.kind == "chip-data")
+            .map(|a| a.license)
+            .collect();
+        let emitted: HashSet<&str> = ASSETS
+            .iter()
+            .filter(|a| a.kind == "license-text")
+            .map(|a| a.path.rsplit('/').next().unwrap_or(a.path))
+            .collect();
+        assert_eq!(used, emitted);
+    }
+
+    #[test]
     fn realtek_license_variants_are_distinct() {
         let old = asset_by_id("license:LICENCE.rtlwifi_firmware.v2010.txt");
         let new = asset_by_id("license:LICENCE.rtlwifi_firmware.v2025.txt");

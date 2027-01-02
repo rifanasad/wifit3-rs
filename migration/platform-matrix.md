@@ -9,7 +9,9 @@ protocol parsing/builders and fingerprint rules in library crates without changi
 platform or CLI behavior. Phase 10 (branch `phase10-platform`, tip `524cbc7`,
 batches 10.1–10.3) adds the typed `DeviceManager`/`DeviceWatch`/bringup layer over
 an injectable `UsbBackend` and the per-OS `Setup` capability matrix in §5; driver
-bring-up (Phases 4–6) and the Windows/macOS packaging lanes (Phase 13) remain open.
+bring-up (Phases 4–6) remains open; the Windows/macOS packaging lanes were
+completed by the Phase 13 release matrix (PR #9), while their USB setup/ZeroCD/PnP
+runtime remains typed gaps.
 
 ## 1. Build targets
 
@@ -99,5 +101,5 @@ mirror. Verified by isolated per-commit checkouts: `54181bd` (10.1: 49+13 tests)
 |---|---|---|
 | Android/Termux | Termux:API app + `termux-api` package; Android USB host permission | No root, no proot, no Python, no udev/modprobe. G2 hardware validation open. |
 | Linux x64/arm64 | pkexec or sudo (graphical or terminal) or root; udev + modprobe present | Device node made writable by the install flow (`chown root:root` rule file + node group chgrp step); tests need no hardware (mock backend). |
-| Windows | (not built in CI) | Phase 13 packaging lane: WinUSB bind/restore, PnP rescan, ZeroCD eject. |
-| macOS | (not built in CI) | No driver setup needed; userland claims the card. |
+| Windows | built + native `--version`/`--smoke` in CI (`wifit3-windows-x64.exe`) | WinUSB bind/restore, PnP rescan, ZeroCD eject remain typed gaps (Phase 10); no USB runtime validation claimed. |
+| macOS | built (universal2) + native arm64 smoke in CI (`wifit3-macos-universal`) | No driver setup needed; userland claims the card. |

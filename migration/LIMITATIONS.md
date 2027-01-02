@@ -49,9 +49,11 @@ from both the baseline (`64be4a3e`) and the LIVE tree (`9f018fe2`). Ten files
 drift on both sides and will conflict on any reconcile:
 `campaigns/pin.py`, `chips/driver.py`, `chips/mt7601u/*`, `ui/app.py`,
 `ui/focus_model.py`, `ui/screens/focus_v2/{campaign_controls,screen}.py`,
-`wlan/{interface,sink}.py`. Ralink firmware blobs also drift by byte (live
-4096 B per-chip vs baseline 8192 B shared `rt2870.bin`); the canonical set is
-an owner decision (Phase 13.1).
+`wlan/{interface,sink}.py`. Firmware blobs also drift by representation (Ralink
+live 4096 B per-chip vs baseline 8192 B shared `rt2870.bin`; mt76x0u renames
+and stray `mt7610u_pcap_body.bin`; mt76x2u split vs combined); settled
+2027-01-03 by plan §42.4 option C — baseline representation per family, licence
+union, normalised Realtek names (see `docs/FIRMWARE.md`).
 
 ## 5. Deferred UI widgets
 
@@ -79,6 +81,6 @@ Windows PnP/WinUSB (typed gap), radiotap/Prism/AVS header-stripping wrappers
 
 Phase 14 exit criteria are **not met**: the feature ledger is now fully
 accounted for (every row has a status + evidence), but migration-owner
-signoff, the canonical-reference decision, the canonical firmware bytes, and
-hardware evidence all remain open. The Python reference branch is retained
-until signoff.
+signoff and hardware evidence remain open; the canonical firmware bytes were
+settled 2027-01-03 (plan §42.4 option C), the canonical-reference decision is
+pending. The Python reference branch is retained until signoff.

@@ -70,9 +70,12 @@ they require manual adjudication, never automatic merge:
 - `ui/screens/focus_v2/{campaign_controls,screen}.py`
 - `wlan/{interface,sink}.py`
 
-Ralink firmware blobs also drift by byte (live 4096 B per-chip vs baseline
-8192 B shared `rt2870.bin`); the canonical set is an owner decision (Phase
-13.1) and must be settled before the Phase 13 manifest is finalised.
+Firmware blobs drift by representation (Ralink live 4096 B per-chip vs
+baseline 8192 B shared `rt2870.bin`; mt76x0u renames + stray
+`mt7610u_pcap_body.bin`; mt76x2u split vs combined). Settled 2027-01-03 by
+plan §42.4 option C (hybrid per driver family): baseline representation per
+family, licence union, normalised Realtek licence names — see `docs/FIRMWARE.md`
+"Phase 13.1 canonical firmware decision".
 
 ## 5. Per-driver source version updates
 

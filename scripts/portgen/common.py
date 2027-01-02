@@ -328,6 +328,40 @@ FIRMWARE_CONSUMERS = {
     "rt2870.bin": ["rt2870", "rt3070", "rt3572", "rt5370", "rt5372", "rt5572"],
 }
 
+# Phase 13.1 canonical firmware set — option (C), hybrid per driver family
+# (RUST_PORTING_PLAN.md §42.4, decided 2027-01-03). Each family keeps the
+# representation the Rust loader is ported against (baseline sources,
+# audit/source-to-rust.csv); LIVE-derived slices and renames stay out of the
+# embedded set. Licences are the union of every baseline text (including the
+# Realtek files LIVE omits) with Realtek names normalised to one name per
+# content variant.
+LIVE_DERIVED_FIRMWARE = {
+    "rt3070_fw.bin",
+    "rt3072_fw.bin",
+    "rt5370_fw.bin",
+    "rt5372_fw.bin",
+    "rt5572.bin",
+    "mt7610e_linux-firmware.bin",
+    "mt7610u_linux-firmware.bin",
+    "mt7610u_pcap_body.bin",
+    "mt7662_ilm.bin",
+    "mt7662_dlm.bin",
+    "mt7662_rom_patch_body.bin",
+}
+
+FIRMWARE_CANONICAL_NOTES = {
+    "rt2870.bin": "Canonical baseline 8 KiB combined blob (Phase 13.1 option C); LIVE 4 KiB per-chip splits are derived and excluded.",
+    "mt7610e.bin": "Canonical baseline name (Phase 13.1 option C); equals LIVE mt7610e_linux-firmware.bin; LIVE mt7610u_pcap_body.bin (= this file [32:]) excluded.",
+    "mt7610u.bin": "Canonical baseline name (Phase 13.1 option C); equals LIVE mt7610u_linux-firmware.bin.",
+    "mt7662.bin": "Canonical baseline combined blob (Phase 13.1 option C); LIVE mt7662_ilm.bin + mt7662_dlm.bin are derived slices and excluded.",
+    "mt7662_rom_patch.bin": "Canonical baseline combined blob (Phase 13.1 option C); LIVE mt7662_rom_patch_body.bin is a derived slice and excluded.",
+    "mt7601u.bin": "Canonical baseline blob and licence (Phase 13.1 option C); LIVE lists LICENCE.mediatek instead of LICENCE.ralink_a_mediatek_company_firmware.",
+    "rtw8852a_fw-1.bin": "Baseline-only driver asset (rtl8852au is absent from LIVE); retained in the canonical set (Phase 13.1 option C).",
+    "rtl8192eu_nic.bin": "Licence union (Phase 13.1 option C): LIVE omits the Realtek licence file; baseline LICENCE.rtlwifi_firmware.v2010.txt retained.",
+    "rtl8821cu_fw_nic.bin": "Licence union (Phase 13.1 option C): LIVE omits the Realtek licence file; baseline LICENCE.rtlwifi_firmware.v2010.txt retained.",
+    "rtw8922a_fw-4.bin": "Licence union (Phase 13.1 option C): LIVE omits the Realtek licence file; baseline LICENCE.rtlwifi_firmware.v2025.txt retained.",
+}
+
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
