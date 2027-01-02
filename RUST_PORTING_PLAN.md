@@ -3447,6 +3447,20 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   AppRuntime now has its complete headless-testable terminal path; the
   remaining 11.2 work is per-screen widget mappings over the chrome frame,
   ANSI/snapshot fixtures and resize/reflow.
+- `32afbcb`, `2bc312b` — 11.2 increment 4 (per-screen frame layer, PR #14):
+  `render/content.rs` adds the `ScreenContent`/`ContentSource` seam (the app
+  handler's screen models wire through it in later increments);
+  `TerminalBackend<Ops, C = NoContent>` now draws chrome (header + stack
+  detail, with the detail line yielding to the overlay), content body lines,
+  and a centered bordered modal overlay box (`Block::bordered` + centered
+  modal id, drawn last); `terminal.rs` gains the shared `buffer_cells()`
+  helper. 4 new tests (tui **328**): the golden chrome-only frame snapshot,
+  modal overlay geometry/replacement (the first run caught the box overwriting
+  the detail line — fixed by design: the overlay replaces it), content-source
+  body lines, real ANSI output through `CrosstermBackend` with a collecting
+  writer (CSI sequences + frame text asserted), and the resize flow
+  end-to-end (pump → channel → runtime → handler sees `Resize{100,30}`). CI
+  run 53284444255: **all 12 jobs green**; merged `2bc312b`.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
