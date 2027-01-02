@@ -1,11 +1,12 @@
 //! Headless models mirrored from the baseline `wifit3.ui.focus_model` guard
-//! chain and counting helpers (focus_model.py:59-83, 123-145, 290-294).
+//! chain and counting helpers (focus_model.py:49-83, 123-145, 290-294).
 
 use std::collections::BTreeMap;
 
 use wifit3_types::AccessPoint;
 
 use super::campaign::{Campaign, pmf_required_or_invalid};
+use super::iface::HostIface;
 
 /// Result of the baseline `count_handshakes`
 /// (`focus_model.py:133-145`): complete instances, partial handshakes and
@@ -23,6 +24,15 @@ pub struct HandshakeCounts {
 /// True when the AP's encryption is WEP (`is_wep`, focus_model.py:81-83).
 pub fn is_wep(ap: &AccessPoint) -> bool {
     ap.encryption.eq_ignore_ascii_case("WEP")
+}
+
+/// True when some device in the radio pool is tuned to `channel`; false for an
+/// empty pool (baseline `device_on_channel`, focus_model.py:49-56). Typed
+/// difference: the baseline walks `array.members` of the runtime-side
+/// `WlanArray` (asyncio/hopping state, Phases 4–6 territory); the TUI
+/// consumes the `HostIface` pool view directly, so "no array" is "no members".
+pub fn device_on_channel(members: &[HostIface], channel: u8) -> bool {
+    members.iter().any(|member| member.current_channel == Some(channel))
 }
 
 /// True when a campaign OTHER than `exclude` owns the radio
@@ -126,6 +136,17 @@ mod tests {
         assert!(is_wep(&ap_with_channel(6, "wep")));
         assert!(!is_wep(&ap_with_channel(6, "WPA2")));
         assert!(!is_wep(&ap_with_channel(6, "Unknown")));
+    }
+
+    #[test]
+    fn device_on_channel_matches_pool_membership() {
+        let on_six = HostIface { current_channel: Some(6), ..HostIface::default() };
+        let on_one = HostIface { current_channel: Some(1), ..HostIface::default() };
+        let untuned = HostIface::default();
+        // an empty pool reads as "no array" → false (baseline focus_model.py:49-56)
+        assert!(!device_on_channel(&[], 6));
+        assert!(device_on_channel(&[untuned.clone(), on_six.clone()], 6));
+        assert!(!device_on_channel(&[untuned, on_one], 6));
     }
 
     #[test]
