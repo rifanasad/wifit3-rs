@@ -3479,6 +3479,26 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   session function wiring guard+pump+backend+runtime into a `--tui` binary
   entry, clients/vault body APIs, ANSI fixture expansion, resize/reflow
   polish.
+- `e74cf37`, `663b760`, `a88b0eb` — 11.2 increment 6 (session wiring +
+  `--tui` entry, PR #16): `runtime/session.rs` adds
+  `run_terminal_session` — the one place combining the TerminalGuard
+  (activate → raw mode + alternate screen), the event pump (`spawn_event_pump`
+  over any `EventPoller`), the `TerminalBackend` (borrowing the guard's ops
+  via the new `TerminalOps for &mut Ops` passthrough + `TerminalBackend::
+  borrow`) and the AppRuntime loop; the terminal is restored even when the
+  runtime fails; `SessionError` separates activation from runtime errors.
+  `run_default_tui` wires the crossterm defaults (splash-first `SharedApp`,
+  250ms poll/tick, run-to-quit). Binary: `--tui` flag (conflicts
+  smoke/list-usb) with graceful non-TTY failure (verified locally:
+  "terminal activation failed", exit 1) and the stale "TUI not implemented"
+  fallback replaced by a usage hint. 3 session tests (tui **337**): full
+  wiring e2e, activation failure before the pump, runtime failure still
+  restores. First CI run was red on one leg only — the linux-x64 smoke step
+  greps the no-argument fallback message the increment replaced; `663b760`
+  moves the assertion to the new hint. Re-run 53292979414: **all jobs
+  green**; merged `a88b0eb`. **The TUI is now launchable end-to-end**:
+  binary `--tui` → guard → pump → runtime → SharedApp content → backend →
+  terminal, with the headless path (`--smoke`) unchanged.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
