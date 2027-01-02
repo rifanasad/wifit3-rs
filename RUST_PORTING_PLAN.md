@@ -3499,15 +3499,29 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   green**; merged `a88b0eb`. **The TUI is now launchable end-to-end**:
   binary `--tui` → guard → pump → runtime → SharedApp content → backend →
   terminal, with the headless path (`--smoke`) unchanged.
-- Phase 11 open gaps (not claimed complete): 11.2 render backend remains
-  blocked on the dependency/vendor decision (no ratatui/crossterm in the
-  offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
-  usability, shutdown-during-operation (cancel seam), and explicit synthetic
-  event-flood gates, plus the 18-screen parity checklist (`PARITY.md`) and
-  binding-action coverage. Still open: resize/reflow sizes and ANSI/screenshot
-  fixture tests (render backend), the clipboard/selectable-log widgets
-  (reserved `log-widgets` id), and Phase 11.5's terminal-restore failure-
-  injection tests (depend on the 11.2 terminal guard). The module split is now
+- `5a3b5ef`, `4aa411a` — 11.2 increment 7 (clients/vault body content +
+  ANSI/reflow fixtures, PR #17): `TuiApp` now owns a `ClientsList` and
+  `app/content.rs` maps bodies for **every registered screen with a model** —
+  clients (MAC + model-formatted power/packets per row) and vault (tab header
+  with capture count + active filter, one line per visible SSID group, status
+  line when set). The increment-5 "pending model APIs" deferral is resolved.
+  4 new tests (tui **341**): clients rows, vault header+group, ANSI output
+  carrying chrome + modal box + content in one stream, and reflow (backend
+  re-queries size per frame; a mid-test resize reflows the whole frame).
+  CI run 53296163129: all jobs green; merged `4aa411a`.
+- Phase 11 open gaps (not claimed complete): 11.2 render backend — DONE
+  through increments 1–7 (PRs #11–#17): render seam + splash mapping,
+  crossterm terminal adapter (TerminalGuard RAII + rollback), runtime wiring
+  (event pump + resize flow), per-screen frame layer (ContentSource seam,
+  modal overlay, golden + ANSI fixtures), TuiApp content mappings for every
+  registered screen (incl. clients/vault bodies, increment 7), and the
+  session wiring + `--tui` binary entry (increment 6: guard → pump →
+  backend → runtime → restore, headless-injectable, 3 session tests;
+  non-TTY failure verified graceful). Still open: the clipboard/selectable-
+  log widgets (reserved `log-widgets` id) and any Phase 11.5 terminal-restore
+  failure-injection coverage beyond the session tests. Batch 11.6 items
+  (§28.3 colorless/16-color usability, cancel seam, event-flood gates,
+  `PARITY.md`, binding-action coverage) remain as merged. The module split is now
   complete — batch 11.6 brought every wifit3-tui production file under the 250
   LOC guideline (ten-module test extraction, `endpoint_cards`/`portal_modal`/
   `scanner`/`packet_dashboard`/`decloak_modal`/`runtime`/`focus` submodule
