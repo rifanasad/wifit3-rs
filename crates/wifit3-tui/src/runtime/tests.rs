@@ -375,3 +375,103 @@ fn backend_present_error_aborts_run() {
     assert!(matches!(error, RuntimeError::BackendPresent));
     assert_eq!(backend.frames().len(), 0);
 }
+
+#[test]
+fn idle_wait_blocks_until_the_tick_deadline() {
+    let (_tx, rx) = crate::events::event_channel(8);
+    let mut runtime = AppRuntime::new(
+        RecordingHandler::default(),
+        ScreenRouter::new("splash").expect("splash router"),
+        FocusTree::new("root"),
+        KeyMap::new(),
+        ThemeRegistry::new(),
+        rx,
+        Duration::from_millis(40),
+    );
+    runtime.set_idle_wait(true);
+    let mut backend = HeadlessBackend::new();
+    let started = Instant::now();
+    let report = runtime.run(&mut backend, 3).expect("run");
+    let elapsed = started.elapsed();
+    assert_eq!(report.steps, 3);
+    assert_eq!(report.presents, 3);
+    let ticks: Vec<u64> = runtime
+        .handler()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Tick(tick) => Some(tick.id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ticks, vec![1, 2, 3], "one tick per waited step");
+    assert!(
+        elapsed >= Duration::from_millis(100),
+        "idle steps must wait for the tick deadline, not spin: {elapsed:?}"
+    );
+    assert!(elapsed < Duration::from_secs(3), "waited too long: {elapsed:?}");
+}
+
+#[test]
+fn idle_wait_wakes_on_the_first_event() {
+    let (tx, rx) = crate::events::event_channel(8);
+    let mut runtime = AppRuntime::with_defaults(
+        RecordingHandler::default(),
+        "splash",
+        rx,
+        Duration::from_secs(3600),
+    )
+    .expect("runtime");
+    runtime.set_idle_wait(true);
+    let sender = tx.clone();
+    let pump = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        let _ = sender.send(Event::Action("quit".to_owned()));
+    });
+    let mut backend = HeadlessBackend::new();
+    let started = Instant::now();
+    let report = runtime.run(&mut backend, 8).expect("run");
+    let elapsed = started.elapsed();
+    pump.join().expect("sender thread");
+    assert!(report.quit, "the quit action must be delivered");
+    assert_eq!(runtime.handler().events, vec![Event::Action("quit".to_owned())]);
+    assert!(
+        elapsed >= Duration::from_millis(20) && elapsed < Duration::from_secs(5),
+        "the step must wake on the event, not wait for the 3600 s tick: {elapsed:?}"
+    );
+}
+
+#[test]
+fn idle_wait_disconnect_sleeps_instead_of_spinning() {
+    let (tx, rx) = crate::events::event_channel(8);
+    drop(tx);
+    let mut runtime = AppRuntime::new(
+        RecordingHandler::default(),
+        ScreenRouter::new("splash").expect("splash router"),
+        FocusTree::new("root"),
+        KeyMap::new(),
+        ThemeRegistry::new(),
+        rx,
+        Duration::from_millis(30),
+    );
+    runtime.set_idle_wait(true);
+    let mut backend = HeadlessBackend::new();
+    let started = Instant::now();
+    let report = runtime.run(&mut backend, 2).expect("run");
+    let elapsed = started.elapsed();
+    assert_eq!(report.steps, 2);
+    let ticks: Vec<u64> = runtime
+        .handler()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Tick(tick) => Some(tick.id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ticks, vec![1], "ticks keep running after the pump is gone");
+    assert!(
+        elapsed >= Duration::from_millis(20),
+        "a closed channel must sleep to the tick deadline, not spin: {elapsed:?}"
+    );
+}

@@ -9,6 +9,7 @@ use crate::screens::DeviceState;
 use ratatui::buffer::Buffer;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::time::Instant;
 
 /// Recording ops: activation order + captured frames.
 #[derive(Default)]
@@ -214,4 +215,48 @@ impl DrawFailOps {
     fn entries(&self) -> Vec<String> {
         self.log.borrow().clone()
     }
+}
+
+/// Poller that waits `delay` before delivering its single event, then ends.
+struct DelayedPoller {
+    delay: Duration,
+    event: Event,
+}
+
+impl EventPoller for DelayedPoller {
+    fn poll(&mut self, _timeout: Duration) -> io::Result<Option<Event>> {
+        std::thread::sleep(self.delay);
+        Ok(Some(self.event.clone()))
+    }
+}
+
+#[test]
+fn idle_session_wakes_when_the_pump_delivers_an_event() {
+    let app = SharedApp::new();
+    let (sender, receiver) = event_channel(8);
+    let mut runtime =
+        AppRuntime::with_defaults(app.clone(), "splash", receiver, Duration::from_millis(25))
+            .expect("runtime");
+    let mut guard = TerminalGuard::new(SessionOps::default());
+    let started = Instant::now();
+    let report = run_terminal_session(
+        &mut runtime,
+        &mut guard,
+        app,
+        DelayedPoller { delay: Duration::from_millis(70), event: Event::Action("app:quit".into()) },
+        sender,
+        100,
+    )
+    .expect("session");
+    let elapsed = started.elapsed();
+    assert!(report.run.quit, "the delayed quit event must end the session");
+    assert!(
+        elapsed >= Duration::from_millis(60) && elapsed < Duration::from_secs(5),
+        "the idle session must wake on the pump event: {elapsed:?}"
+    );
+    let frames = guard.ops().frames().len();
+    assert!(
+        (1..=10).contains(&frames),
+        "an idle session must not spin presents (got {frames} frames in {elapsed:?})"
+    );
 }
