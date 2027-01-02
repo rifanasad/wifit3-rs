@@ -1,8 +1,22 @@
 # ADR-0003 — TUI framework and app runtime
 
-- Status: **Proposed** (implement in Phase 11; Phase 1 ships a headless screen registry)
-- Date: 2026-12-26
+- Status: **Accepted** (2026-12-31, Phase 9 merged; implementation starts Phase 11)
+- Date: 2026-12-26 (accepted 2026-12-31)
 - Related: plan §§10, 28
+
+## Acceptance record (2026-12-31)
+
+Accepted to unblock Phase 11. Rationale: the baseline TUI is a Textual app/screen stack
+(reactive attributes, message bus, timers, workers, focus, modals, CSS, themes); a
+print-statement translation cannot reproduce the 18 screen groups (plan §10.1/§28.1).
+ratatui (widgets/layout) + crossterm (terminal I/O, events, state restore) is the
+maintained Rust pairing that maps onto those needs, with a thin in-repo runtime layer
+re-creating the Textual-specific behaviour explicitly and per-screen parity tests. The
+terminal-state guard (raw mode / alt screen / cursor restored on exit, error and panic)
+relies on the `panic = "unwind"` kept by ADR-0005. `ratatui`/`crossterm` enter the
+workspace dependency set in Phase 11 with a locked version and licence review; until
+then Phase 1's headless screen registry (`wifit3-tui`: `SCREENS`, `UI_ASSETS`,
+`mount_all_headless`) remains the only TUI surface and carries no rendering dependency.
 
 ## Context
 

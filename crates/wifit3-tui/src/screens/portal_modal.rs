@@ -1,0 +1,228 @@
+//! Portal launch modal: rogue twin + captive-portal text/template choices.
+//!
+//! Mirrors `focus_v2/portal_modal.py`. Filesystem checks (`os.path.exists` /
+//! `os.path.isdir`) and `~` expansion are injected through a closure/trait so
+//! the modal stays headless; the default entry point uses the real filesystem.
+
+use super::campaign_inputs::{
+    DEFAULT_PORTAL_BUTTON_TEXT, DEFAULT_PORTAL_MESSAGE, DEFAULT_PORTAL_TITLE, PortalInput,
+};
+use super::host_form::HostForm;
+use super::iface::HostIface;
+
+pub const TITLE: &str = "Portal";
+pub const INVALID_BSSID: &str = "Invalid BSSID";
+pub const REDIRECT_CONTROL_ERROR: &str = "Redirect URL cannot contain control characters";
+pub const PORTAL_DIR_ERROR: &str = "Template directory is not a directory";
+pub const REDIRECT_PLACEHOLDER: &str = "optional, after verify";
+
+mod config;
+
+pub use config::PortalConfig;
+use config::expand_home;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortalModal {
+    pub form: HostForm,
+    title_text: String,
+    message_text: String,
+    button_text: String,
+    redirect_text: String,
+    portal_dir_text: String,
+    default_portal_dir: String,
+    home: Option<String>,
+    warn: Option<String>,
+}
+
+impl PortalModal {
+    pub fn new(target_bssid: &str, target_channel: u8, members: &[HostIface]) -> Self {
+        Self::with_config(target_bssid, target_channel, members, &PortalConfig::default())
+    }
+
+    pub fn with_config(
+        target_bssid: &str,
+        target_channel: u8,
+        members: &[HostIface],
+        config: &PortalConfig,
+    ) -> Self {
+        let title = if config.title.is_empty() {
+            DEFAULT_PORTAL_TITLE.to_string()
+        } else {
+            config.title.clone()
+        };
+        let message = if config.message.is_empty() {
+            DEFAULT_PORTAL_MESSAGE.to_string()
+        } else {
+            config.message.clone()
+        };
+        let button = if config.button_text.is_empty() {
+            DEFAULT_PORTAL_BUTTON_TEXT.to_string()
+        } else {
+            config.button_text.clone()
+        };
+        Self {
+            form: HostForm::new(target_bssid, target_channel, members, false),
+            title_text: title,
+            message_text: message,
+            button_text: button,
+            redirect_text: config.redirect_url.clone(),
+            portal_dir_text: config.portal_dir.clone(),
+            default_portal_dir: config.default_portal_dir.clone(),
+            home: std::env::var("HOME").ok(),
+            warn: None,
+        }
+    }
+
+    pub fn title(&self) -> &'static str {
+        TITLE
+    }
+
+    pub fn title_text(&self) -> &str {
+        &self.title_text
+    }
+
+    pub fn message_text(&self) -> &str {
+        &self.message_text
+    }
+
+    pub fn button_text(&self) -> &str {
+        &self.button_text
+    }
+
+    pub fn redirect_text(&self) -> &str {
+        &self.redirect_text
+    }
+
+    pub fn portal_dir_text(&self) -> &str {
+        &self.portal_dir_text
+    }
+
+    pub fn portal_dir_placeholder(&self) -> &str {
+        &self.default_portal_dir
+    }
+
+    pub fn redirect_placeholder(&self) -> &'static str {
+        REDIRECT_PLACEHOLDER
+    }
+
+    pub fn warn(&self) -> Option<&str> {
+        self.warn.as_deref()
+    }
+
+    pub fn set_title_text(&mut self, text: &str) {
+        self.title_text = text.to_string();
+    }
+
+    pub fn set_message_text(&mut self, text: &str) {
+        self.message_text = text.to_string();
+    }
+
+    pub fn set_button_text(&mut self, text: &str) {
+        self.button_text = text.to_string();
+    }
+
+    pub fn set_redirect_text(&mut self, text: &str) {
+        self.redirect_text = text.to_string();
+    }
+
+    pub fn set_portal_dir_text(&mut self, text: &str) {
+        self.portal_dir_text = text.to_string();
+    }
+
+    pub fn set_home(&mut self, home: Option<&str>) {
+        self.home = home.map(str::to_string);
+    }
+
+    pub fn select_host(&mut self, index: usize) -> bool {
+        self.form.select_host(index)
+    }
+
+    pub fn select_channel(&mut self, channel: u8) -> bool {
+        self.form.select_channel(channel)
+    }
+
+    pub fn bssid_same(&mut self) -> bool {
+        self.form.bssid_same()
+    }
+
+    pub fn bssid_plus_one(&mut self) -> bool {
+        self.form.bssid_plus_one()
+    }
+
+    pub fn bssid_random(&mut self, bytes: [u8; 5]) -> bool {
+        self.form.bssid_random(bytes)
+    }
+
+    pub fn set_bssid_text(&mut self, text: &str) {
+        self.form.bssid_text = text.to_string();
+    }
+
+    /// Validate with an injected `is_existing_non_dir(expanded_path)` probe.
+    pub fn submit_with(
+        &mut self,
+        mut is_existing_non_dir: impl FnMut(&str) -> bool,
+    ) -> Result<PortalInput, String> {
+        let Some(bssid) = self.form.validated_bssid() else {
+            return self.fail(INVALID_BSSID);
+        };
+        let redirect = self.redirect_text.trim().to_string();
+        if redirect.chars().any(|ch| matches!(ch, '\r' | '\n' | '\0')) {
+            return self.fail(REDIRECT_CONTROL_ERROR);
+        }
+        let portal_dir = self.portal_dir_text.trim().to_string();
+        if !portal_dir.is_empty() {
+            let expanded = expand_home(&portal_dir, self.home.as_deref());
+            if is_existing_non_dir(&expanded) {
+                return self.fail(PORTAL_DIR_ERROR);
+            }
+        }
+        let title = self.title_text.trim();
+        let message = self.message_text.trim();
+        let button = self.button_text.trim();
+        self.warn = None;
+        Ok(PortalInput {
+            host_iface: self.form.selected_host_name().map(str::to_string),
+            host_channel: self.form.channel,
+            host_bssid: bssid,
+            title: if title.is_empty() {
+                DEFAULT_PORTAL_TITLE.to_string()
+            } else {
+                title.to_string()
+            },
+            message: if message.is_empty() {
+                DEFAULT_PORTAL_MESSAGE.to_string()
+            } else {
+                message.to_string()
+            },
+            button_text: if button.is_empty() {
+                DEFAULT_PORTAL_BUTTON_TEXT.to_string()
+            } else {
+                button.to_string()
+            },
+            redirect_url: redirect,
+            portal_dir,
+        })
+    }
+
+    fn fail(&mut self, message: &str) -> Result<PortalInput, String> {
+        self.warn = Some(message.to_string());
+        Err(message.to_string())
+    }
+
+    /// Validate against the real filesystem.
+    pub fn submit(&mut self) -> Result<PortalInput, String> {
+        let home = self.home.clone();
+        self.submit_with(|expanded| {
+            let _ = &home;
+            std::fs::metadata(expanded).map(|meta| !meta.is_dir()).unwrap_or(false)
+        })
+    }
+
+    /// Cancel dismisses with no input.
+    pub fn cancel(self) -> Option<PortalInput> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -10,3 +10,4 @@ publish.workspace = true
 
 [dependencies]
 wifit3-types.workspace = true
+thiserror.workspace = true
