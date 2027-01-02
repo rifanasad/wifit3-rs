@@ -1794,7 +1794,7 @@ The next actual development PR should not start by translating `rtl8821au` or re
 
 ## 41. Implementation progress and decision log
 
-_Last updated: 2027-01-02 (**Phases 0–3, 7–12 AND Phase 11 merged to `main`** — PR #5 (`abcb38f`) landed the full TUI port (dep-free runtime + 18 headless screens + batch 11.6 parity gates + module split + deepening ports + property tests, 306 crate tests); infrastructure PRs merged: #8 manifest hygiene (`b895dbc`), #9 complete §13.2 release matrix — linux x64/arm64 musl, android NDK, windows MSVC, macos universal2, all 9 CI legs green (`25b4426`), #10 Phase 13 packaging gates — tag/version gate, CycloneDX SBOM, licence-notice artifact, buildinfo sidecars, source archive, deny targets extended (`5769bf9`); **Phase 11.2 render backend STARTED** on branch `phase11-render` (PR #11): ratatui 0.29 seam (`render::buffer_lines` + splash mapping, headless Buffer tests) — crates.io fetch unblocked the offline-cache blocker; Phases 4–6 still blocked on G2 hardware; Phase 13.1 firmware canonical set still owner-pending)._
+_Last updated: 2027-01-03 (**Phases 0–3, 7–12 merged; Phase 13.1–13.4 complete pending G2 hardware smoke** — PR #24 (`4d4b168`, merge `f352595`) settled the Phase 13.1 canonical firmware set with plan §42.4 option C (hybrid per driver family) and synced `docs/RELEASE.md` with the release matrix/SBOM packaging gates; CI run 53339542720 all jobs green; workspace tests 2189/0; Termux artifact validation recorded in §41.10; Phases 4–6 still blocked on G2 hardware; Phase 14 cutover owner decisions pending)._
 
 ### 41.1 Phase status
 
@@ -1808,9 +1808,9 @@ _Last updated: 2027-01-02 (**Phases 0–3, 7–12 AND Phase 11 merged to `main`*
 | Phase 8 — Vault, jobs and external-tool adapters | **Complete** | Branch `phase8-vault` (PR #3), batches 1–4 (§41.8). Batch 1: the offline `crack/` surface (native PTW WEP cracker, default PSKs, SSID variants/wordlist reading) + the 63-test handshake-crackability oracle suite. Batch 2: `wifit3-vault` core — `VaultTool` contract, shared cracking queue/state machine, built-in CPU + SAE crackers, `JobManager` over the `VaultAccess` trait (jobs.json with legacy fields, reconcile, submit/poll/actions, cracked-key persistence). Batch 3a/3b: external adapters — Hashcat (explicit-argument-vector process, status-json log, potfile keys, named-pipe keypresses, quit-grace kill escalation) and Hashtopolis (User API + JSON:API v2 client over an injectable transport, hand-rolled HTTP/1.1, background worker, ADOPTABLE re-attach). Batch 4: auto-crack wiring — the `_auto_crack`/`_auto_crack_sae` triggers cross the crate boundary as `AutoCrackRequest`s over an mpsc channel (manager owns the Vault; the reverse edge would cycle), drained at the top of `poll_jobs` with the tool-side gates. Exit criteria met: known vectors pass; cancellation/cleanup passes (stop/skip/pause, quit escalation, zombie reaping, stop-archives, jobs-dir file cleanup); absent optional tools degrade to precise errors; no external tool is misrepresented as embedded. Final CI run 52147758445 (commit `498c1cc`) green on all 7 jobs; vault 180 + storage 346 tests. |
 | Phase 9 — Audit workflow orchestration | **Complete** | PR #4 merged to `main` as merge commit `ed32ff9` (2026-12-30); branch `phase9-campaigns` (80 commits). All campaign families ported in batches 1–19 (§41.9): EvilTwin (`eviltwin::{punter,fake_ap,campaign}`), Enterprise/EAP (`eap::*` 13 modules + `enterprise::{responder,campaign}`, TLS as injectable `TlsBridge` seam with typed gap `CertError::NoTlsStack`), Captive Portal (`portal::*` incl. `netstack` 9 modules), WPS PIN/PBC/lock/pixie, WEP/SAE/PMKID workflows, reporting. Audit registers regenerated (67 audit + 95 asset + 1 registry files, `--check` pass); `migration/feature-parity.csv` records the new families. Local `wifit3-audit` 452 tests green (443 unit + 9 evil twin integration). CI run 52833907033 on commit `e3c9dec` green on all 7 jobs; post-merge CI run on `ed32ff9` green. Two-lineage composite decision record added to §34.2. |
 | Phase 10 — Platform setup | **Complete** (merged `cbac691`, PR #7) | Batches 10.1–10.5 (§42.1): typed `DeviceManager`/`DeviceWatch`/bringup over injectable `UsbBackend` (sysfs + Termux, 49 fault-injection tests); per-OS `Setup` capability seams (`SetupTermux` supported, `SetupLinux` udev+blacklist via pkexec/sudo, `SetupWindows`/`SetupMacOS`/ZeroCD/PnP typed gaps with `CapabilityReport` reasons); capability matrix `migration/platform-matrix.md` §5 + `docs/USB-ANDROID.md` §5–6; `PHASE10_FEATURES` register (8 `partial-phase-10`, ZeroCD/PnP `not-started` typed gaps); CI 7/7 green (run `53047123957`); two CI findings fixed in-lane (`a142a56` needless_return, `3740ef7` platform override flaky) + peap flake on main (`3b01c09`). |
-| Phases 11–13 | **In progress (parallel lanes)** | Phase 11 TUI runtime foundation + batches 11.5/11.6 (worktree `phase11-tui` tip `665cce2`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals + `VaultWorkspace` + batch 11.6 parity gates — modal focus trap/invoker restore, bounded event drain, shutdown cancel seam, colorless/16-color theme, scanner AP eviction, binding-action coverage, 18-screen `PARITY.md` tied to the registry + module split complete (no wifit3-tui production file >250 LOC; registry moved to `registry.rs`) + DeviceDialogs headless port + EAPOL aggregator/capture_log/PMKID-log/ENCRYPT-cell models + AP-table sort comparators + APRow/diff engine + focus guard chain/counting/beacon_rate + status composers/headline state machine + device_on_channel/router_identity_details + pbc_ignore_reasons + property-test deepening (`665cce2`); 306 tests, PR #5 draft; render backend 11.2 still blocked on dependency/vendor decision, resize/reflow + ANSI fixtures + clipboard/selectable-log gaps open); Phase 12 dev-tools (worktree `phase12-tooling` tip `63276ba`, PR #6: merged `main` as `e9602d7`; `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` (39/39 mirrored + 8 contract) + batch 12.7 `id/scan.py` offline tracker/WPS M1 harvest → `wifit3-fingerprint::scan` (20/20 mirrored + 9 contract, parity oracle 30 fixture lines diff 0 vs LIVE) + batch 12.5 docs (`63276ba`: README/CONTRIBUTING/architecture/RELEASE/GRADING/DRIVER-PORTING/USB-ANDROID refreshed, new `docs/SUPPORTED-HARDWARE.md` + `docs/FIRMWARE.md`), 1,811 workspace tests passed/0 failed, 116 fingerprint + 143 devtools tests; ledger `7ac982d` + `f4099bb`; batch 12.4 disposition table done on `main` `df98aa2`: all 152 inventory-only rows now carry rationale + I/O contract or Rust test target, 10 reclassified to `keep-as-host-script`, ledger 136 keep / 49 replace-by-test / 34 port-to-Rust / 22 preserve); Phase 13 firmware canonical decision pending owner input. Expanded batches in §42. |
-| Phases 4–6 | **Blocked on G2 hardware** | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. Driver bring-up waits for G2 hardware sign-off (real USB adapter in Termux, plan §40). With Phases 0–3, 7, 8, 9 complete, only the G2-independent queue (10–13) plus Phase 14 cutover planning remains. |
-| Phase 14 | Pending (after 10–13 + drift resolution) | Cutover cannot start until the two-lineage drift (§34.2 decision record) has a chosen canonical reference, the feature ledger is fully accounted for, hardware evidence exists, and migration owners approve. |
+| Phases 11–13 | **Phase 11–12 complete; Phase 13.1–13.4 complete (G2 hardware smoke open) — §41.10** | Phase 11 TUI runtime foundation + batches 11.5/11.6 (worktree `phase11-tui` tip `665cce2`, ADR-0003 `a81b91e`: dep-free runtime + screen lifecycle + Focus/Vault controllers + modals + `VaultWorkspace` + batch 11.6 parity gates — modal focus trap/invoker restore, bounded event drain, shutdown cancel seam, colorless/16-color theme, scanner AP eviction, binding-action coverage, 18-screen `PARITY.md` tied to the registry + module split complete (no wifit3-tui production file >250 LOC; registry moved to `registry.rs`) + DeviceDialogs headless port + EAPOL aggregator/capture_log/PMKID-log/ENCRYPT-cell models + AP-table sort comparators + APRow/diff engine + focus guard chain/counting/beacon_rate + status composers/headline state machine + device_on_channel/router_identity_details + pbc_ignore_reasons + property-test deepening (`665cce2`, 306 tests, merged PR #5 `abcb38f`); render backend 11.2–11.6 complete via increments 1–11 (PRs #11–#17, #20–#23, tip `981312a`: ratatui 0.29 + crossterm 0.28, 18 screens, WiFFy 4-frame animation, idle-wait runtime loop, pty smoke, tui 375 tests); Phase 12 dev-tools (worktree `phase12-tooling` tip `63276ba`, PR #6: merged `main` as `e9602d7`; `porting::{peek,slicer,usbmon,rtw88,rt2x00,mt76}` + `generators` full-feed parity + batch 12.6 `id/frame.py` → `wifit3-fingerprint::frame` (39/39 mirrored + 8 contract) + batch 12.7 `id/scan.py` offline tracker/WPS M1 harvest → `wifit3-fingerprint::scan` (20/20 mirrored + 9 contract, parity oracle 30 fixture lines diff 0 vs LIVE) + batch 12.5 docs (`63276ba`: README/CONTRIBUTING/architecture/RELEASE/GRADING/DRIVER-PORTING/USB-ANDROID refreshed, new `docs/SUPPORTED-HARDWARE.md` + `docs/FIRMWARE.md`), 1,811 workspace tests passed/0 failed, 116 fingerprint + 143 devtools tests; ledger `7ac982d` + `f4099bb`; batch 12.4 disposition table done on `main` `df98aa2`: all 152 inventory-only rows now carry rationale + I/O contract or Rust test target, 10 reclassified to `keep-as-host-script`, ledger 136 keep / 49 replace-by-test / 34 port-to-Rust / 22 preserve); Phase 13: 13.1 canonical firmware option C merged PR #24 (`f352595`); 13.2 static registry + runtime asset SHA-256 checks; 13.3 release matrix PR #9 + packaging/SBOM PR #10; 13.4 Termux artifact validation §41.10 (hardware smoke blocked on G2). Expanded batches in §42. |
+| Phases 4–6 | **Blocked on G2 hardware** | No driver bring-up code exists; all 27 drivers remain `not-started` in `audit/driver-matrix.csv`. Driver bring-up waits for G2 hardware sign-off (real USB adapter in Termux, plan §40). With Phases 0–3, 7–13 complete, only Phase 14 cutover planning remains G2-independent. |
+| Phase 14 | Pending (owner-gated) | Canonical firmware bytes resolved by 13.1 (option C); cutover still requires the canonical-reference decision (§34.2), limitations acceptance, hardware evidence for driver claims, and migration-owner signoff. |
 
 ### 41.2 G1 artifact evidence (run 51879348125, commit `7c438bc`)
 
@@ -1901,8 +1901,8 @@ hardware evidence; R-001 and R-008 remain open.
   for usbfs/SCM_RIGHTS, unix-gated hashcat signalling with typed Windows
   stubs), and `.gitattributes` keeps embedded assets byte-exact against
   Windows CRLF checkout. All 9 CI jobs green (run 53269103351). Phase 13
-  packaging gates (licence attach, SBOM, tag gate) and the §26.4 Windows
-  hashcat-PID parity gap remain open.
+  packaging gates (licence attach, SBOM, tag gate) merged in PR #10
+  (`5769bf9`); the §26.4 Windows hashcat-PID parity gap remains open.
 - Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
 - ~~Cargo reports `unused_dependencies` manifest warnings~~ **Resolved and
   MERGED (PR #8, `b895dbc`)**: 8 unused direct deps + 2 orphaned
@@ -3057,6 +3057,71 @@ Batch 19 — EvilTwin campaign tests + CI policy-gate fix:
   audit, clippy + unit tests, linux-x64, linux-arm64, android-arm64).
 
 
+### 41.10 Phase 13 progress (PR #24, merge `f352595`)
+
+**13.1 canonical firmware set — option C (hybrid per driver family) adopted.**
+Decision recorded in `docs/FIRMWARE.md` and `THIRD_PARTY_NOTICES.md` §1; constants
+`LIVE_DERIVED_FIRMWARE` + `FIRMWARE_CANONICAL_NOTES` in `scripts/portgen/common.py`,
+assertions in `scripts/portgen/assets.py` (excluded LIVE names absent, baseline
+sizes, licence union). Regenerated `audit/firmware-manifest.csv` and
+`migration/data-assets.csv` (asset generator `--check` 95 files; audit 67;
+registry 1); asset bytes unchanged so `generated.rs` is unchanged. Canonical set:
+
+- Ralink RT2x00: baseline 8 KiB `rt2870.bin` (`251b8918…`, 8,192 B) shared by six
+  drivers; LIVE 4 KiB splits (`rt3070_fw.bin` = `[0:4096]`, `rt3072_fw.bin` =
+  `[4096:8192]`, plus `rt5370_fw.bin`/`rt5372_fw.bin`/`rt5572.bin`) excluded.
+- mt76x0u: baseline `mt7610e.bin` / `mt7610u.bin` (identical bytes to LIVE
+  `*_linux-firmware.bin` renames); LIVE `mt7610u_pcap_body.bin` (80,648 B =
+  `mt7610e.bin[32:]`, content/name mismatch) excluded.
+- mt76x2u: baseline combined `mt7662.bin` (81,908 B) and `mt7662_rom_patch.bin`
+  (26,350 B); LIVE split components (`mt7662_ilm.bin`, `mt7662_dlm.bin`,
+  `mt7662_rom_patch_body.bin`) excluded.
+- Licences: union of baseline `LICENCE.rtlwifi_firmware.v2010.txt` (`a6135166…`)
+  and `.v2025.txt` (`bd2722d0…`) restored for `rtl8192eu`, `rtl8821cu_dkms`,
+  `rtl8922au`; six licence texts total; emitted licence set equals the union
+  referenced by the 26 firmware + 5 chip-data rows.
+- Total embedded firmware image unchanged: 37 entries (26 firmware + 5 chip-data
+  + 6 licences), 7,666,634 B.
+- New `wifit3-firmware` test `canonical_firmware_set_is_baseline_hybrid_phase13_1`
+  pins exclusions, sizes, licence union and the `mt7610e[32:]` identity.
+
+**13.2 static registry + runtime asset checks** — verified by the Termux smoke
+below: 86 embedded assets (9,410,818 B) SHA-256/length checked; 37 firmware/licence
+entries (7,666,634 B); registry 27 drivers / 2 shared bases / 416 ID rows (413
+unique, 3 duplicate claims) / 5 zero-CD / 3 family resolvers / 8 setup keys;
+18 TUI screens; OUI 58,688; WPS PIN 7 models / 235 OUI algos / 605 pins; 2,300
+default passwords.
+
+**13.3 release matrix + SBOM/licence/provenance** — §13.2 matrix merged PR #9
+(`25b4426`): linux-x64/arm64 musl, android-arm64 NDK, windows-x64 MSVC, macOS
+universal2; packaging gates merged PR #10 (`5769bf9`): tag/version gate,
+CycloneDX SBOM artifact, `dependency-licenses` artifact (`cargo deny list`),
+source archive + `.sha256`, per-artifact `.sha256` + `.buildinfo`; `docs/RELEASE.md`
+synced in PR #24.
+
+**13.4 Termux artifact validation** (temporary dir outside git, removed after
+recording; artifact from PR #24 CI run `53339542720`, head `4d4b168`, 11 success +
+tag gate skipped):
+
+| Check | Result |
+|---|---|
+| Artifact | `wifit3-android-arm64`, 11,442,136 B, `aarch64-linux-android`, release, toolchain 1.101.0, `commit=c313595…` (PR merge ref) |
+| `.sha256` | sidecar `ab9c5a25…` matches `sha256sum` (exit 0) |
+| `--version` | `wifit3 0.9.0+termux.1`, exit 0 |
+| `--help` | exit 0, 22 lines (full CLI contract) |
+| `--smoke` | exit 0, `smoke: PASS`: 86 assets, 37 firmware/licence (7,666,634 B), registry 27/416, 58,688 OUI, 18 screens, host `termux`, usbfs backend available (hardware validation pending), same-binary FD bridge handoff verified |
+| `--list-usb` | exit 1, `termux-usb -l returned no USB device paths` + install hint (no adapter/device path) |
+
+Hardware smoke (real USB adapter capture) remains blocked on G2 and is not
+claimed.
+
+**PR #24 gates (local)**: `cargo fmt --all -- --check`; `cargo clippy --workspace
+--all-targets --all-features --offline -- -D warnings` 0 warnings; `cargo test
+--workspace --offline` 2,189 passed / 0 failed (firmware 4 tests incl. new one);
+policy grep clean; generator `--check` 95 asset / 67 audit / 1 registry.
+**CI**: run `53339542720` (head `4d4b168`) green on all jobs (11 success, tag
+gate skipped on non-tag).
+
 ---
 
 ## 42. Phase 10–14 expanded execution blueprint (added 2026-12-31)
@@ -3930,11 +3995,21 @@ approach): keep the licence union, pick one representation per family, fix the
 chosen must update `scripts/portgen/assets.py` + constants, regenerate
 `firmware-manifest.csv`/`data-assets.csv`, and sync `docs/FIRMWARE.md`.
 
+**Decision record (2026-01-03): Option C implemented (PR #24, `4d4b168`, merge
+`f352595`).** Selected per the §42.4 recommendation under the instruction to
+proceed per plan; formal cutover signoff remains part of Phase 14. See §41.10
+and `docs/FIRMWARE.md`.
+
+**Batch status (2026-01-03):** 13.1 done (option C, PR #24); 13.2 verified;
+13.3 done (PR #9 `25b4426` + PR #10 `5769bf9`); 13.4 Termux CLI/smoke validated
+(§41.10), hardware smoke blocked on G2.
+
 ### 42.5 Phase 14 — Cutover and upstream synchronization (target: M; gated)
 
 Prerequisite decisions (owner): canonical reference line (merge 30 LIVE commits
 into baseline-derived reference, or declare the Rust composite the new reference),
-canonical firmware bytes, and acceptance of documented limitations. Then:
+canonical firmware bytes (**resolved**: 13.1 option C, PR #24), and acceptance
+of documented limitations. Then:
 
 1. Reconcile the two lineages in the reference tree or publish the composite rule
    explicitly in `migration/BASELINE.md`.
