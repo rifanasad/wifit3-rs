@@ -27,7 +27,7 @@ mod screens;
 mod theme;
 mod widgets;
 
-pub use app::TuiApp;
+pub use app::{SharedApp, TuiApp};
 pub use ctx::{Ctx, ViewState, view_state};
 pub use events::{
     ActionId, DEFAULT_EVENT_CAPACITY, Event, Key, KeyEvent, Navigation, Tick, event_channel,

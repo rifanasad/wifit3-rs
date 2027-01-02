@@ -1,0 +1,147 @@
+//! Content-mapper and SharedApp tests: per-screen body lines from the real
+//! screen models, plus the full-stack render (runtime handler + backend
+//! content source = one SharedApp).
+
+use super::*;
+use crate::events::{Event, event_channel};
+use crate::render::buffer_lines;
+use crate::render::terminal::TerminalOps;
+use crate::render::terminal_backend::TerminalBackend;
+use crate::runtime::AppRuntime;
+use crate::screens::{DeviceRow, DeviceState};
+use ratatui::buffer::Buffer;
+use std::cell::RefCell;
+use std::io;
+use std::time::Duration;
+use wifit3_types::{AccessPoint, Bssid};
+
+/// Ops double capturing each drawn frame's lines.
+#[derive(Default)]
+struct CapturingOps {
+    frames: RefCell<Vec<Vec<String>>>,
+}
+
+impl CapturingOps {
+    fn frames(&self) -> Vec<Vec<String>> {
+        self.frames.borrow().clone()
+    }
+}
+
+impl TerminalOps for CapturingOps {
+    fn enable_raw_mode(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn enter_alternate_screen(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn leave_alternate_screen(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn disable_raw_mode(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn size(&mut self) -> io::Result<(u16, u16)> {
+        Ok((48, 8))
+    }
+    fn draw(&mut self, buf: &Buffer) -> io::Result<()> {
+        self.frames.borrow_mut().push(buffer_lines(buf, buf.area));
+        Ok(())
+    }
+}
+
+fn view(screen: &'static str) -> ViewState {
+    ViewState {
+        screen,
+        screen_stack: vec![screen],
+        modal: None,
+        modal_depth: 0,
+        focus: None,
+        theme: "plain".to_string(),
+    }
+}
+
+fn test_ap() -> AccessPoint {
+    let mut ap =
+        AccessPoint::new(Bssid::parse("00:11:22:33:44:55").expect("bssid")).with_ssid(Some("cafe"));
+    ap.channel = 6.into();
+    ap.signal_by_card.insert("card0".to_string(), -47);
+    ap
+}
+
+#[test]
+fn splash_content_lists_devices_with_status() {
+    let app = TuiApp::with_devices(vec![
+        DeviceRow::new("card0", DeviceState::Ready),
+        DeviceRow::new("card1", DeviceState::Error("no permission".to_string())),
+    ]);
+    let content = app.content_for(&view("splash"));
+    assert_eq!(
+        content.lines,
+        vec![
+            format!("{:<NAME_WIDTH$} ready", "card0", NAME_WIDTH = NAME_WIDTH),
+            format!("{:<NAME_WIDTH$} error: no permission", "card1", NAME_WIDTH = NAME_WIDTH),
+        ]
+    );
+}
+
+#[test]
+fn scanner_content_lists_visible_aps() {
+    let mut app = TuiApp::new();
+    app.scanner_mut().add_ap(test_ap());
+    let content = app.content_for(&view("scanner"));
+    assert_eq!(content.lines.len(), 1);
+    let line = &content.lines[0];
+    assert!(line.contains("…33:44:55"), "short sta: {line}");
+    assert!(line.contains("cafe"), "ssid: {line}");
+    assert!(line.contains("ch 6"), "right-aligned channel: {line}");
+    assert!(line.contains("-47dBm"), "signal: {line}");
+    assert!(line.contains("OPEN"), "scanner-form encrypt cell: {line}");
+}
+
+#[test]
+fn focus_content_shows_router_target_and_status() {
+    let mut app = TuiApp::new();
+    app.focus_mut().set_target(Some(test_ap()));
+    let content = app.content_for(&view("focus"));
+    // set_target syncs the workspace router state and the status line
+    assert_eq!(content.lines[0], "router: cafe (00:11:22:33:44:55) ch6 -47dBm");
+    assert_eq!(content.lines[1], "target: …33:44:55 cafe");
+    assert_eq!(content.lines[2], "status: target 00:11:22:33:44:55");
+}
+
+#[test]
+fn focus_content_is_empty_without_target() {
+    let app = TuiApp::new();
+    assert!(app.content_for(&view("focus")).lines.is_empty());
+}
+
+#[test]
+fn screens_without_model_apis_render_chrome_only() {
+    // clients/vault bodies wait on model APIs — empty content for now.
+    let app = TuiApp::new();
+    assert!(app.content_for(&view("vault")).lines.is_empty());
+    assert!(app.content_for(&view("clients")).lines.is_empty());
+    assert!(app.content_for(&view("nope")).lines.is_empty());
+}
+
+#[test]
+fn shared_app_renders_real_content_end_to_end() {
+    let shared = SharedApp::new();
+    shared.lock().splash_mut().add_device("card0", DeviceState::Ready);
+
+    let (tx, rx) = event_channel(8);
+    tx.send(Event::Action("app:quit".to_string())).expect("enqueue");
+    let mut runtime =
+        AppRuntime::with_defaults(shared.clone(), "splash", rx, Duration::from_secs(3600))
+            .expect("runtime");
+    let mut backend = TerminalBackend::with_content(CapturingOps::default(), shared.clone());
+    let report = runtime.run(&mut backend, 8).expect("run");
+    assert!(report.quit);
+    let frames = backend.ops().frames();
+    assert!(!frames.is_empty());
+    // the splash body carries the shared app's device row under the chrome
+    assert!(
+        frames.iter().flatten().any(|line| line.contains("card0") && line.contains("ready")),
+        "frames: {frames:?}"
+    );
+}
