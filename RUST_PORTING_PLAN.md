@@ -3544,25 +3544,43 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   leg); `gh run rerun --failed` → all 12 jobs green incl. the new pty step;
   merged `a68bc3f`. **The full TUI stack is now verified end-to-end on a
   real terminal, on-device and in CI.**
+- `96fcf1c`, `74f15d3` — 11.2 increment 8 (log-widgets parity, PR #20): the
+  last TUI parity gap closed. `screens/selectable_log.rs` ports
+  `selectable_rich_log.py` (anchor/head selection with normalized range,
+  clamped head movement, `selected_text()` payload, plain `▸` markers —
+  colorless per ADR-0003; writing a line clears the selection because the
+  bounded band shifts indices). `clipboard.rs` ports the `clipboard.py`
+  boundary as a seam: `Clipboard` trait + headless `MemoryClipboard` +
+  `SharedClipboard` newtype; `wifit3-platform::clipboard` bridges
+  `termux-clipboard-set` via stdin (no shell/interpreter); root
+  `src/clipboard.rs` adapts it gated by `is_termux()`;
+  `run_default_tui(clipboard)` injects it. `app/log_actions.rs` handles
+  `focus:log:*` at the app level before screen dispatch (focus model
+  untouched) with toast feedback; keys `v`/`j`/`k`/`y` bind on focus.
+  PARITY #18 partial → **ported** (18/18 screens now ported; the stale
+  deferred list corrected — only the WiFFy animation remains). 18 new tests
+  (tui **359**); workspace **2172/0**; CI run 53324361421 all green.
+  On-device Termux: pty smoke PASS with the new binary;
+  `termux-clipboard-set` exits 0 (the Rust clipboard path executes for
+  real; `termux-clipboard-get` empty is a device-env quirk — the
+  Termux:API app is not fully set up, not a code issue).
 - Phase 11 open gaps (not claimed complete): 11.2 render backend — DONE
-  through increments 1–7 (PRs #11–#17): render seam + splash mapping,
+  through increments 1–8 (PRs #11–#17, #20): render seam + splash mapping,
   crossterm terminal adapter (TerminalGuard RAII + rollback), runtime wiring
   (event pump + resize flow), per-screen frame layer (ContentSource seam,
   modal overlay, golden + ANSI fixtures), TuiApp content mappings for every
-  registered screen (incl. clients/vault bodies, increment 7), and the
-  session wiring + `--tui` binary entry (increment 6: guard → pump →
-  backend → runtime → restore, headless-injectable, 3 session tests;
-  non-TTY failure verified graceful). Still open: the clipboard/selectable-
-  log widgets (reserved `log-widgets` id) and any Phase 11.5 terminal-restore
-  failure-injection coverage beyond the session tests. Batch 11.6 items
-  (§28.3 colorless/16-color usability, cancel seam, event-flood gates,
-  `PARITY.md`, binding-action coverage) remain as merged. The module split is now
-  complete — batch 11.6 brought every wifit3-tui production file under the 250
-  LOC guideline (ten-module test extraction, `endpoint_cards`/`portal_modal`/
-  `scanner`/`packet_dashboard`/`decloak_modal`/`runtime`/`focus` submodule
-  splits, and the `lib.rs` -> `registry.rs` move); the `device-dialogs`
-  headless models are ported (`PARITY.md` §16), only their visual rendering
-  awaits 11.2.
+  registered screen (incl. clients/vault bodies, increment 7), the session
+  wiring + `--tui` binary entry (increment 6: guard → pump → backend →
+  runtime → restore, headless-injectable; non-TTY failure verified
+  graceful; real-terminal pty e2e in PR #19), and the log-widgets parity
+  (increment 8: selectable log + clipboard seam — PARITY 18/18 screens
+  ported). Remaining 11.2 item: the WiFFy assistant animation (ansi-art
+  playback). Batch 11.6 items (§28.3 colorless/16-color usability, cancel
+  seam, event-flood gates, `PARITY.md`, binding-action coverage) remain as
+  merged. The module split is complete — batch 11.6 brought every
+  wifit3-tui production file under the 250 LOC guideline; the
+  `device-dialogs` models are ported (`PARITY.md` §16) and their modals
+  render through the frame-layer overlay.
 
 ### 42.3 Phase 12 — Maintainer tooling and documentation (target: L; parallel)
 
