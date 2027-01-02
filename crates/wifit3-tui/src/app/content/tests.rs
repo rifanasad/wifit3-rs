@@ -192,3 +192,20 @@ fn shared_app_renders_real_content_end_to_end() {
         "frames: {frames:?}"
     );
 }
+
+#[test]
+fn log_widgets_content_renders_selection_markers() {
+    let mut app = TuiApp::new();
+    for line in ["alpha", "beta", "gamma"] {
+        app.selectable_mut().write(line);
+    }
+    // no selection: every row carries the plain marker
+    let content = app.content_for(&view("log-widgets"));
+    assert_eq!(content.lines, ["  alpha", "  beta", "  gamma"]);
+
+    // select rows 1..=2: the marker switches to the selected glyph
+    app.handle_log_action("focus:log:select-start");
+    app.handle_log_action("focus:log:up");
+    let content = app.content_for(&view("log-widgets"));
+    assert_eq!(content.lines, ["  alpha", "▸ beta", "▸ gamma"]);
+}

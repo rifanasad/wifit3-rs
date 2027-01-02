@@ -2,15 +2,18 @@
 //! runtime lifecycle hooks and event loop.
 
 mod content;
+mod log_actions;
 
 pub use content::SharedApp;
 
+use crate::clipboard::{MemoryClipboard, SharedClipboard};
 use crate::ctx::Ctx;
 use crate::events::{Event, Key};
 use crate::runtime::{ControlFlow, EventHandler};
 use crate::screen::{Screen, ScreenError, ScreenSnapshot};
 use crate::screens::{
-    ClientsList, DeviceRow, DeviceState, FocusScreen, ScannerScreen, SplashScreen, VaultScreen,
+    ClientsList, DeviceRow, DeviceState, FocusScreen, ScannerScreen, SelectableLog, SplashScreen,
+    VaultScreen,
 };
 use crate::widgets::{ToastLevel, ToastQueue};
 
@@ -21,6 +24,8 @@ pub struct TuiApp {
     focus: FocusScreen,
     vault: VaultScreen,
     clients: ClientsList,
+    selectable: SelectableLog,
+    clipboard: SharedClipboard,
     globals_bound: bool,
     device_channel: Option<u8>,
     last_error: Option<ScreenError>,
@@ -41,6 +46,8 @@ impl TuiApp {
             focus: FocusScreen::new(),
             vault: VaultScreen::new(),
             clients: ClientsList::new(&[]),
+            selectable: SelectableLog::default(),
+            clipboard: SharedClipboard::new(Box::new(MemoryClipboard::default())),
             globals_bound: false,
             device_channel: None,
             last_error: None,
@@ -187,6 +194,11 @@ impl EventHandler for TuiApp {
         }
         if matches!(&event, Event::Action(action) if action == "app:quit") {
             return ControlFlow::Quit;
+        }
+        if let Event::Action(action) = &event {
+            if self.handle_log_action(action) {
+                return ControlFlow::Continue;
+            }
         }
         let current = ctx.screen_stack().last().copied().unwrap_or_default().to_string();
         let outcome = match current.as_str() {

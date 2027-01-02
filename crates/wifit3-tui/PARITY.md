@@ -42,7 +42,7 @@ top-level screens additionally have runtime integration tests under
 | 15 | settings-modals | SettingsModals | pref.py, nickname.py, path_picker.py | ported |
 | 16 | device-dialogs | DeviceDialogs | bringup_progress.py, setup_error.py, replug.py, confirm_install.py, confirm_uninstall.py, new_device.py | ported |
 | 17 | theme-widgets | ThemeWidgets | themes.py, colors.py, ansi_art.py, signal_bar.py, wiffy.py, toasts.py | ported |
-| 18 | log-widgets | LogWidgets | clipboard.py, selectable_rich_log.py, capture_log.py, pmkid_log.py, eapol_aggregate.py | partial |
+| 18 | log-widgets | LogWidgets | clipboard.py, selectable_rich_log.py, capture_log.py, pmkid_log.py, eapol_aggregate.py | ported |
 
 ## 1. splash — SplashScreen
 
@@ -286,7 +286,7 @@ top-level screens additionally have runtime integration tests under
   render-lane concerns; the headless layer exposes the semantic `Role` palette.
 - **Evidence:** `theme::tests::*` (9), `widgets::tests::*` (5).
 
-## 18. log-widgets — LogWidgets (partial)
+## 18. log-widgets — LogWidgets
 
 - **Baseline:** `clipboard.py`, `selectable_rich_log.py`, `capture_log.py`,
   `pmkid_log.py`, `eapol_aggregate.py`.
@@ -302,13 +302,29 @@ top-level screens additionally have runtime integration tests under
   header/auth/assoc/M1 fragment builders, success/failure verdicts and the
   atomic-dump renderers, `PmkidFail` mirroring the audit enum 1:1) as a pure
   UI-free model.
-- **Gap (deferred):** clipboard integration and the selectable Rich-log widget
-  are render/terminal concerns deferred to 11.2; `LogWidgets` remains a
-  reserved registry id.
+- **Gap closed (increment 8, 2027-01-02):** the selectable log widget
+  (`screens/selectable_log.rs`: anchor/head selection with normalized range,
+  clamped head movement, `selected_text()` clipboard payload, `▸`/plain
+  render markers) and the clipboard integration (`clipboard.rs`: `Clipboard`
+  seam + headless `MemoryClipboard`; `wifit3-platform::clipboard`
+  `termux-clipboard-set` stdin bridge; root adapter wired by
+  `run_default_tui(clipboard)`). Keys bind on the focus screen
+  (`v` select-start, `j`/`k` head, `y` copy) and are handled at the app level
+  (`app/log_actions.rs`) before screen dispatch, with toast feedback.
+- **Typed differences:** selection markers are plain text instead of Rich
+  reverse-video (colorless per ADR-0003); writing a line clears the selection
+  (the bounded band shifts row indices); the clipboard target is an injected
+  seam rather than the baseline's direct library call. `LogWidgets` remains
+  the registry component umbrella; the selectable surface is `TuiApp`'s
+  `SelectableLog` (routed as `log-widgets` in the content mapping).
 - **Evidence:** `screens::log_band::tests::*` (2),
   `screens::vault_models::tests::*` (5),
   `screens::eapol_aggregate::tests::*` (16: + a 1500-step seeded frame-stream
-  flush-policy oracle), `screens::pmkid_log::tests::*` (5).
+  flush-policy oracle), `screens::pmkid_log::tests::*` (5),
+  `screens::selectable_log::tests::*` (8), `clipboard::tests::*` (3),
+  `app::log_actions::tests::*` (6, incl. a runtime-path interception test),
+  `app::content::tests::log_widgets_content_renders_selection_markers`,
+  `wifit3_platform::clipboard::tests::*` (3), root `clipboard::tests` (1).
 
 ## Binding coverage (plan §28.3)
 
@@ -321,9 +337,16 @@ the per-screen tests above.
 
 ## Deferred to the render backend (11.2)
 
-- Resize/reflow sizes (narrow phone, 80×24, 120×40, very small).
-- Terminal-restore failure injection (panic/exit restores the terminal).
-- ANSI/screenshot fixture rendering and the WiFFy assistant animation.
-- Clipboard and selectable Rich-log widget (log-widgets gap).
-- Visual rendering of the six device setup modals (the headless models are
-  ported; rendering awaits 11.2).
+Status after increments 1–8 (2027-01-02):
+
+- ~~Resize/reflow sizes~~ — done: the backend re-queries size per frame;
+  the reflow fixture verifies 6→10 rows mid-test with stable chrome.
+- ~~Terminal-restore failure injection~~ — done: `TerminalGuard` rollback +
+  restore-on-panic tests and the session runtime-failure restore test.
+- ~~ANSI/screenshot fixture rendering~~ — done: the ANSI fixture carries
+  chrome + modal box + content in one stream.
+- ~~Clipboard and selectable Rich-log widget~~ — done (increment 8, §18).
+- ~~Visual rendering of the six device setup modals~~ — done: the modal
+  overlay renders any registered modal id; the device-dialog models are
+  ported (PARITY #16).
+- Still open: the WiFFy assistant animation (ansi-art asset playback).

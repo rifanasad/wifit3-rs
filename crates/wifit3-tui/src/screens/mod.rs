@@ -38,6 +38,7 @@ mod pmkid_log;
 mod portal_modal;
 mod scanner;
 mod scanner_sort;
+mod selectable_log;
 mod settings_config;
 mod settings_modals;
 mod splash;
@@ -102,6 +103,7 @@ pub use portal_modal::{PortalConfig, PortalModal};
 pub use scanner::{
     APRow, APTable, Column, RowChange, RowExtras, RowsReport, ScannerScreen, SortColumn,
 };
+pub use selectable_log::{SelectableLog, Selection};
 pub use splash::{DeviceRow, DeviceState, SplashScreen};
 pub use tx_picker::{TxDevicePicker, TxDeviceRow};
 pub use vault::{VaultGroup, VaultScreen, VaultTab, matches_filter};
