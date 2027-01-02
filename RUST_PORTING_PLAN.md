@@ -3526,6 +3526,24 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   version rules). Owner items remain open: canonical reference (A: merge 30
   live commits / B: Rust composite), firmware canonical bytes (13.1),
   limitations acceptance, cutover signoff.
+- `0817a65`, `a68bc3f` — 11.2 real-terminal pty e2e smoke (PR #19): the
+  injected-doubles session tests never exercised the real crossterm path
+  (termios raw mode, /dev/tty event pump, ioctl size queries), so
+  `scripts/tui_pty_smoke.py` (stdlib only) now spawns the binary via
+  `os.forkpty` (real controlling tty, own session, 80×24), waits for the
+  first frame, sends `q`, and asserts clean exit 0 + alternate-screen enter
+  **and** leave + CSI draws + chrome text; cleanup kills the whole process
+  group (no orphaned grandchildren). CI linux-x64 leg gained a
+  `TUI pty end-to-end smoke (real terminal)` step against the musl artifact.
+  Evidence: on-device Termux 3/3 PASS (~4–8 KB rendered/session);
+  negative-tested (non-zero exit reports the code; hanging child fails at
+  the 10 s first-frame timeout — the forkpty session fix removed a 224 s
+  stall seen with `pty.fork`; `pgrep -x` confirms no orphans). CI run
+  53308947977: first attempt red ONLY because the macOS job was cancelled
+  at 15 min with 0 steps executed (transient runner-queue issue, unrelated
+  leg); `gh run rerun --failed` → all 12 jobs green incl. the new pty step;
+  merged `a68bc3f`. **The full TUI stack is now verified end-to-end on a
+  real terminal, on-device and in CI.**
 - Phase 11 open gaps (not claimed complete): 11.2 render backend — DONE
   through increments 1–7 (PRs #11–#17): render seam + splash mapping,
   crossterm terminal adapter (TerminalGuard RAII + rollback), runtime wiring
