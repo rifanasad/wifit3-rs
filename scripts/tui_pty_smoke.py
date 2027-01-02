@@ -30,6 +30,8 @@ import time
 FIRST_FRAME_TIMEOUT = 10.0  # seconds to wait for the first output
 EXIT_TIMEOUT = 10.0         # seconds to wait for a clean exit after 'q'
 WINSIZE = (24, 80)          # rows, cols — a normal terminal frame
+IDLE_WINDOW = 0.75          # seconds of idle output observed after the first frame
+IDLE_BYTE_BUDGET = 65536    # idle redraw budget; a busy-spin emits ~1.5 MB/s
 
 
 def die(msg: str, output: bytes = b"") -> int:
@@ -72,7 +74,7 @@ def reap(pid: int) -> tuple[bool, int | None]:
     return True, None
 
 
-def finish(code: int | None, output: bytes) -> int:
+def finish(code: int | None, output: bytes, idle_bytes: int) -> int:
     if code != 0:
         return die(f"--tui exited with code {code}, expected 0", output)
     text = output.decode("utf-8", "replace")
@@ -86,7 +88,8 @@ def finish(code: int | None, output: bytes) -> int:
     if failed:
         return die("session exited 0 but output lacks: " + "; ".join(failed), output)
     print(f"tui-pty: PASS — clean exit 0, terminal restored, "
-          f"{len(output)} bytes rendered on a {WINSIZE[0]}x{WINSIZE[1]} pty")
+          f"{len(output)} bytes rendered on a {WINSIZE[0]}x{WINSIZE[1]} pty "
+          f"(idle {idle_bytes} B in {IDLE_WINDOW:.2f}s)")
     return 0
 
 
@@ -111,16 +114,36 @@ def main() -> int:
 
         deadline = time.monotonic() + FIRST_FRAME_TIMEOUT
         output = b""
+        idle_bytes = 0
+        idle_started: float | None = None
         sent_quit = False
         while True:
-            remaining = deadline - time.monotonic()
+            now = time.monotonic()
+            if (idle_started is not None and not sent_quit
+                    and now - idle_started >= IDLE_WINDOW):
+                # Idle quiet gate: a live TUI redraws on ticks (a few KB per
+                # tick at 24x80); a spinning render loop floods the pty.
+                if idle_bytes > IDLE_BYTE_BUDGET:
+                    result = die(
+                        f"idle output {idle_bytes} bytes within {IDLE_WINDOW:.2f}s "
+                        f"exceeds the {IDLE_BYTE_BUDGET} byte budget "
+                        f"(render loop spinning?)", output)
+                    break
+                # Quit via the bound key. The input is buffered in the pty,
+                # so it is picked up whenever the event pump polls.
+                os.write(master, b"q")
+                sent_quit = True
+                deadline = now + EXIT_TIMEOUT
+            remaining = deadline - now
             if remaining <= 0:
                 phase = (f"exit within {EXIT_TIMEOUT:.0f}s after 'q'"
                          if sent_quit else
                          f"render a first frame within {FIRST_FRAME_TIMEOUT:.0f}s")
                 result = die(f"--tui did not {phase}", output)
                 break
-            ready, _, _ = select.select([master], [], [], min(remaining, 0.5))
+            timeout = (0.05 if (idle_started is not None and not sent_quit)
+                       else min(remaining, 0.5))
+            ready, _, _ = select.select([master], [], [], timeout)
             if master in ready:
                 try:
                     chunk = os.read(master, 65536)
@@ -130,14 +153,11 @@ def main() -> int:
                     chunk = b""
                 if chunk:
                     output += chunk
-                    if not sent_quit:
-                        # First frame observed: quit via the bound key. The
-                        # input is buffered in the pty, so it is picked up
-                        # whenever the event pump starts polling.
-                        os.write(master, b"q")
-                        sent_quit = True
-                        deadline = time.monotonic() + EXIT_TIMEOUT
-                elif not sent_quit:
+                    if idle_started is None:
+                        idle_started = time.monotonic()
+                    elif not sent_quit:
+                        idle_bytes += len(chunk)
+                elif idle_started is None:
                     exited, code = reap(pid)
                     result = die(
                         f"child closed the pty without rendering "
@@ -146,7 +166,7 @@ def main() -> int:
             if sent_quit:
                 exited, code = reap(pid)
                 if exited:
-                    result = finish(code, output)
+                    result = finish(code, output, idle_bytes)
                     break
     finally:
         cleanup_process_group(pid)

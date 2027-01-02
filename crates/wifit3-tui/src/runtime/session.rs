@@ -73,6 +73,9 @@ where
 {
     guard.activate().map_err(SessionError::Terminal)?;
     let pump = spawn_event_pump(poller, sender, DEFAULT_POLL_TIMEOUT);
+    // Interactive sessions block between events: an idle step waits for the
+    // pump (or the tick deadline) instead of spinning the render loop.
+    runtime.set_idle_wait(true);
     let result = {
         let mut backend = TerminalBackend::borrow(guard.ops(), content);
         runtime.run(&mut backend, max_steps)

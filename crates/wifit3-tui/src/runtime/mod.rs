@@ -4,7 +4,9 @@
 //! The runtime owns the screen router, modal stack, focus tree, keymap, theme
 //! registry and bounded event channel. The app handler owns domain state and
 //! receives a [`Ctx`] for framework mutations. Events are drained and applied
-//! without blocking; the backend presents one derived view per step.
+//! without blocking by default; `set_idle_wait` lets interactive sessions
+//! block until the next event or tick deadline (see `wait`). The backend
+//! presents one derived view per step.
 //!
 //! The screen lifecycle hooks live in `lifecycle`, the quit/modal-result/
 //! presentation seam in `quit`.
@@ -17,11 +19,12 @@ mod quit;
 mod session;
 #[cfg(test)]
 mod tests;
+mod wait;
 
 pub use contract::{Backend, ControlFlow, EventHandler, RunReport, RuntimeError, StepStatus};
 pub use session::{SessionError, SessionReport, run_default_tui, run_terminal_session};
 
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use crate::ctx::{Ctx, ViewState, view_state};
@@ -50,6 +53,8 @@ pub struct AppRuntime<H> {
     last_tick: Instant,
     present_count: u64,
     mounted: Vec<&'static str>,
+    idle_wait: bool,
+    events_closed: bool,
 }
 
 impl<H: EventHandler> AppRuntime<H> {
@@ -78,6 +83,8 @@ impl<H: EventHandler> AppRuntime<H> {
             last_tick: now,
             present_count: 0,
             mounted: Vec::new(),
+            idle_wait: false,
+            events_closed: false,
         }
     }
 
@@ -142,15 +149,17 @@ impl<H: EventHandler> AppRuntime<H> {
         self.reconcile_screens()?;
         let mut drained = 0usize;
         while drained < MAX_EVENTS_PER_STEP {
-            match self.events.try_recv() {
-                Ok(event) => {
-                    drained += 1;
-                    if self.dispatch(event)? == ControlFlow::Quit {
-                        return self.quit_frame(backend);
-                    }
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => break,
+            let event = if drained == 0 && self.idle_wait {
+                self.wait_first_event()
+            } else {
+                self.events.try_recv().ok()
+            };
+            let Some(event) = event else {
+                break;
+            };
+            drained += 1;
+            if self.dispatch(event)? == ControlFlow::Quit {
+                return self.quit_frame(backend);
             }
         }
 
