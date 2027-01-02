@@ -82,9 +82,11 @@ top-level screens additionally have runtime integration tests under
   are deterministic.
 - **Evidence:** `screens::tests::scanner::*` (3), `screens::scanner::tests::*`
   (5: ap_age/is_stale, evict keep/drop, refresh protection, nickname cap),
-  `screens::scanner_sort::tests::*` (7 comparators),
+  `screens::scanner_sort::tests::*` (10: 7 comparators + seeded order-axiom /
+  sink / tie-break properties over random AP sets),
   `screens::scanner::rows::tests::*` (4), `screens::scanner::diff::tests::*`
-  (7), `screens::encryption_format::tests::*` (8).
+  (9: + a 600-step seeded update-sequence oracle),
+  `screens::encryption_format::tests::*` (11: + bucket/actionability matrix).
 
 ## 3. focus — FocusScreen
 
@@ -120,12 +122,17 @@ top-level screens additionally have runtime integration tests under
   `wifit3-protocol`, which this crate does not depend on); identity rows are
   built over `wifit3-types` `ApIdentity` evidence (priority + silicon-ODM
   rules live there) and `device_on_channel` consumes the `HostIface` pool
-  view instead of the runtime-side `WlanArray`.
+  view instead of the runtime-side `WlanArray`; `blocked_reason` carries one
+  extra Rust-side guard the baseline `campaign_blocked` lacks —
+  `!campaign.visible(ap)` → "Not available for this target" (the Rust
+  `Campaign` enum spans more campaign kinds than the baseline list, so a
+  campaign can be structurally inapplicable to a target).
 - **Evidence:** `screens::tests::focus::*` (2), `screens::focus_workspace::tests::*`
-  (2), `screens::focus_view::tests::*` (6: guard order/boundaries),
-  `screens::focus_model::tests::*` (4), `screens::beacon_rate::tests::*` (3),
+  (2), `screens::focus_view::tests::*` (9: guard order/boundaries + an
+  exhaustive 32-combination first-match-wins matrix),
+  `screens::focus_model::tests::*` (8), `screens::beacon_rate::tests::*` (3),
   `screens::focus_status::tests::*` (7), `screens::focus_headlines::tests::*`
-  (6), `screens::focus_identity::tests::*` (6).
+  (8), `screens::focus_identity::tests::*` (6).
 
 ## 4. campaign-controls — CampaignControlPanel
 
@@ -300,7 +307,8 @@ top-level screens additionally have runtime integration tests under
   reserved registry id.
 - **Evidence:** `screens::log_band::tests::*` (2),
   `screens::vault_models::tests::*` (5),
-  `screens::eapol_aggregate::tests::*` (14), `screens::pmkid_log::tests::*` (5).
+  `screens::eapol_aggregate::tests::*` (16: + a 1500-step seeded frame-stream
+  flush-policy oracle), `screens::pmkid_log::tests::*` (5).
 
 ## Binding coverage (plan §28.3)
 
