@@ -715,6 +715,638 @@ PHASE10_FEATURES = {
     },
 }
 
+# Phase 14 prep reconciliation (2027-01-02): rows whose status was stale at
+# the Phase 0/1 fallbacks, reconciled against the merged tree (main @ 4aa411a,
+# tui 341 tests). Status strings attribute the delivering phase; evidence
+# names the modules/tests that exist today. Rows with no implementation keep
+# `not-started` with an explicit reason instead of the generic fallback.
+RECONCILED_FEATURES = {
+    "App lifecycle": {
+        "first-run startup": (
+            "src/main.rs + crates/wifit3-storage/src/config.rs",
+            "root binary tests + CI artifact smoke lane (env -i `wifit3 --smoke` on all five build legs)",
+            "ported-phase-11",
+            "clap CLI entry with tracing init from --quiet/--debug/--trace and storage Config load/"
+            "save_default; the headless --smoke self-test launches the full stack and exits cleanly.",
+        ),
+        "splash": (
+            "crates/wifit3-tui/src/screens/splash.rs + crates/wifit3-tui/src/app/content.rs",
+            "wifit3-tui suite (341 tests): splash + content-mapping tests; session e2e frames render device rows",
+            "ported-phase-11",
+            "SplashScreen headless model + TUI body content mapping (increment 5: device rows under the "
+            "chrome); the terminal session starts splash-first.",
+        ),
+        "signal handling": (
+            "crates/wifit3-tui/src/render/terminal.rs + crates/wifit3-tui/src/runtime/session.rs",
+            "TerminalGuard rollback/restore tests + session runtime-failure restore test",
+            "partial-phase-11",
+            "TerminalGuard RAII restores raw mode + alternate screen on drop including panic paths; the "
+            "crossterm event pump delivers key events (quit via bound keys). No dedicated SIGINT trap yet.",
+        ),
+        "graceful shutdown": (
+            "crates/wifit3-tui/src/runtime/session.rs + crates/wifit3-tui/src/app.rs",
+            "session e2e tests: pre-queued quit → guard order enable/enter/leave/disable + frames + pump join",
+            "ported-phase-11",
+            "The quit action (app:quit) stops the runtime loop; the session restores the terminal even when "
+            "the runtime fails; the event pump ends when the channel closes.",
+        ),
+        "terminal restore": (
+            "crates/wifit3-tui/src/render/terminal.rs",
+            "TerminalGuard tests (rollback + restore-on-panic) + session runtime-failure restore test",
+            "ported-phase-11",
+            "TerminalGuard activates (raw mode, then alternate screen) and restores both on drop; restore "
+            "errors are recorded, never panicked; partial activation rolls back.",
+        ),
+        "fatal vs recoverable errors": (
+            "crates/wifit3-tui/src/runtime/session.rs + crates/wifit3-tui/src/app.rs",
+            "session activation/runtime error tests; TuiApp last_error recording",
+            "ported-phase-11",
+            "SessionError separates terminal-activation from runtime failures; TuiApp records last_error; "
+            "tracing levels route fatal vs diagnostic output.",
+        ),
+    },
+    "Device bring-up": {
+        "driver selection": (
+            "crates/wifit3-drivers/src/lib.rs + crates/wifit3-platform/src/device/family.rs",
+            "wifit3-drivers registry tests + platform: family_resolution_switches_chipset_by_probe_outcome, "
+            "endpoint_scan_family_resolves_rtl8822cu, family_error_falls_back_to_default_chip",
+            "partial-phase-10",
+            "Static 27-driver registry (VID/PID claims, duplicate claims, family resolvers by probe "
+            "outcome) + platform family probe; hardware bring-up validation pending (G2, Phases 4–6).",
+        ),
+        "progress events": (
+            "crates/wifit3-platform/src/device/bringup.rs + crates/wifit3-tui/src/screens/device_dialogs.rs",
+            "platform: bringup_driver_gap_fails_with_typed_message, "
+            "bringup_permissions_fallthrough_runs_setup_then_fails_on_gap, "
+            "usb_fault_messages_name_remedies_by_errno",
+            "partial-phase-10",
+            "Bring-up orchestration with rollback + typed stages + errno-named remediation messages; TUI "
+            "bringup_progress dialog ported (PARITY #16); live progress from hardware pending (G2).",
+        ),
+        "warm vs cold detection": (
+            "crates/wifit3-platform/src/device/",
+            "",
+            "not-started",
+            "No warm/cold distinction located in the Rust device layer at reconciliation time; baseline "
+            "behavior unprobed — pending the Phases 4–6 hardware lane.",
+        ),
+    },
+    "Multi-adapter": {
+        "several simultaneous RX adapters": (
+            "crates/wifit3-wireless/src/radio.rs + crates/wifit3-platform/src/device/manager.rs",
+            "wifit3-wireless trait suite (10 tests) + platform watch/manager tests",
+            "partial-phase-9",
+            "RadioInterface/RadioLease/RadioArray traits + LeaseSpec (channel, BSS, RX-ACK arming, "
+            "active_monitor) model the multi-card surface; DeviceManager instance-keyed reconcile; "
+            "multi-card runtime awaits hardware (G2).",
+        ),
+        "channel split": (
+            "crates/wifit3-wireless/src/radio.rs",
+            "wireless: CHANNELS_5G assertion; lease/channel tests",
+            "partial-phase-9",
+            "LeaseSpec.channel tunes a leased card to the campaign channel; CHANNELS_5G/CHANNELS_DFS "
+            "classification ported; split scheduling awaits hardware.",
+        ),
+        "per-device leases": (
+            "crates/wifit3-wireless/src/radio.rs",
+            "wireless lease trait tests",
+            "partial-phase-9",
+            "RadioLease trait + LeaseSpec model per-card leases (TX-ACK arming, fake-MAC monitor mode); "
+            "lease lifecycle awaits hardware.",
+        ),
+        "dedicated TX selection": (
+            "crates/wifit3-wireless/src/radio.rs",
+            "wireless: send_until_ack slow-retry tests",
+            "partial-phase-9",
+            "RadioInterface send_no_wait/send_until_ack (slow retry with max_resends) is the campaign TX "
+            "surface; dedicated TX-card selection awaits hardware.",
+        ),
+        "multi-card cleanup and detach survival": (
+            "crates/wifit3-platform/src/device/manager.rs + crates/wifit3-platform/src/device/watch.rs",
+            "platform: watch_diff_keys_instances_not_vidpid_only, watch_fatal_backend_error_stops_reporting, "
+            "watch_poll_fires_change_once_and_latches_fatal",
+            "partial-phase-10",
+            "DeviceManager identity/reconcile + instance-keyed watch diff survive detach; fatal backend "
+            "errors latch and stop reporting; multi-card cleanup awaits hardware.",
+        ),
+    },
+    "Discovery/scanner": {
+        "2.4 GHz and 5 GHz": (
+            "crates/wifit3-wireless/src/lib.rs + crates/wifit3-tui/src/screens/scanner/state.rs",
+            "wireless: CHANNELS_5G assertion; scanner channel-filter tests",
+            "partial-phase-9",
+            "Channel newtype + CHANNELS_5G (UNII-1/3) / CHANNELS_DFS (UNII-2/2e) classification ported; "
+            "the scanner channel filter operates on them; live band scanning awaits hardware (G2).",
+        ),
+        "per-driver channel capabilities": (
+            "crates/wifit3-drivers/src/lib.rs",
+            "",
+            "not-started",
+            "Per-driver channel-capability tables not ported; the static registry carries VID/PID claims "
+            "+ family resolvers only — pending Phases 4–6.",
+        ),
+        "DFS preference": (
+            "crates/wifit3-wireless/src/lib.rs",
+            "wireless: CHANNELS_DFS classification test",
+            "partial-phase-9",
+            "DFS channel classification (CHANNELS_DFS, UNII-2/2e) ported; the DFS preference policy "
+            "(radar avoidance) awaits the hardware lane.",
+        ),
+        "dwell/sort delay": (
+            "crates/wifit3-tui/src/screens/scanner_sort.rs",
+            "scanner sort tests (SortColumn cycle/labels)",
+            "partial-phase-11",
+            "Scanner sort model (SortColumn: ssid/channel/signal/beacons/clients/encryption/wps/chipset/"
+            "identity, reverse) ported; dwell timing is runtime — awaits hardware.",
+        ),
+        "AP dedupe": (
+            "crates/wifit3-tui/src/screens/scanner/state.rs",
+            "scanner state tests (BSSID-keyed cache)",
+            "ported-phase-11",
+            "The scanner AP cache is a BSSID-keyed map (add_ap inserts by BSSID) — duplicate beacons "
+            "collapse to one row; visible()/filter renders the deduped set.",
+        ),
+        "hidden APs": (
+            "crates/wifit3-tui/src/screens/table_rows.rs + crates/wifit3-protocol/src/elements.rs",
+            "protocol hidden-SSID tests + table row tests",
+            "partial-phase-11",
+            "Protocol parses empty/hidden SSIDs; table_rows renders the ‹hidden› placeholder; the "
+            "hidden-SSID discovery feed awaits hardware.",
+        ),
+        "AP/client counts": (
+            "crates/wifit3-tui/src/screens/table_components.rs",
+            "table component tests (ap_count)",
+            "partial-phase-11",
+            "ap_count + the scanner clients sort column derive counts from the scan snapshot; counts "
+            "update with the live feed (hardware pending).",
+        ),
+        "RSSI/signal presentation": (
+            "crates/wifit3-tui/src/screens/scanner_sort.rs + crates/wifit3-tui/src/screens/clients.rs",
+            "scanner sort + clients model tests",
+            "partial-phase-11",
+            "Signal sort column + clients power_text formatting ported; live RSSI awaits hardware.",
+        ),
+        "filters": (
+            "crates/wifit3-tui/src/screens/scanner/state.rs",
+            "scanner filter tests (text/channel/silenced/nickname)",
+            "ported-phase-11",
+            "ScanFilter + set_filter_text + set_channel_filter + silenced/nickname filtering in the "
+            "scanner state pipeline; visible() applies filter, silenced set and nicknames.",
+        ),
+        "packet rate": (
+            "crates/wifit3-wireless/src/",
+            "",
+            "not-started",
+            "No packet-rate accounting located at reconciliation time; pending the hardware/runtime lane.",
+        ),
+    },
+    "Event observation": {
+        "handshake message progress": (
+            "crates/wifit3-audit/src/verify.rs + crates/wifit3-protocol/src/packet.rs",
+            "audit verify::tests (22) + protocol EAPOL tests (build_eapol_m2_parsed_correctly)",
+            "partial-phase-9",
+            "Protocol EAPOL/M1–M3 parsing + audit verify campaigns; TUI capture_detail/eapol_aggregate "
+            "views ported; the live M2/M3 progress feed awaits hardware.",
+        ),
+        "PMKID sighting": (
+            "crates/wifit3-audit/src/pmkid.rs",
+            "audit pmkid::tests",
+            "partial-phase-9",
+            "PmkidHarvestAttack (attempts, M1 timeout, fail reasons, client MAC) + pmkid_log TUI view "
+            "ported; the live sighting feed awaits hardware.",
+        ),
+        "hidden SSID discovery": (
+            "crates/wifit3-protocol/src/ie.rs + crates/wifit3-protocol/src/elements.rs",
+            "protocol hidden/empty-SSID tests",
+            "partial-phase-3",
+            "Protocol-level hidden-SSID parsing ported (Phase 3); the discovery event feed awaits "
+            "hardware.",
+        ),
+        "AP decloak": (
+            "crates/wifit3-audit/src/decloak.rs",
+            "audit decloak::tests (11 mirrored from test_decloak.py)",
+            "partial-phase-9",
+            "DecloakCampaign/KnownDecloakCampaign typed objects with visibility gates + decloak_modal "
+            "TUI; the live TX feed awaits hardware.",
+        ),
+        "WPS PBC window": (
+            "crates/wifit3-audit/src/pbc.rs",
+            "audit pbc::tests",
+            "partial-phase-9",
+            "WpsPbcCampaign + wps_modal TUI (PBC ignore reasons) ported; the live window feed awaits "
+            "hardware.",
+        ),
+        "client arrival/departure": (
+            "crates/wifit3-protocol/src/auth_assoc.rs + crates/wifit3-tui/src/screens/clients.rs",
+            "protocol association-boundary tests + clients model tests",
+            "partial-phase-9",
+            "Association-boundary parsing (Phase 9 batch 3) + ClientsList model; device detach is covered "
+            "by the instance-keyed watch diff; the live client feed awaits hardware.",
+        ),
+        "WEP IV threshold": (
+            "crates/wifit3-crypto/src/wep.rs",
+            "crypto wep recovery tests (67-test crate)",
+            "partial-phase-7",
+            "WepRecover (RC4 keystream from the ARP cipher, feed/recover with ready_threshold + "
+            "max_trials) models IV-threshold recovery; the live IV feed awaits hardware.",
+        ),
+        "packet dashboard": (
+            "crates/wifit3-tui/src/screens/packet_dashboard.rs",
+            "packet_dashboard model tests",
+            "partial-phase-11",
+            "PacketDashboard TUI model ported (PARITY #6); the live packet feed awaits hardware.",
+        ),
+    },
+    "Capture persistence": {
+        "capture timestamp": (
+            "crates/wifit3-storage/src/capture_history.rs + crates/wifit3-types/src/models/access_point.rs",
+            "storage capture_history/import tests (368-test crate)",
+            "ported-phase-7",
+            "PersistedCapture carries a Timestamp; capture_history load_capture_index/summarize parse "
+            "artifact dates; the storage suite covers history/import round-trips.",
+        ),
+    },
+    "Offline analysis": {
+        "handshake pair validation": (
+            "crates/wifit3-crypto/src/hc22000_format.rs + crates/wifit3-types/src/models/handshake_crack.rs",
+            "crypto: parse_accepts_and_normalizes_valid_lines, psk_matches_hashcat_eapol_example, "
+            "hashline_id_dedupes_and_ignores_case",
+            "ported-phase-7",
+            "types handshake_crack crackable_pairs + crypto hc22000_format parse/validate; hashline "
+            "dedupe + round-trip tested.",
+        ),
+        "authorized vs incomplete pair": (
+            "crates/wifit3-types/src/models/handshake_crack.rs + crates/wifit3-storage/src/save.rs",
+            "storage save/consolidate tests (consolidate_merges_and_dedupes_legacy_files)",
+            "ported-phase-7",
+            "crackable_pairs distinguishes authorized pairs; vault ap_state PasswordStatus tracks "
+            "CURRENT/STALE/NOT VERIFIED; save.rs find_existing_anonce(authorized) keeps pairs distinct.",
+        ),
+        "WEP analysis": (
+            "crates/wifit3-crypto/src/wep.rs",
+            "crypto wep tests (rc4_keystream, ARP cipher, feed/recover)",
+            "ported-phase-7",
+            "wep.rs WepRecover: RC4 keystream, ARP-cipher derivation, feed/recover with trials; mirrors "
+            "the baseline WEP analysis.",
+        ),
+        "default PSK candidates": (
+            "crates/wifit3-crypto/src/default_psks.rs",
+            "crypto default_psks tests",
+            "ported-phase-7",
+            "default_psks.rs bssid_as_psk generates default candidate PSKs from the BSSID.",
+        ),
+        "wordlist generation": (
+            "crates/wifit3-crypto/src/passwords.rs + crates/wifit3-storage/src/exhaustion.rs",
+            "storage exhaustion tests (wordlist_identity, record_exhausted)",
+            "ported-phase-7",
+            "passwords.rs expand_wordlists (files + directories) + storage exhaustion "
+            "wordlist_identity/record_exhausted track configured wordlists.",
+        ),
+    },
+    "Vault": {
+        "manually-added credentials": (
+            "crates/wifit3-vault/src/manager.rs + crates/wifit3-tui/src/screens/credential_modals.rs",
+            "vault manager tests (45) + credential-modals model tests",
+            "partial-phase-11",
+            "vault ap_state/PasswordStatus model + storage capture index; TUI credential-modals "
+            "(add_credential/import_results/confirm) ported (PARITY #14); live add-credential wiring "
+            "into the running app pending.",
+        ),
+        "imported keys": (
+            "crates/wifit3-storage/src/capture_import.rs",
+            "storage: reimport_counts_duplicates_and_writes_nothing",
+            "partial-phase-11",
+            "storage capture_import add_paths/save_psks pipeline ported and tested; TUI import_results "
+            "modal ported; live wiring pending.",
+        ),
+        "job persistence": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault manager tests: jobs-file round-trip + reconcile_on_startup",
+            "ported-phase-8",
+            "JobManager persists jobs to a JSON jobs file (load/save with typed error logging) and "
+            "reconciles on startup.",
+        ),
+        "auto-crack": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault manager auto-crack receiver tests",
+            "ported-phase-8",
+            "set_auto_crack_receiver + AutoCrackRequest wire vault-driven auto-crack submission.",
+        ),
+        "multiple candidate keys": (
+            "crates/wifit3-vault/src/manager.rs",
+            "",
+            "not-started",
+            "No multi-candidate key storage located in the vault crate at reconciliation time (ap_state "
+            "tracks one value per capture id); pending the vault/runtime lane.",
+        ),
+    },
+    "Cracking adapters": {
+        "internal CPU WPA PSK": (
+            "crates/wifit3-vault/src/tools/cpu_crack.rs",
+            "cpu_crack tool tests (18)",
+            "ported-phase-8",
+            "CpuCrackTool behind the VaultTool contract with CpuCrackSettings.",
+        ),
+        "SAE CPU": (
+            "crates/wifit3-vault/src/tools/sae_crack.rs",
+            "sae_crack tool tests (10)",
+            "ported-phase-8",
+            "SaeCpuCrackTool over a captures dir behind the VaultTool contract.",
+        ),
+        "Hashcat": (
+            "crates/wifit3-vault/src/tools/hashcat.rs",
+            "hashcat tool tests (58)",
+            "ported-phase-8",
+            "HashcatTool + HashcatQueue over hashcat 22000/2500 formats.",
+        ),
+        "Hashcat console/process": (
+            "crates/wifit3-vault/src/tools/hashcat.rs + crates/wifit3-vault/src/tools/run_state.rs",
+            "hashcat tool tests + manager status-transition tests",
+            "ported-phase-8",
+            "Process-backed Hashcat execution seam with typed status transitions (Running→Error/Stopped "
+            "on failure/kill).",
+        ),
+        "Hashcat keypress control": (
+            "crates/wifit3-vault/src/tools/hashcat_keypress.rs",
+            "hashcat_keypress tool tests (4)",
+            "ported-phase-8",
+            "Console keypress control seam for the Hashcat process.",
+        ),
+        "Hashtopolis API; optional external tool discovery": (
+            "crates/wifit3-vault/src/tools/hashtopolis.rs + crates/wifit3-vault/src/tools/hashtopolis_api.rs",
+            "hashtopolis (14) + hashtopolis_api (29) tool tests",
+            "ported-phase-8",
+            "HashtopolisTool + API client; the VaultTool registry (register_tool/tool/tool_names) "
+            "provides optional external tool discovery.",
+        ),
+    },
+    "Job lifecycle": {
+        "queued/running/success/failure/error/stopped": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault manager JobRecord/ToolStatus tests (45)",
+            "ported-phase-8",
+            "JobRecord/ToolStatus state machine with typed transitions; the jobs file persists state "
+            "across restarts.",
+        ),
+        "pause/resume/skip/stop/clear": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault manager control tests (pause_job/resume_job/skip_wordlist/stop_job/clear_job)",
+            "ported-phase-8",
+            "Full job-control surface: pause_job/resume_job/skip_wordlist/stop_job/clear_job + "
+            "kill_all_running.",
+        ),
+        "singleton jobs": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault: singleton_tool_runs_one_at_a_time, non_singleton_tool_allows_concurrent_jobs",
+            "ported-phase-8",
+            "Per-tool singleton policy enforced by JobManager submission.",
+        ),
+        "killable/adoptable jobs": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault manager kill/reconcile tests",
+            "ported-phase-8",
+            "kill_all_running (killable) + reconcile_on_startup adopting interrupted jobs (adoptable).",
+        ),
+        "resume/reconcile after app restart": (
+            "crates/wifit3-vault/src/manager.rs",
+            "vault manager jobs-file + reconcile tests",
+            "ported-phase-8",
+            "reconcile_on_startup re-adopts jobs from the persisted JSON jobs file after restart.",
+        ),
+        "progress and logs": (
+            "crates/wifit3-vault/src/manager.rs + crates/wifit3-tui/src/screens/job_monitor.rs",
+            "vault manager poll_jobs tests + job_monitor model tests",
+            "ported-phase-8",
+            "poll_jobs advances tool progress; the TUI job_monitor (job_pane/global_tracker) is ported "
+            "(PARITY #13).",
+        ),
+    },
+    "Audit workflow": {
+        "event correlation": (
+            "crates/wifit3-audit/src/campaign.rs + crates/wifit3-audit/src/treelog.rs",
+            "audit campaign + treelog tests (452-test crate)",
+            "partial-phase-9",
+            "Campaign objects carry typed progress/result events and treelog formats correlated "
+            "header/branch/leaf logs; a dedicated cross-campaign correlation index is not a separate "
+            "module.",
+        ),
+    },
+    "OS integration": {
+        "Termux FD handoff": (
+            "crates/wifit3-platform/src/fd_bridge.rs + src/main.rs",
+            "platform fd_bridge tests (67-test crate)",
+            "ported-phase-10",
+            "fd_bridge send_fd/receive_fd_from_stream + HandshakeListener over a Unix socket; "
+            "--termux-usb-callback forwards TERMUX_USB_FD to the socket.",
+        ),
+        "Termux permission prompt": (
+            "crates/wifit3-platform/src/termux_usb.rs",
+            "platform TermuxManager defer/denied_delay tests",
+            "ported-phase-10",
+            "TermuxManager defer/denied_delay backoff + setup/termux Prompter flow for permission "
+            "prompts.",
+        ),
+        "Linux udev + modprobe": (
+            "crates/wifit3-platform/src/setup/linux/install.rs + crates/wifit3-platform/src/setup/linux/elevate.rs",
+            "platform setup/linux tests",
+            "ported-phase-10",
+            "install_rule writes udev rules; elevate.rs escalation + udevadm reload hints; modprobe via "
+            "the privileged run seam.",
+        ),
+        "Windows WinUSB / WDI and PnP": (
+            "crates/wifit3-platform/src/device/windows_pnp.rs + crates/wifit3-platform/src/setup/windows.rs",
+            "platform windows_pnp capability tests",
+            "partial-phase-10",
+            "windows_pnp.rs typed-gap seam: CapabilityReport explains the unported cfgmgr32 "
+            "CM_Get_Device_ID_ListW FFI; WinUSB/PnP lifecycle deferred.",
+        ),
+        "macOS device access": (
+            "crates/wifit3-platform/src/setup/macos.rs",
+            "platform setup/macos tests",
+            "ported-phase-10",
+            "SetupMacOS no-op setup (macOS ships no driver for these chips; userland claims directly) "
+            "with install/uninstall messaging.",
+        ),
+        "terminal and clipboard adapters": (
+            "crates/wifit3-tui/src/render/terminal.rs",
+            "TerminalOps/CrosstermOps/TerminalGuard tests",
+            "partial-phase-11",
+            "Terminal: CrosstermOps + TerminalGuard (raw mode, alternate screen, RAII restore) in "
+            "wifit3-tui; clipboard deferred with the log-widgets gap (PARITY #18).",
+        ),
+    },
+    "Maintainer UX": {
+        "USB capture recording": (
+            "crates/wifit3-devtools/src/porting/usbmon/mod.rs",
+            "devtools usbmon tests (143-test crate)",
+            "ported-phase-12",
+            "usbmon parse_capture/load_capture produce UsbPacket records from usbmon text captures.",
+        ),
+        "driver replay": (
+            "crates/wifit3-devtools/src/porting/rt2x00/replay.rs + crates/wifit3-devtools/src/porting/mt76/record.rs",
+            "devtools rt2x00/mt76/rtw88 porting tests",
+            "ported-phase-12",
+            "rt2x00 replay ReplayDevice (CtrlOp sequence with absorb/position/matched) + mt76/rtw88 "
+            "capture+coverage modules for register replay analysis.",
+        ),
+        "PCAP slicer": (
+            "crates/wifit3-devtools/src/porting/slicer.rs",
+            "devtools slicer tests (slice_frames/render_table)",
+            "ported-phase-12",
+            "slicer slice_frames/render_table over PcapFrame phases → Segments.",
+        ),
+        "register/table extraction": (
+            "crates/wifit3-devtools/src/generators/ + scripts/portgen/",
+            "devtools generators tests + portgen CI --check gate",
+            "ported-phase-12",
+            "generators (fingerprint_vendors manuf parse, wps_pindb airgeddon/fulvius load, scan_rules, "
+            "suffix_strip) + scripts/portgen registry/audit generators.",
+        ),
+        "baseline comparison": (
+            "scripts/portgen/audit.py + .github/workflows/ci.yml",
+            "CI `generate_audit.py --check` byte-equality gate",
+            "ported-phase-12",
+            "scripts/portgen deterministic generators + the CI --check gate verify committed registers "
+            "byte-for-byte against the pinned baseline.",
+        ),
+        "RX/TX/ACK labs": (
+            "crates/wifit3-wireless/src/station.rs",
+            "wireless station transport tests (3)",
+            "partial-phase-12",
+            "WlanTransport/LiveTransport send_until_ack (slow retry, ACK arming) seam tested at trait "
+            "level; hardware RX/TX/ACK labs pending (G2).",
+        ),
+        "firmware checks": (
+            "crates/wifit3-firmware/src/lib.rs",
+            "firmware self-check tests (3) + CI --smoke lane",
+            "ported-phase-12",
+            "firmware self_check + manifest_summary (26 firmware + 5 chip-data + 6 licence texts, "
+            "SHA-256 + length verified); the --smoke lane asserts on every build leg.",
+        ),
+        "release versioning": (
+            ".github/workflows/ci.yml + Cargo.toml",
+            "CI tag-matches-version gate + packaging lane",
+            "ported-phase-13",
+            "CI tag-matches-version gate, .buildinfo sidecars, source archive + SBOM (PR #10 packaging "
+            "gates); the workspace version is the single source (root Cargo.toml).",
+        ),
+    },
+    "UI": {
+        "Splash": (
+            "crates/wifit3-tui/src/screens/splash.rs + crates/wifit3-tui/src/app/content.rs",
+            "wifit3-tui suite (341 tests): splash + content mapping + session e2e frames",
+            "ported-phase-11",
+            "SplashScreen headless model (PARITY #1) + TUI body content mapping (increment 5: device "
+            "rows under the chrome).",
+        ),
+        "Scanner": (
+            "crates/wifit3-tui/src/screens/scanner/state.rs",
+            "scanner state tests (cache/sort/filter/selection) + content mapping",
+            "ported-phase-11",
+            "ScannerScreen model (PARITY #2: AP cache, sort, filter, selection) + TUI body content "
+            "mapping.",
+        ),
+        "Focus": (
+            "crates/wifit3-tui/src/screens/focus.rs",
+            "focus model tests + content mapping",
+            "ported-phase-11",
+            "FocusScreen model (PARITY #3: FocusViewV2 port) + TUI body content mapping.",
+        ),
+        "packet dashboard": (
+            "crates/wifit3-tui/src/screens/packet_dashboard.rs",
+            "packet_dashboard model tests",
+            "ported-phase-11",
+            "PacketDashboard model (PARITY #6); chrome renders in the frame layer; the live packet feed "
+            "awaits hardware.",
+        ),
+        "campaign controls": (
+            "crates/wifit3-tui/src/screens/campaign_controls.rs",
+            "campaign_controls model tests",
+            "ported-phase-11",
+            "CampaignControlPanel model (PARITY #4).",
+        ),
+        "client list": (
+            "crates/wifit3-tui/src/screens/clients.rs + crates/wifit3-tui/src/app/content.rs",
+            "clients model tests + content-mapping tests (increment 7)",
+            "ported-phase-11",
+            "ClientList model (PARITY #5) + TUI body content mapping (increment 7: MAC + "
+            "model-formatted power/packets rows).",
+        ),
+        "AP/router/card endpoint": (
+            "crates/wifit3-tui/src/screens/endpoint_cards.rs",
+            "endpoint_cards model tests",
+            "ported-phase-11",
+            "EndpointCards model (PARITY #7: card_endpoint/router_endpoint).",
+        ),
+        "Decloak/EvilTwin dialogs": (
+            "crates/wifit3-tui/src/screens/decloak_modal.rs + crates/wifit3-tui/src/screens/eviltwin_modal.rs",
+            "modal model tests + frame-layer modal overlay tests",
+            "ported-phase-11",
+            "TargetDialogs model (PARITY #8: decloak_modal/eviltwin_modal) + the modal overlay in the "
+            "frame layer.",
+        ),
+        "Verify menu": (
+            "crates/wifit3-tui/src/screens/verify_menu.rs",
+            "verify_menu model tests",
+            "ported-phase-11",
+            "ActionDialogs model (PARITY #9: tx_picker/verify_menu — VerifyKeyMenu with select/cancel/"
+            "prompts).",
+        ),
+        "Vault drawer/tables/rows/job pane": (
+            "crates/wifit3-tui/src/screens/vault.rs + crates/wifit3-tui/src/app/content.rs",
+            "vault model tests + content-mapping tests (increment 7)",
+            "ported-phase-11",
+            "VaultScreen (PARITY #10) + TableComponents (#11) + JobMonitor (#13); vault body content "
+            "mapping (increment 7: tab header + SSID groups).",
+        ),
+        "handshake/hashline/SAE views": (
+            "crates/wifit3-tui/src/screens/capture_detail.rs",
+            "capture_detail model tests",
+            "ported-phase-11",
+            "CaptureDetailView model (PARITY #12: handshakes/hashlines/sae_commits).",
+        ),
+        "preferences": (
+            "crates/wifit3-tui/src/screens/settings_config.rs + crates/wifit3-tui/src/screens/settings_modals.rs",
+            "settings model tests",
+            "ported-phase-11",
+            "SettingsModals model (PARITY #15: pref/nickname) + settings_config/settings_modals "
+            "modules.",
+        ),
+        "themes": (
+            "crates/wifit3-tui/src/theme/mod.rs",
+            "theme registry tests",
+            "ported-phase-11",
+            "ThemeWidgets model (PARITY #17) + ThemeRegistry/Theme in ctx (active theme name).",
+        ),
+        "path picker": (
+            "crates/wifit3-tui/src/screens/path_picker.rs",
+            "path_picker model tests",
+            "ported-phase-11",
+            "path_picker module within SettingsModals (PARITY #15: path_picker.py).",
+        ),
+        "clipboard": (
+            "crates/wifit3-tui/PARITY.md",
+            "",
+            "partial-phase-11",
+            "Deferred with the log-widgets gap (PARITY #18): clipboard.py integration + the selectable "
+            "Rich-log widget are not ported; body lines are plain text.",
+        ),
+        "toasts": (
+            "crates/wifit3-tui/src/widgets/toast.rs",
+            "ToastQueue widget tests",
+            "ported-phase-11",
+            "ToastQueue (capacity 8) owned by TuiApp; toasts.py in ThemeWidgets (PARITY #17).",
+        ),
+        "focus and key bindings": (
+            "crates/wifit3-tui/src/screen.rs",
+            "key-binding registry tests (bind_screen_keys/unbind_screen_keys)",
+            "ported-phase-11",
+            "FocusScreen + bind_screen_keys/unbind_screen_keys route key events per registered screen.",
+        ),
+    },
+}
+
+
 def build_feature_parity() -> bytes:
     header = ["domain", "feature", "rust_subsystem", "rust_path", "rust_test", "status", "evidence"]
     rows = []
@@ -731,6 +1363,8 @@ def build_feature_parity() -> bytes:
                 path, test, status, evidence = PHASE9_FEATURES[domain][feat]
             elif domain in PHASE10_FEATURES and feat in PHASE10_FEATURES[domain]:
                 path, test, status, evidence = PHASE10_FEATURES[domain][feat]
+            elif domain in RECONCILED_FEATURES and feat in RECONCILED_FEATURES[domain]:
+                path, test, status, evidence = RECONCILED_FEATURES[domain][feat]
             elif domain == "UI":
                 path = SUBSYSTEM_RUST[subsystem]
                 status = "headless-registry-stub-phase-1"
