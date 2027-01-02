@@ -43,6 +43,14 @@ impl<Ops: TerminalOps, C: ContentSource> TerminalBackend<Ops, C> {
     }
 }
 
+impl<'a, Ops: TerminalOps, C: ContentSource> TerminalBackend<&'a mut Ops, C> {
+    /// Backend borrowing its operations — e.g. from the [`TerminalGuard`]
+    /// that owns them for the session (plan §11.2 increment 6).
+    pub fn borrow(ops: &'a mut Ops, content: C) -> Self {
+        Self { ops, content }
+    }
+}
+
 impl<Ops: TerminalOps, C: ContentSource> Backend for TerminalBackend<Ops, C> {
     fn present(&mut self, view: &ViewState) -> Result<(), RuntimeError> {
         // Re-query the size every frame: resizes land between frames.

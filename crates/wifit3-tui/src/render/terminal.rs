@@ -88,6 +88,30 @@ pub fn buffer_cells<'a>(buf: &'a Buffer) -> impl Iterator<Item = (u16, u16, &'a 
         .flat_map(move |y| (area.left()..area.right()).map(move |x| (x, y, &buf[(x, y)])))
 }
 
+/// Passthrough for borrowed ops: a `TerminalBackend` can draw through a
+/// `&mut Ops` it borrows (e.g. from the session's terminal guard) instead of
+/// owning the operations.
+impl<Ops: TerminalOps + ?Sized> TerminalOps for &mut Ops {
+    fn enable_raw_mode(&mut self) -> io::Result<()> {
+        (*self).enable_raw_mode()
+    }
+    fn enter_alternate_screen(&mut self) -> io::Result<()> {
+        (*self).enter_alternate_screen()
+    }
+    fn leave_alternate_screen(&mut self) -> io::Result<()> {
+        (*self).leave_alternate_screen()
+    }
+    fn disable_raw_mode(&mut self) -> io::Result<()> {
+        (*self).disable_raw_mode()
+    }
+    fn size(&mut self) -> io::Result<(u16, u16)> {
+        (*self).size()
+    }
+    fn draw(&mut self, buf: &Buffer) -> io::Result<()> {
+        (*self).draw(buf)
+    }
+}
+
 /// RAII guard: activates a terminal session (raw mode, then alternate
 /// screen) and restores both on drop — including panic paths. Restore
 /// errors are recorded, never panicked: a broken restore must not mask the
