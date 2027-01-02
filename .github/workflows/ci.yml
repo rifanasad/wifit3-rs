@@ -463,16 +463,27 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - name: Install cargo-cyclonedx (prebuilt)
+      - name: Install cargo-cyclonedx (prebuilt, pinned for reproducibility)
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-cyclonedx
+          tool: cargo-cyclonedx@0.5.10
       - name: Generate CycloneDX SBOM from Cargo.lock
         run: |
           set -euo pipefail
-          cargo cyclonedx
-          ls -la sbom.cdx.json
+          # 0.5.x may name the output differently per format/version; normalise
+          # whatever it writes to sbom.cdx.json and keep full diagnostics.
+          cargo cyclonedx --format json || cargo cyclonedx
+          echo "--- workspace files after generation ---"
+          ls -la
+          SBOM="$(find . -maxdepth 1 \( -name 'sbom*' -o -name '*.cdx.*' \) -type f | head -n 1 || true)"
+          if [ -z "$SBOM" ]; then
+            echo "NO SBOM FILE FOUND after cargo cyclonedx"
+            exit 1
+          fi
+          echo "found: $SBOM"
+          cp "$SBOM" sbom.cdx.json
           sha256sum sbom.cdx.json > sbom.cdx.json.sha256
+          head -c 300 sbom.cdx.json; echo
           cat sbom.cdx.json.sha256
       - uses: actions/upload-artifact@v4
         with:
