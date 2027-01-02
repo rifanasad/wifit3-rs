@@ -317,6 +317,12 @@ top-level screens additionally have runtime integration tests under
   seam rather than the baseline's direct library call. `LogWidgets` remains
   the registry component umbrella; the selectable surface is `TuiApp`'s
   `SelectableLog` (routed as `log-widgets` in the content mapping).
+- **Live wiring (increment 9):** the focus body renders the seeded log
+  (`log (v/k/j select · y copy):` header + marker rows) and the latest toast,
+  and campaign requests + screen errors mirror into the log surface — the
+  `v`/`k`/`j`/`y` keys have a visible effect and copy feedback shows on a
+  real terminal. Typed scope: campaign actions and errors are the mirrored
+  signals (the ones available without hardware).
 - **Evidence:** `screens::log_band::tests::*` (2),
   `screens::vault_models::tests::*` (5),
   `screens::eapol_aggregate::tests::*` (16: + a 1500-step seeded frame-stream

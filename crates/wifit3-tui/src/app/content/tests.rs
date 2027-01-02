@@ -209,3 +209,23 @@ fn log_widgets_content_renders_selection_markers() {
     let content = app.content_for(&view("log-widgets"));
     assert_eq!(content.lines, ["  alpha", "▸ beta", "▸ gamma"]);
 }
+
+#[test]
+fn focus_body_renders_the_seeded_log_and_latest_toast() {
+    use crate::widgets::ToastLevel;
+
+    let mut app = TuiApp::new();
+    // Empty log and no toast: the body carries no log section (fixtures stay
+    // stable for screens without seeded content).
+    let before = app.content_for(&view("focus")).lines;
+    assert!(!before.iter().any(|line| line.starts_with("log (")));
+
+    app.selectable_mut().write("alpha");
+    app.selectable_mut().write("beta");
+    app.notify(ToastLevel::Success, "copied 2 log line(s) to clipboard");
+    let lines = app.content_for(&view("focus")).lines;
+    assert!(lines.contains(&"log (v/k/j select · y copy):".to_string()));
+    assert!(lines.contains(&"  alpha".to_string()));
+    assert!(lines.contains(&"  beta".to_string()));
+    assert!(lines.contains(&"toast: copied 2 log line(s) to clipboard".to_string()));
+}

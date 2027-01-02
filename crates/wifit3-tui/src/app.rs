@@ -200,6 +200,7 @@ impl EventHandler for TuiApp {
                 return ControlFlow::Continue;
             }
         }
+        self.mirror_event(&event);
         let current = ctx.screen_stack().last().copied().unwrap_or_default().to_string();
         let outcome = match current.as_str() {
             "splash" => self.splash.handle(ctx, event),
@@ -216,6 +217,7 @@ impl EventHandler for TuiApp {
                 flow
             }
             Err(error) => {
+                self.mirror_error(&error);
                 self.last_error = Some(error);
                 ControlFlow::Continue
             }
