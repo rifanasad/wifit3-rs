@@ -3,14 +3,15 @@
 //! On POSIX, hashcat's stdin is a named pipe beside its log and [`send`] writes
 //! a keypress into it. The baseline's Windows console-input path
 //! (`hashcat_console.py` + `CONIN$`) is a separate parity target (plan §26.4)
-//! and is not part of the linux/arm64/android build; on those platforms the
-//! tool simply runs hashcat without a keypress channel, exactly as the baseline
-//! does when the console helper is unavailable.
+//! and is not part of the linux/arm64/android build; on Windows (plan §13.2
+//! release-matrix leg) the tool runs hashcat without a keypress channel,
+//! exactly as the baseline does when the console helper is unavailable.
 
+#[cfg(unix)]
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::io::FromRawFd;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -47,9 +48,19 @@ impl Proc for RealProc {
     }
 
     fn terminate(&mut self) -> std::io::Result<()> {
-        let pid = self.0.id();
-        let result = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
-        if result == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+        // POSIX sends SIGTERM; Windows has no POSIX signals, so the graceful
+        // stop is TerminateProcess through `Child::kill` until the Windows
+        // console keypress parity target lands (plan §26.4).
+        #[cfg(unix)]
+        {
+            let pid = self.0.id();
+            let result = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+            if result == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+        }
+        #[cfg(not(unix))]
+        {
+            self.0.kill()
+        }
     }
 
     fn wait(&mut self, timeout: Duration) -> std::io::Result<()> {
@@ -87,19 +98,30 @@ pub fn spawn(
     let Some((first, rest)) = cmd.split_first() else {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty command"));
     };
+    // Windows compiles the no-channel seam: no POSIX FIFO, no keypress path.
+    #[cfg(unix)]
+    let (stdin, stdin_path) = match open_keypress_channel(log_path) {
+        Some((file, path)) => (Some(file), path),
+        None => (None, String::new()),
+    };
+    #[cfg(not(unix))]
+    let (stdin, stdin_path) = (None, String::new());
+    let child = popen(first, rest, cwd, log_path, stdin)?;
+    let pid = child.id();
+    Ok((Box::new(RealProc(child)), pid, stdin_path))
+}
+
+/// Create the named-pipe keypress channel beside the log (POSIX only).
+#[cfg(unix)]
+fn open_keypress_channel(log_path: &Path) -> Option<(std::fs::File, String)> {
     let pipe = keys_pipe(log_path);
-    let stdin = match open_pipe_reader(&pipe) {
-        Some(file) => file,
+    match open_pipe_reader(&pipe) {
+        Some(file) => Some((file, pipe.to_string_lossy().into_owned())),
         None => {
             tracing::warn!("hashcat will take no keypresses: could not create {}", pipe.display());
-            let child = popen(first, rest, cwd, log_path, None)?;
-            let pid = child.id();
-            return Ok((Box::new(RealProc(child)), pid, String::new()));
+            None
         }
-    };
-    let child = popen(first, rest, cwd, log_path, Some(stdin))?;
-    let pid = child.id();
-    Ok((Box::new(RealProc(child)), pid, pipe.to_string_lossy().into_owned()))
+    }
 }
 
 /// Send one keypress to a running hashcat; false when it could not be delivered.
@@ -113,6 +135,7 @@ pub fn send(key: &str, pid: Option<u32>, stdin_path: &str) -> bool {
     write_pipe(Path::new(stdin_path), key)
 }
 
+#[cfg(unix)]
 fn keys_pipe(log_path: &Path) -> PathBuf {
     let mut name = log_path.as_os_str().to_os_string();
     name.push(".keys");
@@ -121,7 +144,10 @@ fn keys_pipe(log_path: &Path) -> PathBuf {
 
 /// Open the fifo for reading and writing at once (so the open never blocks);
 /// `None` when the filesystem cannot hold a fifo.
+#[cfg(unix)]
 fn open_pipe_reader(pipe: &Path) -> Option<std::fs::File> {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::io::FromRawFd as _;
     let _ = std::fs::remove_file(pipe);
     let c_path = std::ffi::CString::new(pipe.as_os_str().as_bytes()).ok()?;
     let result = unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) };
@@ -156,16 +182,22 @@ fn popen(
         }
     }
     // The baseline starts hashcat in a new session so a terminal signal does not
-    // reach it; a new process group is the stable equivalent available here.
-    use std::os::unix::process::CommandExt;
-    command.process_group(0);
+    // reach it; a new process group is the stable equivalent available on POSIX.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+    }
     command.spawn()
 }
 
 /// Write `key + "\n"` into the fifo; false when nothing is reading it (a hashcat
 /// that has exited leaves its pipe behind, and opening it for writing is how we
 /// find out — Linux answers `ENXIO`).
+#[cfg(unix)]
 fn write_pipe(pipe: &Path, key: &str) -> bool {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::io::FromRawFd as _;
     let Some(c_path) = std::ffi::CString::new(pipe.as_os_str().as_bytes()).ok() else {
         return false;
     };
@@ -185,7 +217,14 @@ fn write_pipe(pipe: &Path, key: &str) -> bool {
     true
 }
 
-#[cfg(test)]
+/// Windows has no POSIX FIFO keypress channel (plan §26.4 parity target), so
+/// delivery is a typed not-supported result: the job runs without pause keys.
+#[cfg(not(unix))]
+fn write_pipe(_pipe: &Path, _key: &str) -> bool {
+    false
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::io::Read;
@@ -207,6 +246,7 @@ mod tests {
 
     #[test]
     fn a_keypress_reaches_whoever_is_reading_the_pipe() {
+        use std::os::unix::io::FromRawFd as _;
         let dir = temp_dir("reader");
         let pipe = dir.join("keys");
         assert_eq!(unsafe { libc::mkfifo(cstr(&pipe).as_ptr(), 0o600) }, 0);
@@ -246,6 +286,7 @@ mod tests {
     }
 
     fn cstr(path: &Path) -> std::ffi::CString {
+        use std::os::unix::ffi::OsStrExt as _;
         std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap()
     }
 

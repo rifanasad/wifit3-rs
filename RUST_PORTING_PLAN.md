@@ -3370,6 +3370,22 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   the `cfg(windows)` path (asset tally incl. the two `wdi-simple.exe`
   helpers), macOS `sha256sum` availability unverified, Android runtime smoke
   still deferred to the real-Termux lane per §13.2.
+- PR outcomes + branch sync (post wave-7): **PR #8 (manifest-hygiene) — all
+  checks green** (fmt, clippy+tests, audits, all three legacy build legs).
+  **PR #9 (ci-release-matrix)** — existing legs green; both new legs red at
+  compile, not YAML: macOS = `wifit3-platform` 7 errors (`family::UsbfsDeviceProbe`
+  unresolved, Linux-only `MSG_CMSG_CLOEXEC`, 5×E0308), Windows = `std::os::unix`
+  ×3 + `libc::kill`/`pid_t`. Root cause: the Phase 10 platform code (usbfs
+  family probe, SCM_RIGHTS FD bridge) is not cfg-gated for darwin/windows.
+  A dedicated lane (DeepSeek V4.1 Flash) cfg-gates those seams with typed
+  stubs per the Phase 10 seam pattern (`cfg(any(target_os="linux",
+  target_os="android"))` — Termux is android — plus windows arms for the
+  hashcat tools) and iterates the CI legs on `ci-release-matrix`. Also
+  discovered and fixed: `phase11-tui` had fallen 52 commits behind `main`
+  (merge-base `ed32ff9`/PR #4 — main gained Phase 10 PR #7 + Phase 12 PR #6
+  during the TUI waves); merged `main` into `phase11-tui` cleanly (`99c7825`)
+  so PR #5 carries the current platform/devtools code; the workspace gate on
+  the merged tree is the new baseline.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal

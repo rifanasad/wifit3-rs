@@ -11,4 +11,3 @@ publish.workspace = true
 [dependencies]
 wifit3-protocol.workspace = true
 wifit3-types.workspace = true
-wifit3-drivers.workspace = true

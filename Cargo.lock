@@ -558,7 +558,6 @@ dependencies = [
  "sha2",
  "tracing",
  "tracing-subscriber",
- "wifit3-audit",
  "wifit3-crypto",
  "wifit3-devtools",
  "wifit3-drivers",
@@ -566,12 +565,9 @@ dependencies = [
  "wifit3-firmware",
  "wifit3-platform",
  "wifit3-protocol",
- "wifit3-storage",
  "wifit3-tui",
  "wifit3-types",
  "wifit3-usb",
- "wifit3-vault",
- "wifit3-wireless",
 ]
 
 [[package]]
@@ -600,17 +596,12 @@ dependencies = [
 [[package]]
 name = "wifit3-devtools"
 version = "0.9.0+termux.1"
-dependencies = [
- "wifit3-types",
-]
 
 [[package]]
 name = "wifit3-drivers"
 version = "0.9.0+termux.1"
 dependencies = [
- "wifit3-firmware",
  "wifit3-types",
- "wifit3-usb",
 ]
 
 [[package]]
@@ -697,7 +688,6 @@ dependencies = [
 name = "wifit3-wireless"
 version = "0.9.0+termux.1"
 dependencies = [
- "wifit3-drivers",
  "wifit3-protocol",
  "wifit3-types",
 ]
