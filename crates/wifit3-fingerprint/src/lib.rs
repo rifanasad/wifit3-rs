@@ -4,8 +4,10 @@
 //! longest-prefix lookup (9, 7, 6 hex chars) and canonical vendor normalisation.
 
 pub mod client;
+pub mod frame;
 mod generated_data;
 pub mod product;
+pub mod scan;
 pub mod ssid;
 
 pub use client::{fingerprint, fingerprint_client};
