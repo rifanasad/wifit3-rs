@@ -22,7 +22,9 @@ mod endpoint_cards;
 mod enterprise_modal;
 mod eviltwin_modal;
 mod focus;
+mod focus_headlines;
 mod focus_model;
+mod focus_status;
 mod focus_view;
 mod focus_workspace;
 mod host_form;
@@ -79,8 +81,13 @@ pub use endpoint_cards::{
 pub use enterprise_modal::EnterpriseModal;
 pub use eviltwin_modal::EvilTwinModal;
 pub use focus::FocusScreen;
+pub use focus_headlines::{ApStateView, HeadlineInputs, KeyView, status_headlines};
 pub use focus_model::{
     HandshakeCounts, count_handshakes, deauth_blocked, is_wep, other_long_running_tx,
+};
+pub use focus_status::{
+    CRACK_READY_THRESHOLD, FakeAuth, FakeAuthPhase, FakeAuthProgress, eap_methods, fakeauth_value,
+    pmf_status, sae_status, status_under_dash, wep_key_hex_and_ascii, wep_status_lines,
 };
 pub use focus_workspace::FocusWorkspace;
 pub use host_form::HostForm;

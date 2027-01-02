@@ -98,16 +98,28 @@ top-level screens additionally have runtime integration tests under
   semantics, `count_handshakes` complete/partial/per-message-number counts
   over the Rust handshake API, `deauth_blocked` = channel + TX-busy + PMF
   required/invalid), the windowed `beacon_rate` sampler (5s window, span ≥1.0
-  gate, cumulative count), campaign confirm→run→stop lifecycle, workspace
+  gate, cumulative count), the status composers (`focus_status.rs`: fake-auth
+  value with re-auth countdown, WEP footer with the 10k crack-threshold tag,
+  EAP-method line with framing-type exclusion, SAE PWE/seen-commit line, PMF
+  posture value, dashboard footer) and the passive-capture headline state
+  machine (`focus_headlines.rs`: enterprise/OWE → recovered WEP/PSK badges →
+  silenced → WEP IVs → MediaTek SAE → WPA3-SAE → unsupported AKM →
+  captured/partial/listening), campaign confirm→run→stop lifecycle, workspace
   wiring of router/card/clients/dashboard/picker, hidden-SSID and nickname
   ESSID rendering.
 - **Typed differences:** dashboard samples are deterministic (no RNG); logs are a
   bounded plain-text band; every clock is injected (`FocusScreen::set_now`,
   `now` params — models never read the wall clock) and the `beacon_rate`
-  sample deque is caller-owned.
+  sample deque is caller-owned; the baseline's campaign globals
+  (`Campaign.active`, `Config.is_silenced/captures_dir`) and vault state
+  arrive as injected views (`HeadlineInputs`, `ApStateView`), and the EAP
+  method label is injected (the baseline's `method_name` lives in
+  `wifit3-protocol`, which this crate does not depend on).
 - **Evidence:** `screens::tests::focus::*` (2), `screens::focus_workspace::tests::*`
   (2), `screens::focus_view::tests::*` (6: guard order/boundaries),
-  `screens::focus_model::tests::*` (4), `screens::beacon_rate::tests::*` (3).
+  `screens::focus_model::tests::*` (4), `screens::beacon_rate::tests::*` (3),
+  `screens::focus_status::tests::*` (7), `screens::focus_headlines::tests::*`
+  (6).
 
 ## 4. campaign-controls — CampaignControlPanel
 
