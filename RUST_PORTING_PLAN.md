@@ -1894,9 +1894,20 @@ hardware evidence; R-001 and R-008 remain open.
 
 - **G2 hardware sign-off open**: real Termux with an authorized USB adapter (permission dialog, `UsbfsContext` ioctls on hardware, unplug/replug, multi-device) is required before declaring G2 green and starting driver family bring-up.
 - **Phase 3 known limits:** radiotap/Prism/AVS header-stripping wrappers are not ported (Phase 7/9, constants only); `errors.py` taxonomy and USB error mapping remain pending; the emoji width rule test is weaker than Python's width check; PCAP/PCAPNG/HC22000 file parsing is Phase 7/8 (no capture-file parser in Phase 3).
-- Windows and macOS release targets are not in the build matrix (Windows helper embedding is compiled only under `cfg(target_os = "windows")`).
+- ~~Windows and macOS release targets are not in the build matrix~~ **Resolved by
+  branch `ci-release-matrix` (PR #9)**: windows-x64 leg + macos universal2 job
+  (`lipo`) added with native `--version`/`--smoke`; `RELEASE.md` §1 and
+  `migration/platform-matrix.md` updated. Windows helper embedding is still
+  compiled only under `cfg(target_os = "windows")` — the first Windows leg run
+  is the live check; Phase 13 packaging gates (licence attach, SBOM, tag
+  gate) remain open.
 - Android hardware evidence is limited to CLI/TUI-registry/FD-bridge smoke on Termux with no USB adapter attached; no driver bring-up, capture, or hardware support claim is made.
-- Cargo reports `unused_dependencies` manifest warnings (e.g. root `wifit3-wireless/storage/vault/audit`, `wifit3-drivers` firmware/usb, `wifit3-wireless` drivers); they are non-fatal and deferred until later-phase wiring and a lockfile refresh.
+- ~~Cargo reports `unused_dependencies` manifest warnings~~ **Resolved by
+  branch `manifest-hygiene` (PR #8)**: 8 unused direct deps + 2 orphaned
+  workspace entries removed (cascade-verified to a zero-warning fixpoint;
+  no feature-unification side effects — none of the flagged crates define
+  features); full gate on branch: fmt, clippy `-D warnings` exit 0 with zero
+  warnings, `cargo test --workspace` 1593/0. Manifest + lockfile only.
 - Termux evidence was captured in a temporary directory outside git (artifact `.sha256` sidecar matched) and removed after recording here.
 
 ### 41.7 Phase 7 first-batch progress (branch `phase7-persistence`, CI-green)
@@ -3344,6 +3355,21 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   updated and the extra Rust-side `campaign.visible` guard in `blocked_reason`
   documented as a typed difference. Workspace gate at `665cce2`: fmt OK,
   clippy exit 0, 1,859 tests 0 failed; isolated verify clean; pushed.
+- `3ab684d`, `353faae`+`35df7ae` — wave-7 delegation lanes 2–3 (user asked
+  for powerful subagents; Kilo INTELLECT-4 died on connection errors for the
+  tests/manifest lanes — respawned on `opencode/deepseek-v4.1-flash-free`,
+  reported swap — while the CI lane's INTELLECT-4 invocation succeeded):
+  **manifest-hygiene (PR #8)** removed 8 unused direct deps + 2 orphaned
+  workspace entries to a zero-warning fixpoint (full gate on branch, 1593/0);
+  **ci-release-matrix (PR #9)** completed the §13.2 release matrix —
+  windows-x64 leg + macos universal2 `lipo` job with native version/smoke,
+  existing legs verified drift-free, docs updated (`RELEASE.md` §1,
+  `platform-matrix.md`), YAML validated. Both branches pushed from isolated
+  lane worktrees; lead-reviewed diffs (test/manifest/workflow-only, no
+  production code). Watch items on PR #9 CI: first Windows-leg run exercises
+  the `cfg(windows)` path (asset tally incl. the two `wdi-simple.exe`
+  helpers), macOS `sha256sum` availability unverified, Android runtime smoke
+  still deferred to the real-Termux lane per §13.2.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
