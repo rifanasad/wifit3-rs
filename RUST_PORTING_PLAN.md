@@ -3461,6 +3461,24 @@ Execution log (branch `phase11-tui`, local evidence, not yet merged):
   writer (CSI sequences + frame text asserted), and the resize flow
   end-to-end (pump → channel → runtime → handler sees `Resize{100,30}`). CI
   run 53284444255: **all 12 jobs green**; merged `2bc312b`.
+- `9b446b1`, `45b361c` — 11.2 increment 5 (TuiApp content + SharedApp,
+  PR #15): the app shell became the render lane's content source.
+  `app/content.rs` adds `impl ContentSource for TuiApp` over its own screen
+  models — splash body (name+status at the shared `NAME_WIDTH`), scanner
+  body (short BSSID + SSID/`<hidden>` + right-aligned channel + signal +
+  scanner-form ENCRYPT cell, capped at 64 lines), focus body (router
+  summary + target + status lines, each skipped while empty) — plus
+  `SharedApp` (`Arc<Mutex<TuiApp>>`) implementing `EventHandler`
+  (delegating) and `ContentSource`: dispatch and present are separate
+  runtime phases, so the lock is never re-entered. clients/vault render
+  chrome-only until their model APIs exist (documented typed difference).
+  6 tests (tui **334**) including the full-stack render (runtime + backend
+  over one SharedApp: quit action → device row appears in the captured
+  frame). CI run 53287326206: **all jobs green**; merged `45b361c`. The
+  per-screen content path is now real end-to-end; remaining 11.2: the
+  session function wiring guard+pump+backend+runtime into a `--tui` binary
+  entry, clients/vault body APIs, ANSI fixture expansion, resize/reflow
+  polish.
 - Phase 11 open gaps (not claimed complete): 11.2 render backend remains
   blocked on the dependency/vendor decision (no ratatui/crossterm in the
   offline cache). Resolved by batch 11.6: the §28.3 colorless/16-color terminal
