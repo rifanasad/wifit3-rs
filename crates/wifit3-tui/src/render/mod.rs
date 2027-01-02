@@ -3,8 +3,10 @@
 //! headless (no TTY required), giving the render lane a testable seam before
 //! the crossterm terminal adapter (raw mode, restore-on-failure) lands.
 
+pub mod event_pump;
 pub mod splash;
 pub mod terminal;
+pub mod terminal_backend;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
