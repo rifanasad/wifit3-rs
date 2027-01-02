@@ -8,12 +8,12 @@ use crate::render::buffer_lines;
 use crate::render::terminal::TerminalOps;
 use crate::render::terminal_backend::TerminalBackend;
 use crate::runtime::AppRuntime;
-use crate::screens::{DeviceRow, DeviceState};
+use crate::screens::{ClientSnapshot, DeviceRow, DeviceState};
 use ratatui::buffer::Buffer;
 use std::cell::RefCell;
 use std::io;
 use std::time::Duration;
-use wifit3_types::{AccessPoint, Bssid};
+use wifit3_types::{AccessPoint, Bssid, CaptureType, PersistedCapture, Timestamp};
 
 /// Ops double capturing each drawn frame's lines.
 #[derive(Default)]
@@ -116,12 +116,59 @@ fn focus_content_is_empty_without_target() {
 }
 
 #[test]
-fn screens_without_model_apis_render_chrome_only() {
-    // clients/vault bodies wait on model APIs — empty content for now.
+fn screens_without_models_render_chrome_only() {
     let app = TuiApp::new();
-    assert!(app.content_for(&view("vault")).lines.is_empty());
-    assert!(app.content_for(&view("clients")).lines.is_empty());
     assert!(app.content_for(&view("nope")).lines.is_empty());
+    // an empty clients list renders no body lines
+    assert!(app.content_for(&view("clients")).lines.is_empty());
+}
+
+#[test]
+fn clients_content_lists_rows() {
+    let mut app = TuiApp::new();
+    app.clients_mut().sync(&[
+        ClientSnapshot {
+            mac: "aa:bb:cc:dd:ee:ff".to_string(),
+            signal: -47,
+            packets: 1234,
+            fingerprint: None,
+        },
+        ClientSnapshot {
+            mac: "11:22:33:44:55:66".to_string(),
+            signal: -70,
+            packets: 999_999,
+            fingerprint: None,
+        },
+    ]);
+    let content = app.content_for(&view("clients"));
+    assert_eq!(
+        content.lines,
+        vec![
+            "aa:bb:cc:dd:ee:ff  -47  1234".to_string(),
+            "11:22:33:44:55:66  -70  999999".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn vault_content_lists_tab_header_and_groups() {
+    let mut app = TuiApp::new();
+    let content = app.content_for(&view("vault"));
+    assert_eq!(content.lines, vec!["vault: ALL · 0 captures".to_string()]);
+
+    app.vault_mut().add_capture(PersistedCapture {
+        capture_type: CaptureType::WpaPsk,
+        timestamp: Timestamp::new(1_700_000_000),
+        path: "captures/cafe-01.psk".to_string(),
+        bssid: Bssid::parse("00:11:22:33:44:55").expect("bssid"),
+        value: Some("pass".to_string()),
+        ssid: Some("cafe".to_string()),
+        pin: None,
+        ssid_bytes: None,
+    });
+    let content = app.content_for(&view("vault"));
+    assert_eq!(content.lines[0], "vault: ALL · 1 captures");
+    assert_eq!(content.lines[1], "cafe (1)");
 }
 
 #[test]
