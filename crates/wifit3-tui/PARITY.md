@@ -101,7 +101,10 @@ top-level screens additionally have runtime integration tests under
   gate, cumulative count), the status composers (`focus_status.rs`: fake-auth
   value with re-auth countdown, WEP footer with the 10k crack-threshold tag,
   EAP-method line with framing-type exclusion, SAE PWE/seen-commit line, PMF
-  posture value, dashboard footer) and the passive-capture headline state
+  posture value, dashboard footer), the router identity detail rows
+  (`focus_identity.rs`: summary + model/manuf/device/serial/type with
+  evidence-source labels, WSC chipset and IEEE OUI rows) and
+  `device_on_channel` over the `HostIface` pool, and the passive-capture headline state
   machine (`focus_headlines.rs`: enterprise/OWE → recovered WEP/PSK badges →
   silenced → WEP IVs → MediaTek SAE → WPA3-SAE → unsupported AKM →
   captured/partial/listening), campaign confirm→run→stop lifecycle, workspace
@@ -114,12 +117,15 @@ top-level screens additionally have runtime integration tests under
   (`Campaign.active`, `Config.is_silenced/captures_dir`) and vault state
   arrive as injected views (`HeadlineInputs`, `ApStateView`), and the EAP
   method label is injected (the baseline's `method_name` lives in
-  `wifit3-protocol`, which this crate does not depend on).
+  `wifit3-protocol`, which this crate does not depend on); identity rows are
+  built over `wifit3-types` `ApIdentity` evidence (priority + silicon-ODM
+  rules live there) and `device_on_channel` consumes the `HostIface` pool
+  view instead of the runtime-side `WlanArray`.
 - **Evidence:** `screens::tests::focus::*` (2), `screens::focus_workspace::tests::*`
   (2), `screens::focus_view::tests::*` (6: guard order/boundaries),
   `screens::focus_model::tests::*` (4), `screens::beacon_rate::tests::*` (3),
   `screens::focus_status::tests::*` (7), `screens::focus_headlines::tests::*`
-  (6).
+  (6), `screens::focus_identity::tests::*` (6).
 
 ## 4. campaign-controls — CampaignControlPanel
 

@@ -57,9 +57,9 @@ pub use screens::{
     WpsSettings, beacon_rate, count_handshakes, dashboard_rows, deauth_blocked, device_on_channel,
     eap_methods, eapol_fields, fakeauth_value, format_encryption, format_iv_count, is_wep,
     matches_filter, other_long_running_tx, pmf_status, psk_capture_supported, render_signal_bar,
-    sae_commit_status_label, sae_pwe_label, sae_status, saved_psk_badge, saved_psk_note, short_sta,
-    simplified_akms, status_headlines, status_under_dash, tick_mark, wep_key_hex_and_ascii,
-    wep_status_lines,
+    router_identity_details, sae_commit_status_label, sae_pwe_label, sae_status, saved_psk_badge,
+    saved_psk_note, short_sta, simplified_akms, status_headlines, status_under_dash, tick_mark,
+    wep_key_hex_and_ascii, wep_status_lines,
 };
 pub use theme::{
     Color, ColorMode, NamedColor, ROLE_COUNT, Role, Style, Theme, ThemeError, ThemeRegistry,

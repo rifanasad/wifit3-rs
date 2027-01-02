@@ -23,6 +23,7 @@ mod enterprise_modal;
 mod eviltwin_modal;
 mod focus;
 mod focus_headlines;
+mod focus_identity;
 mod focus_model;
 mod focus_status;
 mod focus_view;
@@ -82,6 +83,7 @@ pub use enterprise_modal::EnterpriseModal;
 pub use eviltwin_modal::EvilTwinModal;
 pub use focus::FocusScreen;
 pub use focus_headlines::{ApStateView, HeadlineInputs, KeyView, status_headlines};
+pub use focus_identity::router_identity_details;
 pub use focus_model::{
     HandshakeCounts, count_handshakes, deauth_blocked, device_on_channel, is_wep,
     other_long_running_tx,
