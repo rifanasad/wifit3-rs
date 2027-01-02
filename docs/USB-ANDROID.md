@@ -196,9 +196,28 @@ and a Pixel 8 Pro. That evidence must not be used to advertise 27-chip Android s
 - Linux: the pure-Rust `UsbfsContext` compiles and is mock-tested; desktop
   enumeration/wiring, device permissions, interface claiming, kernel-driver conflict
   detection and disconnect handling land with later phases; setup parity (udev rules,
-  modprobe blacklist, pkexec/sudo, replug, uninstall) is Phase 10.
+  modprobe blacklist, pkexec/sudo, replug, uninstall) **shipped in Phase 10**
+  (`SetupLinux`, capability `udev-rule-and-modprobe-blacklist`; typed
+  `DeviceManager`/`DeviceWatch` over an injectable `UsbBackend` — see
+  `migration/platform-matrix.md` §5).
 - Windows: WinUSB binding via bundled `wdi-simple.exe` helpers (embedded only in
   Windows builds; LGPL-2.1 libwdi + WinUSB redistributables), PnP arrival/removal,
-  UAC elevation and ZeroCD eject — deferred beyond the current phases.
+  UAC elevation and ZeroCD eject — deferred to the Phase 13 packaging lane. Phase 10
+  ships **typed gaps only** (`SetupWindows` `winusb-bind-and-restore` supported=false,
+  `windows_pnp` cfgmgr32 gap, ZeroCD eject gap; the helper asset path is referenced
+  but never invoked).
 - macOS: USB authorization and permission error surfacing — deferred beyond the
-  current phases.
+  current phases. Phase 10 ships a **typed no-op** (`SetupMacOS`: no kernel driver
+  binds these cards; `install` returns the device for one connect retry).
+
+## 6. Phase 10 Termux setup capability
+
+Phase 10 adds `wifit3-platform::setup::termux::SetupTermux` (branch
+`phase10-platform`). Android needs no privileged file step: the `termux-usb -r`
+permission dialog *is* the setup. The capability report is
+`supported=true`, action `termux-usb-permission`, reason "Android's own USB
+authorization service is the setup; no root/proot/Python". `install` guides the
+user to plug the adapter in and accept the dialog (the Termux:API **app** is
+required; the `termux-api` package alone is not enough) and points at
+`wifit3 --list-usb`; `uninstall` is a no-op success ("Android grants USB access
+per app; nothing to remove"). Full per-OS matrix: `migration/platform-matrix.md` §5.
