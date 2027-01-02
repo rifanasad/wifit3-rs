@@ -296,6 +296,16 @@ jobs:
           fi
           grep -q "pass --tui, --smoke, --list-usb" noargs.err
 
+      - name: TUI pty end-to-end smoke (real terminal)
+        if: matrix.artifact == 'wifit3-linux-x64'
+        run: |
+          set -euo pipefail
+          # Real-terminal e2e: the binary runs on a pty (real controlling
+          # tty), the first frame is awaited, 'q' quits, and the session
+          # must exit 0 with the alternate screen entered AND left. The
+          # injected-doubles suite cannot cover the crossterm path.
+          python3 scripts/tui_pty_smoke.py "dist/wifit3-linux-x64"
+
       - name: Smoke test Linux arm64 artifact under QEMU
         if: matrix.artifact == 'wifit3-linux-arm64'
         run: |
