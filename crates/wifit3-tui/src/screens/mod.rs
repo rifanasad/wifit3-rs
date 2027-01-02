@@ -107,4 +107,4 @@ pub use tx_picker::{TxDevicePicker, TxDeviceRow};
 pub use vault::{VaultGroup, VaultScreen, VaultTab, matches_filter};
 pub use vault_workspace::VaultWorkspace;
 pub use verify_menu::{VerifyKey, VerifyKeyMenu};
-pub use wps_modal::WpsPinModal;
+pub use wps_modal::{WpsPinModal, pbc_ignore_reasons};

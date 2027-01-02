@@ -173,12 +173,13 @@ top-level screens additionally have runtime integration tests under
   decoy default, single-card cycles, BSSID collision errors, PMF blocking;
   Enterprise/Portal/WPS modal validation; shared host form (DFS filter, CSA
   preference, non-spoofable BSSID, punter defaults); decloak candidate/timing/
-  wordlist helpers.
+  wordlist helpers; the PBC window-ignore reasons (`wps_modal::pbc_ignore_reasons`:
+  silenced → hidden → PSK-current → PBC-disabled, app.py:339-351).
 - **Typed differences:** wordlist IO is behind the `WordlistIo` seam (default
   `RealFs`), filesystem checks injected for headless tests.
 - **Evidence:** `screens::decloak_modal::tests::*` (5),
   `screens::eviltwin_modal::tests::*` (4), `screens::enterprise_modal::tests::*`
-  (4), `screens::portal_modal::tests::*` (5), `screens::wps_modal::tests::*` (4),
+  (4), `screens::portal_modal::tests::*` (5), `screens::wps_modal::tests::*` (6),
   `screens::decloak::tests::*` (5), `screens::host_form::tests::*` (5).
 
 ## 9. action-dialogs — ActionDialogs

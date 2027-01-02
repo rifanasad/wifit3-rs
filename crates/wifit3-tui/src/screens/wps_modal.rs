@@ -4,6 +4,8 @@
 //! (the WPS campaign elects its own radio); it only produces
 //! [`WpsSettings`]. Warning text is stored without Rich markup (typed diff).
 
+use wifit3_types::AccessPoint;
+
 use super::campaign_inputs::WpsSettings;
 
 pub const TITLE: &str = "WPS PIN";
@@ -106,9 +108,37 @@ impl WpsPinModal {
     }
 }
 
+/// Why a PBC window on `ap` won't be acted on; empty when it will
+/// (`WifiteApp.pbc_ignore_reasons`, app.py:339-351). Typed differences: the
+/// silenced flag, the vault's current-PSK status and the PBC toggle are
+/// injected (the baseline reads `Config`, the vault and app state directly),
+/// and the "(press w)" hint loses its bold markup.
+pub fn pbc_ignore_reasons(
+    ap: &AccessPoint,
+    silenced: bool,
+    psk_current: bool,
+    pbc_enabled: bool,
+) -> Vec<&'static str> {
+    let mut reasons = Vec::new();
+    if silenced {
+        reasons.push("AP silenced");
+    }
+    if ap.is_hidden() {
+        reasons.push("hidden SSID");
+    }
+    if psk_current {
+        reasons.push("PSK already current");
+    }
+    if !pbc_enabled {
+        reasons.push("PBC disabled (press w)");
+    }
+    reasons
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wifit3_types::Bssid;
 
     #[test]
     fn defaults_render_like_python_str_and_toggle() {
@@ -156,5 +186,25 @@ mod tests {
     fn cancel_dismisses_without_input() {
         let modal = WpsPinModal::new(&WpsSettings::default());
         assert_eq!(modal.cancel(), None);
+    }
+
+    #[test]
+    fn pbc_reasons_empty_when_actionable() {
+        let ap = AccessPoint::new(Bssid::parse("00:11:22:33:44:55").expect("bssid"))
+            .with_ssid(Some("cafe"));
+        assert!(pbc_ignore_reasons(&ap, false, false, true).is_empty());
+    }
+
+    #[test]
+    fn pbc_reasons_follow_baseline_order() {
+        // a default AccessPoint has no ssid_bytes → hidden
+        let hidden = AccessPoint::new(Bssid::parse("00:11:22:33:44:55").expect("bssid"));
+        assert_eq!(
+            pbc_ignore_reasons(&hidden, true, true, false),
+            ["AP silenced", "hidden SSID", "PSK already current", "PBC disabled (press w)"]
+        );
+        let visible = AccessPoint::new(Bssid::parse("00:11:22:33:44:55").expect("bssid"))
+            .with_ssid(Some("cafe"));
+        assert_eq!(pbc_ignore_reasons(&visible, false, true, true), ["PSK already current"]);
     }
 }
