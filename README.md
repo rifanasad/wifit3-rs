@@ -32,9 +32,10 @@ ARM64 (Termux). `RUST_PORTING_PLAN.md` is the primary technical specification.
 | 8 | Complete | Vault jobs and adapters: CPU/SAE crackers, Hashcat, Hashtopolis, auto-crack coupling |
 | 9 | Complete | Audit workflow/campaigns: EvilTwin, Enterprise/EAP, Portal, WPS PIN/PBC, WEP, SAE, PMKID, probe/deauth/decloak/verify |
 | 10 | Complete | Platform device manager/watch/bring-up seams and per-OS setup capability matrix |
-| 11 | In progress (branch `phase11-tui`) | Dependency-free headless TUI runtime, controllers, modals, theme/widgets; render backend 11.2 blocked |
-| 12 | In progress (branch `phase12-tooling`) | Pure-logic maintainer-tool ports, tool dispositions (241 ledger rows), docs refresh |
-| 13–14 | Pending | Firmware canonical decision, release matrix/SBOM, final cutover |
+| 11 | Complete | Dependency-free TUI runtime, 18 screens, controllers, modals, ratatui render backend, pty smoke |
+| 12 | Complete | Pure-logic maintainer-tool ports, tool dispositions (241 ledger rows), docs refresh |
+| 13 | In progress | Firmware canonical set (option C), release matrix, SBOM/licence/provenance packaging gates done; Termux artifact validation pending |
+| 14 | Pending (owner cutover) | Canonical reference decision, limitations acceptance, signoff |
 
 ## What works now
 
@@ -46,7 +47,7 @@ ARM64 (Termux). `RUST_PORTING_PLAN.md` is the primary technical specification.
 | `wifit3 --list-usb` | **Termux only**: runs `termux-usb -l` (5 s timeout) and prints exposed USB paths; clear error on desktop, missing Termux:API or no devices |
 | `wifit3 --termux-usb-callback <socket>` | hidden internal mode used by `termux-usb -r -E -e`: forwards `TERMUX_USB_FD` to the waiting parent over `AF_UNIX` `SCM_RIGHTS`; missing env prints the baseline diagnostic and exits 0 |
 | `--quiet` / `--debug` / `--trace` | stderr log level (mutually exclusive) |
-| no arguments | prints the Phase 1 notice and exits 2 (TUI runtime work is not yet wired into the binary) |
+| no arguments | prints the `pass --tui, --smoke, --list-usb` hint and exits 2; use `--tui` for the interactive TUI |
 
 `wifit3 --smoke` also prints that the driver registry is static only and no driver
 bring-up code is claimed.
@@ -79,10 +80,14 @@ Targets in the current build matrix (private repo `rifanasad/wifit3-rs`):
 | `wifit3-linux-x64` | `x86_64-unknown-linux-musl` | fully static, smoke-tested in CI with `env -i` (incl. bridge self-test) |
 | `wifit3-linux-arm64` | `aarch64-unknown-linux-musl` | fully static, smoke-tested under QEMU in CI (incl. bridge self-test) |
 | `wifit3-android-arm64` | `aarch64-linux-android` (API 24) | cross-compiled with the NDK clang linker; pure-Rust usbfs + FD bridge, no libusb; smoke-tested on Termux |
+| `wifit3-windows-x64.exe` | `x86_64-pc-windows-msvc` | built + native `--version`/`--smoke` in CI (no PE inspection); Windows helpers embedded only in Windows builds |
+| `wifit3-macos-universal` | `aarch64-apple-darwin` + `x86_64-apple-darwin` | `lipo` universal2 + slice asserts + native arm64 `--version`/`--smoke` in CI |
 
-Windows and macOS builds are deferred to the Phase 13 packaging lane; Phase 10
-ships the typed setup seams and gaps for those platforms, and the Windows helper
-assets remain embedded only in Windows builds.
+Windows and macOS builds are produced by the Phase 13 release matrix (PR #9);
+USB setup for those platforms remains typed gaps (Phase 10) with no runtime
+validation claimed. Every artifact ships `.sha256` + `.buildinfo` sidecars; the
+session additionally publishes a CycloneDX SBOM, source archive and
+`dependency-licenses` artifact.
 
 ### Getting an artifact on Termux
 
@@ -115,7 +120,7 @@ docs/                       architecture, USB/Android, hardware, firmware, drive
 work/driver-*/              per-driver progress ledgers
 scripts/portgen/*.py        deterministic generators (stdlib Python, run in CI only; not runtime)
 scripts/generate_*.py       generator CLI wrappers
-.github/workflows/ci.yml    audit, fmt, clippy/tests, cargo-deny, 3-target build matrix
+.github/workflows/ci.yml    audit, fmt, clippy/tests, cargo-deny, 5-target build matrix, SBOM/tag/source gates
 ```
 
 Key documents: `RUST_PORTING_PLAN.md` (primary technical specification),

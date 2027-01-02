@@ -9,8 +9,11 @@ are `audit/firmware-manifest.csv` (31 firmware/chip-data rows) and
 
 26 firmware blobs and 5 RTL8822C chip-data tables (7,666,634 bytes with licence
 texts) are embedded verbatim from the pinned baseline
-(`src/wifit3/chips/*/assets/`). They are **not** relicensed as GPL; the six licence
-texts are embedded and redistributed verbatim from `assets/licenses/`:
+(`src/wifit3/chips/*/assets/`); the Phase 13.1 canonical firmware decision is
+recorded in `docs/FIRMWARE.md` (option C: baseline representation per driver family,
+licence union, normalised Realtek licence names). They are **not** relicensed as
+GPL; the six licence texts are embedded and redistributed verbatim from
+`assets/licenses/`:
 
 | Licence file | Size | SHA-256 | Used by |
 |---|---:|---|---|
@@ -59,18 +62,23 @@ Android artifacts.
 
 ## 5. Rust dependencies (Phase 1–2)
 
-| Crate | Version | Licence |
+| Crate | Locked version | Licence |
 |---|---|---|
 | `clap` (derive) | 4.6.10 | MIT OR Apache-2.0 |
+| `crossterm` | 0.28.1 | MIT |
+| `libc` (Unix FD bridge / usbfs syscalls) | 0.2.192 | MIT OR Apache-2.0 |
+| `ratatui` | 0.29.0 | MIT |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 |
 | `sha2` | 0.10.9 | MIT OR Apache-2.0 |
+| `thiserror` | 2.0.24 | MIT OR Apache-2.0 |
+| `toml` | 0.8.23 | MIT OR Apache-2.0 |
 | `tracing` | 0.1.45 | MIT |
 | `tracing-subscriber` (env-filter) | 0.3.24 | MIT |
-| `thiserror` | 2.0.24 | MIT OR Apache-2.0 |
-| `libc` (Unix FD bridge / usbfs syscalls) | 0.2.192 | MIT OR Apache-2.0 |
 
 Transitive dependencies are locked in `Cargo.lock` and checked by `cargo-deny`
-(`deny.toml`: advisories, allowed licences, sources, bans). A full SBOM is a Phase 13
-deliverable.
+(`deny.toml`: advisories, allowed licences, sources, bans). CI generates a
+CycloneDX JSON SBOM from `Cargo.lock` (`sbom-cyclonedx` artifact, `cargo cyclonedx`)
+and uploads the `dependency-licenses` listing (`cargo deny list`).
 
 ## 6. What is not bundled
 

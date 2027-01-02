@@ -19,10 +19,8 @@ embedded asset's length and SHA-256 against the generated manifest.
 > Baseline-derived provenance: verification notes (cold-boot pcap diffs, vendor C
 > array hashes, `linux-firmware` comparisons) are recorded in the upstream baseline
 > `docs/FIRMWARE.md` and per-chip `CHIPS/*.md` documents and are carried over as
-> historical provenance evidence, not as Rust bring-up results. The baseline
-> firmware manifest is pinned in Phase 13 and the final canonical firmware set
-> (baseline vs LIVE lineage) is a Phase 13 decision; this page describes the
-> currently embedded baseline-derived set.
+> historical provenance evidence, not as Rust bring-up results. The canonical set
+> is fixed by the Phase 13.1 decision below (option C, hybrid per driver family).
 
 ## Firmware blobs (26 logical entries)
 
@@ -101,6 +99,28 @@ separately in `audit/firmware-manifest.csv` (`kind=chip-data`).
   no reverse engineering, limited patent licence.
 - **Ralink / MediaTek — `LICENCE.ralink_a_mediatek_company_firmware`** (copyright
   2013 Ralink, A MediaTek Company): terms identical to the 2007 Ralink licence.
+
+## Phase 13.1 canonical firmware decision (option C, hybrid per driver family)
+
+Decided 2027-01-03 per `RUST_PORTING_PLAN.md` §42.4 (recommended option C): the
+embedded set is one representation **per driver family**, chosen to match the
+loader the Rust port is written against (baseline lineage, `audit/source-to-rust.csv`),
+plus a licence union and normalised licence filenames. The alternative LIVE
+representations remain derived slices/renames and are excluded (pinned in
+`LIVE_DERIVED_FIRMWARE`, asserted by `scripts/portgen/assets.py`):
+
+| Family | Canonical embedded representation | Excluded LIVE-derived form | Why |
+|---|---|---|---|
+| Ralink RT2x00 (6 drivers) | single 8 KiB `rt2870.bin` (`251b8918391e…`), sections 0–4095 for RT2860/2872/3070 and 4096–8191 for RT3071/3572/5370/5372/5572 | 4 KiB per-chip splits `rt3070_fw.bin` = `[0:4096]`, `rt3072_fw.bin` = `[4096:8192]`, plus per-driver copies `rt5370_fw.bin`, `rt5372_fw.bin`, `rt5572.bin` (same bytes as one half) | baseline driver `FIRMWARE_RT2870 = "rt2870.bin"` and `audit/driver-matrix.csv` list `rt2870.bin`; matches `linux-firmware` `WHENCE` |
+| MT76x0U | baseline names `mt7610e.bin` (80,680 B) and `mt7610u.bin` (80,288 B) | renames `mt7610e_linux-firmware.bin` / `mt7610u_linux-firmware.bin` (same bytes) and `mt7610u_pcap_body.bin` | names match baseline `mt76x0u/constants.py` and `audit/driver-matrix.csv`; `mt7610u_pcap_body.bin` (80,648 B) is an anomaly — byte-identical to `mt7610e.bin[32:]` (an mt7610e body misnamed mt7610u) and not shipped |
+| MT76x2U | baseline combined `mt7662.bin` (81,908 B) and `mt7662_rom_patch.bin` (26,350 B) | split components `mt7662_ilm.bin` (64,448 B), `mt7662_dlm.bin` (17,428 B), `mt7662_rom_patch_body.bin` (26,320 B) | baseline combined blobs preserve the parsed 32 B / 30 B headers and match `mt76x2/usb_mcu.c`; `audit/driver-matrix.csv` lists the combined names |
+| MT7601U | baseline `mt7601u.bin` under `LICENCE.ralink_a_mediatek_company_firmware` | LIVE licence label `LICENCE.mediatek` | licence union keeps the baseline-verified Ralink/MediaTek terms |
+| Realtek | all baseline blobs; licence union keeps `LICENCE.rtlwifi_firmware.v2010.txt` and `.v2025.txt` for `rtl8192eu`, `rtl8821cu_dkms`, `rtl8922au` even though LIVE omits their licence files; `rtl8852au` asset retained though LIVE lacks the driver | none | generator `REALTEK_FIRMWARE` mapping and union check; names normalised to one name per content variant (`v2010`/`v2025`) |
+
+The size expectations (8,192 / 80,680 / 80,288 / 81,908 / 26,350 B), the
+`mt7610e.bin[32:]` length (80,648 B) and the six-emitted-licence union are
+asserted in `scripts/portgen/assets.py`; `audit/firmware-manifest.csv` and
+`migration/data-assets.csv` carry the per-blob decision notes.
 
 ## Provenance notes
 

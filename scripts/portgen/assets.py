@@ -103,12 +103,18 @@ def build_assets(baseline: pathlib.Path) -> tuple[dict[str, bytes], list[dict[st
     # ---------- firmware (26) and chip data tables (5) ----------
     firmware_names = [n for n in C.CANONICAL_FIRMWARE_PATH if n not in C.CHIP_DATA_FILES]
     assert len(firmware_names) == C.EXPECTED_FIRMWARE_FILES, len(firmware_names)
+    # Phase 13.1 canonical firmware set (option C): the baseline lineage is the
+    # representation per family; LIVE-derived slices/renames are never canonical.
+    assert not (set(C.CANONICAL_FIRMWARE_PATH) & C.LIVE_DERIVED_FIRMWARE)
+    assert not (set(firmware_names) & C.LIVE_DERIVED_FIRMWARE)
     total_fw = 0
+    firmware_data: dict[str, bytes] = {}
     for name in sorted(firmware_names):
         src_rel = C.CANONICAL_FIRMWARE_PATH[name]
         src = baseline / src_rel
         assert src.is_file(), src_rel
         data = src.read_bytes()
+        firmware_data[name] = data
         total_fw += len(data)
         driver = C.driver_of_path(src_rel)
         assert driver is not None
@@ -130,9 +136,24 @@ def build_assets(baseline: pathlib.Path) -> tuple[dict[str, bytes], list[dict[st
             "embedded_linux_android": "yes",
             "embedded_windows": "yes",
             "provenance": "docs/FIRMWARE.md",
-            "notes": "Verbatim firmware blob; canonical copy embedded once.",
+            "notes": C.FIRMWARE_CANONICAL_NOTES.get(
+                name, "Verbatim firmware blob; canonical copy embedded once."
+            ),
         }
         add(rec, data)
+    # Drifted families pinned to the canonical representation (Phase 13.1 C):
+    # Ralink 8 KiB shared blob, MT76x0U baseline names, MT76x2U combined blobs.
+    assert len(firmware_data["rt2870.bin"]) == 8192
+    assert len(firmware_data["mt7610e.bin"]) == 80680
+    assert len(firmware_data["mt7610u.bin"]) == 80288
+    assert len(firmware_data["mt7662.bin"]) == 81908
+    assert len(firmware_data["mt7662_rom_patch.bin"]) == 26350
+    # LIVE's misnamed mt7610u_pcap_body.bin is mt7610e.bin[32:] (80,648 B) and
+    # is excluded from the canonical set.
+    assert len(firmware_data["mt7610e.bin"][32:]) == 80648
+    assert C.FIRMWARE_CONSUMERS["rt2870.bin"] == [
+        "rt2870", "rt3070", "rt3572", "rt5370", "rt5372", "rt5572",
+    ]
     # EXPECTED_FIRMWARE_BYTES counts all 36 raw .bin/.fw copies (including the five
     # byte-identical rt2870.bin duplicates); the 31 deduplicated blobs total 7,655,694 B.
     raw_bin_files = [
@@ -197,6 +218,12 @@ def build_assets(baseline: pathlib.Path) -> tuple[dict[str, bytes], list[dict[st
                     raise AssertionError(f"unrecognised Realtek licence variant {sha} in {ps}")
         for asset_name, ps in sorted(variants):
             data = (baseline / ps[0]).read_bytes()
+            note = f"{len(ps)} byte-identical baseline copies; embedded once (original file name {lic})."
+            if asset_name != lic:
+                note = (
+                    f"{len(ps)} byte-identical baseline copies; embedded once "
+                    f"(normalised name for original {lic}; Phase 13.1 option C)."
+                )
             rec = {
                 "id": f"license:{asset_name}",
                 "kind": "license-text",
@@ -207,11 +234,22 @@ def build_assets(baseline: pathlib.Path) -> tuple[dict[str, bytes], list[dict[st
                 "embedded_linux_android": "yes",
                 "embedded_windows": "yes",
                 "provenance": "docs/FIRMWARE.md",
-                "notes": f"{len(ps)} byte-identical baseline copies; embedded once (original file name {lic}).",
+                "notes": note,
             }
             add(rec, data)
             licence_asset_count += 1
     assert licence_asset_count == 6, licence_asset_count
+    # Licence union (Phase 13.1 option C): every firmware/chip-data licence
+    # identifier must resolve to one of the six emitted licence texts.
+    used_licences = {
+        str(r["license"]) for r in records if r["kind"] in ("firmware", "chip-data")
+    }
+    emitted_licences = {
+        str(r["asset_path"]).rsplit("/", 1)[-1]
+        for r in records
+        if r["kind"] == "license-text"
+    }
+    assert used_licences == emitted_licences, (used_licences, emitted_licences)
 
     # ---------- UI ANSI art (46) ----------
     ui_root = baseline / "src/wifit3/ui/assets"
