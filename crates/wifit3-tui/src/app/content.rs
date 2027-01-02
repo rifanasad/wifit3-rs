@@ -1,0 +1,153 @@
+//! Per-screen body content (plan §11.2 increment 5): [`TuiApp`] as the
+//! render lane's [`ContentSource`] over its own screen models, plus
+//! [`SharedApp`] — one `Arc<Mutex<TuiApp>>` shared by the runtime handler
+//! and the terminal backend. `handle` (dispatch phase) and `content_for`
+//! (present phase) are separate runtime steps and never nest, so the mutex
+//! is never re-entered.
+//!
+//! Typed differences: the clients/vault bodies wait on model APIs (the app
+//! does not own a `ClientsList` yet and `VaultScreen` has no public read
+//! surface) — those screens render chrome-only until then. The baseline
+//! app's clipboard/selection/signal wiring stays out (render/OS lanes).
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use crate::app::TuiApp;
+use crate::ctx::{Ctx, ViewState};
+use crate::events::Event;
+use crate::render::content::{ContentSource, ScreenContent};
+use crate::render::splash::NAME_WIDTH;
+use crate::runtime::ControlFlow;
+use crate::screen::ScreenError;
+use crate::screens::{format_encryption, short_sta};
+
+/// Upper bound on scanner body lines per frame (the terminal area clips
+/// anyway; the bound keeps content_for cheap on huge tables).
+const SCANNER_LINE_LIMIT: usize = 64;
+
+impl ContentSource for TuiApp {
+    fn content_for(&self, view: &ViewState) -> ScreenContent {
+        let lines = match view.screen {
+            "splash" => self.splash_lines(),
+            "scanner" => self.scanner_lines(),
+            "focus" => self.focus_lines(),
+            // clients/vault: model APIs pending — chrome-only for now.
+            _ => Vec::new(),
+        };
+        ScreenContent { lines }
+    }
+}
+
+impl TuiApp {
+    /// Splash body: one `name` + status line per device, matching the
+    /// widget-side row width (`render::splash::NAME_WIDTH`).
+    fn splash_lines(&self) -> Vec<String> {
+        self.splash
+            .devices()
+            .iter()
+            .map(|device| {
+                format!("{:<NAME_WIDTH$} {}", device.name, device.status(), NAME_WIDTH = NAME_WIDTH)
+            })
+            .collect()
+    }
+
+    /// Scanner body: one line per visible AP — short BSSID, SSID (or
+    /// `<hidden>`), channel, signal and the scanner-form ENCRYPT cell.
+    fn scanner_lines(&self) -> Vec<String> {
+        self.scanner
+            .visible()
+            .iter()
+            .take(SCANNER_LINE_LIMIT)
+            .map(|ap| {
+                let ssid = ap
+                    .ssid_displayable
+                    .as_deref()
+                    .filter(|ssid| !ssid.is_empty())
+                    .unwrap_or("<hidden>");
+                format!(
+                    "{} {:<NAME_WIDTH$} ch{:>2} {}dBm {}",
+                    short_sta(&ap.bssid.to_string()),
+                    ssid,
+                    ap.channel.get(),
+                    ap.signal(),
+                    format_encryption(ap, false),
+                    NAME_WIDTH = NAME_WIDTH
+                )
+            })
+            .collect()
+    }
+
+    /// Focus body: the router summary, the target and the status lines —
+    /// each skipped while the model carries nothing yet.
+    fn focus_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        let state = &self.focus.workspace().router.state;
+        if !state.bssid.is_empty() || !state.essid.is_empty() {
+            lines.push(format!(
+                "router: {} ({}) ch{} {}dBm",
+                state.essid, state.bssid, state.channel, state.power_dbm
+            ));
+        }
+        if let Some(target) = self.focus.target() {
+            let ssid = target
+                .ssid_displayable
+                .as_deref()
+                .filter(|ssid| !ssid.is_empty())
+                .unwrap_or("<hidden>");
+            lines.push(format!("target: {} {}", short_sta(&target.bssid.to_string()), ssid));
+        }
+        let status = self.focus.status();
+        if !status.is_empty() {
+            lines.push(format!("status: {status}"));
+        }
+        lines
+    }
+}
+
+/// One app shared by the runtime handler and the render lane's content
+/// source: clone the handle, hand one copy to `AppRuntime` and one to
+/// `TerminalBackend::with_content`.
+#[derive(Clone, Default)]
+pub struct SharedApp(Arc<Mutex<TuiApp>>);
+
+impl SharedApp {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Lock the app; a poisoned lock means a bug elsewhere (panic by design).
+    pub fn lock(&self) -> MutexGuard<'_, TuiApp> {
+        self.0.lock().expect("TuiApp mutex poisoned")
+    }
+}
+
+impl crate::runtime::EventHandler for SharedApp {
+    fn handle(&mut self, ctx: &mut Ctx<'_>, event: Event) -> ControlFlow {
+        self.lock().handle(ctx, event)
+    }
+
+    fn on_screen_mount(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        screen: &'static str,
+    ) -> Result<(), ScreenError> {
+        self.lock().on_screen_mount(ctx, screen)
+    }
+
+    fn on_screen_unmount(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        screen: &'static str,
+    ) -> Result<(), ScreenError> {
+        self.lock().on_screen_unmount(ctx, screen)
+    }
+}
+
+impl ContentSource for SharedApp {
+    fn content_for(&self, view: &ViewState) -> ScreenContent {
+        self.lock().content_for(view)
+    }
+}
+
+#[cfg(test)]
+mod tests;

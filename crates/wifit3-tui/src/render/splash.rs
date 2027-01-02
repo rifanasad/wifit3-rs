@@ -11,7 +11,8 @@ use crate::screens::DeviceRow;
 
 /// Column width the device name occupies before its status (baseline splash
 /// rows render `name` + state text; the padding keeps statuses aligned).
-const NAME_WIDTH: usize = 24;
+/// Shared with the app content mapper (`app::content`).
+pub const NAME_WIDTH: usize = 24;
 
 /// Render one `name  status` line per device, capped at `area.height` rows —
 /// extra devices stay in the model (scrolling is a render-lane concern).

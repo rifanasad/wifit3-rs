@@ -1,6 +1,10 @@
 //! Headless application shell wiring the Phase 11 screen controllers into the
 //! runtime lifecycle hooks and event loop.
 
+mod content;
+
+pub use content::SharedApp;
+
 use crate::ctx::Ctx;
 use crate::events::{Event, Key};
 use crate::runtime::{ControlFlow, EventHandler};
